@@ -24,7 +24,73 @@
 
 GetRobloxPID() {
     global ROBLOX_INSTANCE
+
+    windowed := GetWindowedRobloxPIDs()
+    if (windowed.Length > 0)
+        return windowed[1]
+
     return ProcessExist(ROBLOX_INSTANCE)
+}
+
+GetWindowedRobloxPIDs() {
+    global ROBLOX_INSTANCE
+
+    visible := []
+    other := []
+    seen := Map()
+    prevDHW := A_DetectHiddenWindows
+    DetectHiddenWindows(true)
+
+    try {
+        for hwnd in WinGetList("ahk_exe " ROBLOX_INSTANCE) {
+            pid := WinGetPID(hwnd)
+            if (!pid || seen.Has(pid))
+                continue
+            seen[pid] := true
+            WinGetClientPos(, , &w, &h, hwnd)
+            if (DllCall("IsWindowVisible", "Ptr", hwnd) && w > 0 && h > 0)
+                visible.Push(pid)
+            else
+                other.Push(pid)
+        }
+    } finally {
+        DetectHiddenWindows(prevDHW)
+    }
+
+    for pid in other
+        visible.Push(pid)
+    return visible
+}
+
+GetAllRobloxPIDs() {
+    global ROBLOX_INSTANCE
+    static PROCESSENTRY_SIZE := 568
+
+    pids := GetWindowedRobloxPIDs()
+    seen := Map()
+    for pid in pids
+        seen[pid] := true
+
+    hSnap := DllCall("CreateToolhelp32Snapshot", "UInt", 0x2, "UInt", 0, "Ptr")
+    if (hSnap != -1) {
+        pe := Buffer(PROCESSENTRY_SIZE, 0)
+        NumPut("UInt", PROCESSENTRY_SIZE, pe, 0)
+        if (DllCall("Process32FirstW", "Ptr", hSnap, "Ptr", pe.Ptr)) {
+            target := StrLower(ROBLOX_INSTANCE)
+            loop {
+                if (StrLower(StrGet(pe.Ptr + 44, 260, "UTF-16")) = target) {
+                    pid := NumGet(pe, 8, "UInt")
+                    if (pid && !seen.Has(pid)) {
+                        seen[pid] := true
+                        pids.Push(pid)
+                    }
+                }
+            } until !DllCall("Process32NextW", "Ptr", hSnap, "Ptr", pe.Ptr)
+        }
+        DllCall("CloseHandle", "Ptr", hSnap)
+    }
+
+    return pids
 }
 
 GetProcessBase(pid) {

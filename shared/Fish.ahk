@@ -55,7 +55,9 @@ CreateFishingMacro() {
         castReleasedAt: 0,
         castBarSeen: false,
         castRetryReleaseUntil: 0,
+        fishingStartedAt: 0,
         fishingLostAt: 0,
+        completionStreak: 0,
         completionReached: false,
         outcomeResolved: false,
         fishCaughtCount: 0,
@@ -142,7 +144,9 @@ InitializeCastCycle() {
     Macro.castReleasedAt := 0
     Macro.castBarSeen := false
     Macro.castRetryReleaseUntil := 0
+    Macro.fishingStartedAt := 0
     Macro.fishingLostAt := 0
+    Macro.completionStreak := 0
     Macro.completionReached := false
     Macro.outcomeResolved := false
     Macro.bellonaLeftCompletionReached := false
@@ -420,7 +424,9 @@ StopMacroCycle(nextPhase := "OFF") {
     Macro.castBarSeen := false
     Macro.castRetryReleaseUntil := 0
     Macro.progressPercent := ""
+    Macro.fishingStartedAt := 0
     Macro.fishingLostAt := 0
+    Macro.completionStreak := 0
     Macro.completionReached := false
     Macro.outcomeResolved := false
     Macro.bellonaLeftCompletionReached := false
@@ -597,13 +603,17 @@ UpdateShakePhase() {
     if (IsBellonaRodText(ROD)) {
         if (HasActiveBellonaContext() || (IsReelGuiVisible() && HasActiveFishingContext())) {
             Macro.lastShakedAt := 0
+            Macro.fishingStartedAt := A_TickCount
             Macro.fishingLostAt := 0
+            Macro.completionStreak := 0
             Macro.phase := "BELLONA"
             return
         }
     } else if (IsReelGuiVisible() && HasActiveFishingContext()) {
         Macro.lastShakedAt := 0
+        Macro.fishingStartedAt := A_TickCount
         Macro.fishingLostAt := 0
+        Macro.completionStreak := 0
         Macro.phase := "FISHING"
         return
     }
@@ -619,8 +629,12 @@ UpdateShakePhase() {
 
 UpdateFishingPhase() {
     global Macro, Controller, MAIN
+    static COMPLETION_SETTLE_MS := 250
+    static COMPLETION_CONFIRM_TICKS := 3
 
     Macro.powerPercent := ""
+    if (!Macro.fishingStartedAt)
+        Macro.fishingStartedAt := A_TickCount
 
     reelGuiVisible := IsReelGuiVisible()
     ctx := reelGuiVisible ? GetReelBarContext() : 0
@@ -628,8 +642,14 @@ UpdateFishingPhase() {
     progress := GetFishingCompletionPercent()
     Macro.progressPercent := (progress = "" ? "" : Round(progress))
 
-    if (progress != "" && progress >= (MAIN["completion_threshold"] + 0.0))
-        Macro.completionReached := true
+    settled := (A_TickCount - Macro.fishingStartedAt) >= COMPLETION_SETTLE_MS
+    if (settled && progress != "" && progress >= (MAIN["completion_threshold"] + 0.0)) {
+        Macro.completionStreak += 1
+        if (Macro.completionStreak >= COMPLETION_CONFIRM_TICKS)
+            Macro.completionReached := true
+    } else {
+        Macro.completionStreak := 0
+    }
 
     if (Macro.completionReached) {
         ReleaseMouse(true)
@@ -1125,7 +1145,17 @@ GetReelGui() {
     if (!playerGui)
         return 0
 
-    return FindChildByName(playerGui, "reel")
+    firstReel := 0
+    for child in ReadChildren(playerGui) {
+        if (ReadInstanceName(child) != "reel")
+            continue
+        if (!firstReel)
+            firstReel := child
+        if (IsReelGuiVisible(child))
+            return child
+    }
+
+    return firstReel
 }
 
 GetTranquilityGui() {
@@ -1617,6 +1647,9 @@ class FishingController {
 
         error := fishPos - playerbarPos
 
+        if (RecoverDroppedFishingHold(this, playerbarPos, playerbarVelocity))
+            return
+
         edgeBoundary := MAIN["edge_boundary"]
         if (playerbarPos < edgeBoundary) {
             this.Hold()
@@ -1751,6 +1784,25 @@ class FishingController {
 		else
 			ReleaseMouse()
     }
+}
+
+RecoverDroppedFishingHold(controller, playerbarPos, playerbarVelocity) {
+    global Macro
+    static DROPPED_HOLD_MS := 350
+    static MAX_HOLD_CHECK_X := 0.72
+    static MIN_UPWARD_VEL := 0.0001
+
+    if (controller.button != "LButton" || controller.IsInverted())
+        return false
+    if (!Macro.isHolding || !Macro.holdStartedAt)
+        return false
+    if ((A_TickCount - Macro.holdStartedAt) < DROPPED_HOLD_MS)
+        return false
+    if (playerbarPos >= MAX_HOLD_CHECK_X || playerbarVelocity > MIN_UPWARD_VEL)
+        return false
+
+    ReleaseMouse(true)
+    return true
 }
 
 ; Bellona's Waraxe drives two reels at once: a left reel (LButton) and a right

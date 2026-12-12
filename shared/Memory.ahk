@@ -153,7 +153,23 @@ TryGetPlaceId() {
 ; also confirms our DataModel mapping is reading correctly.
 IsInFischGame() {
     global FISCH_UNIVERSE_ID
-    return TryReadDataModelId("GameId") = FISCH_UNIVERSE_ID
+    static FISCH_FIRST_SEA_PLACE_ID := 16732694052
+
+    gameId := TryReadDataModelId("GameId")
+    if (gameId = FISCH_UNIVERSE_ID)
+        return true
+
+    placeId := TryGetPlaceId()
+    if (placeId = FISCH_FIRST_SEA_PLACE_ID)
+        return true
+
+    if (gameId = 0 && placeId = 0) {
+        pg := FindPlayerGui()
+        if (pg && FindChildByName(pg, "hud") && GetHotbarGui())
+            return true
+    }
+
+    return false
 }
 
 ; Microsoft Store Roblox has no version-<hash> in its path, so no offsets can ever
@@ -314,8 +330,13 @@ IsCachedPath(cached, root, names) {
 IsRobloxAttached() {
     global H_PROCESS, RBLX_PID, RBLX_BASE
 
-    currentPid := GetRobloxPID()
-    return (currentPid && currentPid = RBLX_PID && H_PROCESS && RBLX_BASE) ? true : false
+    if (!RBLX_PID || !H_PROCESS || !RBLX_BASE)
+        return false
+
+    exitCode := 0
+    if !DllCall("GetExitCodeProcess", "Ptr", H_PROCESS, "UInt*", &exitCode)
+        return false
+    return exitCode = 259
 }
 
 IsMemoryReady() {
@@ -323,9 +344,30 @@ IsMemoryReady() {
 }
 
 AttachToRoblox(pid := 0) {
+    if (pid)
+        return AttachToRobloxPid(pid)
+
+    pids := GetAllRobloxPIDs()
+    if (pids.Length = 0)
+        throw Error("Roblox is not running.")
+
+    lastErr := ""
+    for candidatePid in pids {
+        try {
+            return AttachToRobloxPid(candidatePid)
+        } catch as err {
+            lastErr := err
+            if (!InStr(err.Message, "not in Fisch"))
+                throw err
+        }
+    }
+
+    throw lastErr
+}
+
+AttachToRobloxPid(pid) {
     global RBLX_PID, RBLX_BASE, H_PROCESS
 
-    pid := pid ? pid : GetRobloxPID()
     if !pid
         throw Error("Roblox is not running.")
 
@@ -341,9 +383,6 @@ AttachToRoblox(pid := 0) {
         fetched := BuildOffsets.Get(runningHash)
         parsed := LoadOffsetsForBuild(runningHash, fetched)
         ProbeLoadedOffsets(runningHash, fetched, parsed)
-        ; ROD is read by RobloxAttachWatcher a few seconds after we're in Fisch, not
-        ; here: we attach the instant the GameId matches, but the hotbar isn't
-        ; populated yet, so an early read returns the wrong rod (see ROD_READ_DELAY_MS).
         return true
     } catch as err {
         ResetRobloxAttachmentState()
@@ -374,7 +413,7 @@ EnsureRobloxReady(showMessage := true, attemptAttach := true) {
     }
 
     try {
-        AttachToRoblox(currentPid)
+        AttachToRoblox()
         UpdateRobloxUiState()
         return true
     } catch as err {

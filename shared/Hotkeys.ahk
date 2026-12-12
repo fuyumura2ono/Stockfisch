@@ -63,8 +63,11 @@ StartMacro() {
     }
 
     if (!IsAnythingEquipped()) {
+        EnsureRobloxForegroundCursor()
         SendInput("t")
         Sleep(200)
+    } else {
+        EnsureRobloxForegroundCursor()
     }
 
     Macro.cycleEnabled := true
@@ -93,14 +96,38 @@ FixRoblox() {
     ClearMacroPhaseCache()
 
     try {
-        runningHash := RunningRobloxBuild(pid)
+        runningHash := RunningRobloxBuild(GetRobloxPID())
         BuildOffsets.Refresh(runningHash)
-        AttachToRoblox(pid)
+        AttachToRoblox()
         UpdateRobloxUiState()
         MsgBox("Attached to Roblox " runningHash ".")
     } catch as err {
         UpdateRobloxUiState()
         MsgBox(err.Message, "Roblox Attachment")
+    }
+}
+
+EnsureRobloxForegroundCursor() {
+    global ROBLOX_INSTANCE
+
+    hwnd := WinExist("ahk_exe " ROBLOX_INSTANCE)
+    if (!hwnd)
+        return
+
+    if (!WinActive("ahk_id " hwnd)) {
+        try WinActivate("ahk_id " hwnd)
+        Sleep(50)
+    }
+
+    prevMode := A_CoordModeMouse
+    CoordMode("Mouse", "Screen")
+    try {
+        MouseGetPos(&mx, &my)
+        WinGetClientPos(&cx, &cy, &cw, &ch, hwnd)
+        if (cw > 0 && ch > 0 && (mx < cx || mx > cx + cw || my < cy || my > cy + ch))
+            MouseMove(cx + cw // 2, cy + ch // 2, 0)
+    } finally {
+        CoordMode("Mouse", previousMode := prevMode)
     }
 }
 
