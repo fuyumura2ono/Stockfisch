@@ -41,6 +41,7 @@ global g_BfPrevIndX := ""
 global g_BfPrevIndAt := 0
 global g_BfVelocity := 0.0
 global g_BfHitCount := 0
+global g_BfShiftDown := false
 
 IsBlackFairyEnabled() {
     global USERPREFS
@@ -68,6 +69,8 @@ StopBlackFairyMacro() {
     global g_BfWatching
 
     SetTimer(PollBlackFairyMemory, 0)
+    SetTimer(ReleaseBlackFairyShift, 0)
+    ReleaseBlackFairyShift()
     g_BfWatching := false
     ResetBlackFairyTracking()
     UpdateBlackFairyStatusUi()
@@ -227,10 +230,19 @@ ProcessBlackFairySkillcheck(skillcheck) {
 }
 
 SendBlackFairyShift() {
-    global BF_SHIFT_HOLD_MS
+    global BF_SHIFT_HOLD_MS, g_BfShiftDown
 
+    g_BfShiftDown := true
     SendInput("{LShift down}")
-    Sleep(BF_SHIFT_HOLD_MS)
+    SetTimer(ReleaseBlackFairyShift, -BF_SHIFT_HOLD_MS)
+}
+
+ReleaseBlackFairyShift() {
+    global g_BfShiftDown
+
+    if (!g_BfShiftDown)
+        return
+    g_BfShiftDown := false
     SendInput("{LShift up}")
 }
 

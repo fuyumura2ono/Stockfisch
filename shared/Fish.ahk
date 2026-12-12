@@ -595,13 +595,13 @@ UpdateShakePhase() {
     }
 
     if (IsBellonaRodText(ROD)) {
-        if (HasActiveBellonaContext() || HasActiveFishingContext()) {
+        if (HasActiveBellonaContext() || (IsReelGuiVisible() && HasActiveFishingContext())) {
             Macro.lastShakedAt := 0
             Macro.fishingLostAt := 0
             Macro.phase := "BELLONA"
             return
         }
-    } else if (HasActiveFishingContext()) {
+    } else if (IsReelGuiVisible() && HasActiveFishingContext()) {
         Macro.lastShakedAt := 0
         Macro.fishingLostAt := 0
         Macro.phase := "FISHING"
@@ -1257,7 +1257,9 @@ GetReelBarContext() {
         return 0
     }
 
-    if (IsCachedAddrValid(Macro.reelBarAddr, "bar") && Macro.fishAddr && Macro.playerbarAddr) {
+    if (IsCachedAddrValid(Macro.reelBarAddr, "bar")
+        && IsCachedAddrValid(Macro.fishAddr, "fish")
+        && IsCachedAddrValid(Macro.playerbarAddr, "playerbar")) {
         return {
             bar: Macro.reelBarAddr,
             fish: Macro.fishAddr,
@@ -1598,13 +1600,13 @@ class FishingController {
         fishPos := this.GetFishPosition(ctx)
         playerbarPos := this.GetPlayerbarPosition(ctx)
 
-        if (fishPos = "" || playerbarPos = "")
+        if (fishPos = "" || playerbarPos = "" || !IsReasonableGuiScale(fishPos) || !IsReasonableGuiScale(playerbarPos))
             return
 
-        if (!this.HasOwnProp("lastPlayerbarPos"))
+        if (!this.HasOwnProp("lastPlayerbarPos") || !IsReasonableGuiScale(this.lastPlayerbarPos))
             this.lastPlayerbarPos := playerbarPos
 
-        if (!this.HasOwnProp("lastFishPos"))
+        if (!this.HasOwnProp("lastFishPos") || !IsReasonableGuiScale(this.lastFishPos))
             this.lastFishPos := fishPos
 
         playerbarVelocity := playerbarPos - this.lastPlayerbarPos
@@ -1668,7 +1670,7 @@ class FishingController {
             targetDuty := Max(0.0, Min(1.0, neutralDuty + adjustment))
         }
 
-        if (!this.HasOwnProp("pwmAccumulator"))
+        if (!this.HasOwnProp("pwmAccumulator") || this.pwmAccumulator != this.pwmAccumulator)
             this.pwmAccumulator := 0.0
 
         this.pwmAccumulator += targetDuty
@@ -1688,6 +1690,9 @@ class FishingController {
 
         fishPos := ReadFramePosition(ctx.fish)
         fishSize := ReadFrameSize(ctx.fish)
+        if (!IsReasonableGuiScale(fishPos.X) || !IsReasonableGuiScale(fishSize.X))
+            return ""
+
         fishX := fishPos.X + (fishSize.X / 2)
 
         if (this.__Class = "FishingController")
@@ -1702,7 +1707,7 @@ class FishingController {
             return ""
 
         playerbarPos := ReadFramePosition(ctx.playerbar)
-        return playerbarPos.X
+        return IsReasonableGuiScale(playerbarPos.X) ? playerbarPos.X : ""
     }
 
 	; now checks in StartMacroCycle if rod matches text, should prevent constant checking
@@ -2016,7 +2021,7 @@ ResolveHalibutTargetX(fishX, hazardX, playerbar) {
     static OVERLAP_RATIO := 0.30
     static MAX_OVERLAP_MARGIN := 0.06
 
-    if (hazardX = "")
+    if (fishX = "" || hazardX = "")
         return fishX
 
     playerbarSize := playerbar ? ReadFrameSize(playerbar) : 0
