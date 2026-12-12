@@ -176,6 +176,7 @@ ProcessBlackFairySkillcheck(skillcheck) {
     global g_BfPrevIndX, g_BfPrevIndAt, g_BfVelocity
     global g_BfHandledAddr, g_BfCooldownUntil, g_BfHitCount
     global BF_HIT_HALF_WINDOW, BF_LEAD_MS, BF_MAX_LEAD_SCALE, BF_COOLDOWN_MS
+    static MIN_FRAME_DX := 0.0001
 
     if (FindChildByName(skillcheck, "Burst")) {
         g_BfHandledAddr := skillcheck
@@ -186,8 +187,10 @@ ProcessBlackFairySkillcheck(skillcheck) {
     indicator := FindChildByName(skillcheck, "Indicator")
     if (!target || !indicator)
         return
-    if (!ReadGuiObjectVisible(target) || !ReadGuiObjectVisible(indicator))
+    if (!ReadGuiObjectVisible(target) || !ReadGuiObjectVisible(indicator)) {
+        g_BfHandledAddr := 0
         return
+    }
 
     indPos := ReadFramePosition(indicator)
     targetPos := ReadFramePosition(target)
@@ -197,23 +200,30 @@ ProcessBlackFairySkillcheck(skillcheck) {
         return
 
     now := A_TickCount
-    if (g_BfPrevIndX != "" && g_BfPrevIndAt > 0) {
-        dt := now - g_BfPrevIndAt
-        dx := indX - g_BfPrevIndX
-        if (dt > 0 && dt <= 200 && Abs(dx) <= 0.35) {
-            instVel := dx / dt
-            g_BfVelocity := (g_BfVelocity = 0.0) ? instVel : (0.65 * instVel + 0.35 * g_BfVelocity)
+    prevInd := g_BfPrevIndX
+    crossed := false
+
+    if (prevInd = "") {
+        g_BfPrevIndX := indX
+        g_BfPrevIndAt := now
+    } else {
+        dx := indX - prevInd
+        if (Abs(dx) > MIN_FRAME_DX) {
+            dt := now - g_BfPrevIndAt
+            if (dt > 0 && dt <= 350 && Abs(dx) <= 0.35) {
+                instVel := dx / dt
+                g_BfVelocity := (g_BfVelocity = 0.0) ? instVel : (0.65 * instVel + 0.35 * g_BfVelocity)
+            }
+            g_BfPrevIndX := indX
+            g_BfPrevIndAt := now
         }
     }
 
     leadScale := Max(-BF_MAX_LEAD_SCALE, Min(BF_MAX_LEAD_SCALE, g_BfVelocity * BF_LEAD_MS))
     predX := indX + leadScale
     inZone := Abs(predX - targetX) <= BF_HIT_HALF_WINDOW
-    crossed := false
-    if (g_BfPrevIndX != "" && Abs(indX - g_BfPrevIndX) <= 0.25) {
-        prevPred := g_BfPrevIndX + leadScale
-        crossed := (prevPred <= targetX && predX >= targetX) || (prevPred >= targetX && predX <= targetX)
-    }
+    if (prevInd != "" && Abs(indX - prevInd) <= 0.25)
+        crossed := (prevInd <= targetX && predX >= targetX) || (prevInd >= targetX && predX <= targetX)
 
     if (inZone || crossed) {
         SendBlackFairyShift()
@@ -222,11 +232,7 @@ ProcessBlackFairySkillcheck(skillcheck) {
         g_BfHitCount += 1
         ClearBlackFairyIndicatorHistory()
         UpdateBlackFairyStatusUi()
-        return
     }
-
-    g_BfPrevIndX := indX
-    g_BfPrevIndAt := now
 }
 
 SendBlackFairyShift() {
@@ -300,6 +306,8 @@ SearchSkillcheckInSubtree(node, depth, maxDepth) {
         nm := ReadInstanceName(sub)
         if (nm = "skillcheck" && ReadGuiObjectVisible(sub))
             return sub
+        if (nm = "progress" || nm = "bg" || nm = "newbgbar" || nm = "playerbar" || nm = "fish")
+            continue
         cls := ReadClassName(sub)
         if ((cls = "Frame" || cls = "Folder" || cls = "ScreenGui" || cls = "CanvasGroup") && IsTopGuiVisible(sub)) {
             found := SearchSkillcheckInSubtree(sub, depth + 1, maxDepth)

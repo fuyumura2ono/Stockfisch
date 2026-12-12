@@ -1611,7 +1611,7 @@ class FishingController {
     }
 
     Reset() {
-        for _, propName in ["lastPlayerbarPos", "lastFishPos", "pwmAccumulator", "halibutSeen", "lastHalibutProbeAt"] {
+        for _, propName in ["lastPlayerbarPos", "lastFishPos", "pwmAccumulator", "halibutSeen", "lastHalibutProbeAt", "lastUpwardAt"] {
             if (this.HasOwnProp(propName))
                 this.DeleteProp(propName)
         }
@@ -1788,19 +1788,28 @@ class FishingController {
 
 RecoverDroppedFishingHold(controller, playerbarPos, playerbarVelocity) {
     global Macro
-    static DROPPED_HOLD_MS := 350
-    static MAX_HOLD_CHECK_X := 0.72
-    static MIN_UPWARD_VEL := 0.0001
+    static DROPPED_HOLD_MS := 450
+    static MAX_HOLD_CHECK_X := 0.70
+    static MIN_UPWARD_VEL := 0.0005
 
-    if (controller.button != "LButton" || controller.IsInverted())
+    now := A_TickCount
+    if (controller.button != "LButton" || controller.IsInverted() || !Macro.isHolding || !Macro.holdStartedAt) {
+        controller.lastUpwardAt := now
         return false
-    if (!Macro.isHolding || !Macro.holdStartedAt)
+    }
+
+    if (playerbarPos >= MAX_HOLD_CHECK_X || playerbarVelocity > MIN_UPWARD_VEL) {
+        controller.lastUpwardAt := now
         return false
-    if ((A_TickCount - Macro.holdStartedAt) < DROPPED_HOLD_MS)
-        return false
-    if (playerbarPos >= MAX_HOLD_CHECK_X || playerbarVelocity > MIN_UPWARD_VEL)
+    }
+
+    if (!controller.HasOwnProp("lastUpwardAt"))
+        controller.lastUpwardAt := now
+
+    if ((now - Macro.holdStartedAt) < DROPPED_HOLD_MS || (now - controller.lastUpwardAt) < DROPPED_HOLD_MS)
         return false
 
+    controller.lastUpwardAt := now
     ReleaseMouse(true)
     return true
 }
