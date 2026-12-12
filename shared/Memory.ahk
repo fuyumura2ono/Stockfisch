@@ -22,42 +22,29 @@
 ; ============================================================================
 #Requires AutoHotkey v2.0
 
-LoadOffsets() {
+; The saved copy of the last offsets that probed good, or "" when there is none.
+ReadSavedOffsets() {
     global OFFSETS_PATH
 
-    if (!FileExist(OFFSETS_PATH)) {
-        throw Error("offsets.json not found at: " OFFSETS_PATH)
-    }
-
     try {
-        jsonData := FileRead(OFFSETS_PATH)
-    } catch as err {
-        throw Error("Failed to read offsets.json: " err.Message)
+        parsed := JSON.parse(FileRead(OFFSETS_PATH))
+    } catch {
+        return ""
     }
+    return (parsed is Map) ? parsed : ""
+}
 
-    try {
-        parsed := JSON.parse(jsonData)
-    } catch as err {
-        throw Error("JSON parsing failed: " err.Message)
-    }
-
-    ApplyParsedOffsets(parsed)
+; Saved files from before the v2 feed use Title-Case keys.
+OffsetsFeedVersion(parsed) {
+    if (parsed.Has("version"))
+        return parsed["version"]
+    if (parsed.Has("Roblox Version"))
+        return parsed["Roblox Version"]
+    return ""
 }
 
 ApplyParsedOffsets(parsed) {
-    global OFFSETS, OFFSETS_ROBLOX_VERSION
-
-    ; v2 unifies offsets to a lowercase {version, source, offsets} blob. Older bundled
-    ; offsets.json files use Title-Case {"Roblox Version","Offsets"}; accept EITHER so
-    ; both a fresh install (bundled Title-Case) and a remote v2 heal (lowercase) work.
-    ; NOTE: the INNER namespace/field keys are identical across v1/v2, so OffsetRenameMap
-    ; below is unchanged.
-    if (parsed.Has("version"))
-        OFFSETS_ROBLOX_VERSION := parsed["version"]
-    else if (parsed.Has("Roblox Version"))
-        OFFSETS_ROBLOX_VERSION := parsed["Roblox Version"]
-    else
-        OFFSETS_ROBLOX_VERSION := ""
+    global OFFSETS
 
     if (parsed.Has("offsets"))
         nested := parsed["offsets"]
@@ -102,14 +89,8 @@ ApplyParsedOffsets(parsed) {
 }
 
 TestOffsetsInMemory() {
-    global g_CachedDataModel
-    g_CachedDataModel := 0
-
-    dataModel := ResolveDataModelViaFakeDataModel()
-    if (!IsValidUserPointer(dataModel))
-        dataModel := ResolveDataModelViaVisualEngine()
-
-    if (!IsValidUserPointer(dataModel))
+    dataModel := GetDataModel()
+    if (!dataModel)
         return false
 
     try {
@@ -122,12 +103,15 @@ TestOffsetsInMemory() {
     foundWorkspace := false
     foundPlayers := false
 
+    ; Names are checked as well as classes: an offsets.json saved on
+    ; version-9ac8595712b447a7 carries Name 0, which reads every class right and
+    ; every name wrong, and would otherwise never be healed.
     try {
         for childPtr in ReadChildren(dataModel) {
             cls := ReadClassName(childPtr)
-            if (cls = "Workspace")
+            if (cls = "Workspace" && ReadInstanceName(childPtr) = "Workspace")
                 foundWorkspace := true
-            else if (cls = "Players")
+            else if (cls = "Players" && ReadInstanceName(childPtr) = "Players")
                 foundPlayers := true
             if (foundWorkspace && foundPlayers)
                 break
@@ -139,96 +123,97 @@ TestOffsetsInMemory() {
     return foundWorkspace && foundPlayers
 }
 
-; Best-effort read of the running game's PlaceId using the current offsets.
-; Returns 0 when the DataModel can't be resolved (wrong build / pre-load) or
-; when not in a game (the Roblox menu reads PlaceId 0). Never throws.
-TryGetPlaceId() {
+; Best-effort read of an int64 DataModel id (PlaceId, GameId) using the current
+; offsets. Returns 0 when the DataModel can't be resolved (wrong build / pre-load)
+; or when not in a game (the Roblox menu reads 0). Never throws.
+TryReadDataModelId(offsetKey) {
     global OFFSETS
 
-    if (!OFFSETS.Has("PlaceId"))
+    if (!OFFSETS.Has(offsetKey))
         return 0
 
-    dataModel := ResolveDataModelViaFakeDataModel()
-    if (!IsValidUserPointer(dataModel))
-        dataModel := ResolveDataModelViaVisualEngine()
-    if (!IsValidUserPointer(dataModel))
+    dataModel := GetDataModel()
+    if (!dataModel)
         return 0
 
     try {
-        return ReadInt64(dataModel + (OFFSETS["PlaceId"] + 0))
+        return ReadInt64(dataModel + (OFFSETS[offsetKey] + 0))
     } catch {
         return 0
     }
 }
 
-; The DataModel resolves even on the Roblox home screen, so "DataModel exists" is
-; not "in the game". PlaceId is the reliable signal: read through our offsets it
-; equals the Fisch place id only when actually loaded into Fisch -- which also
-; confirms the PlaceId offset (and thus our DataModel mapping) is reading correctly.
-IsInFischGame() {
-    global FISCH_PLACE_ID
-    return TryGetPlaceId() = FISCH_PLACE_ID
+TryGetPlaceId() {
+    return TryReadDataModelId("PlaceId")
 }
 
-TestAndHealOffsets() {
-    global g_AttachFailReason
+; The DataModel resolves even on the Roblox home screen, so "DataModel exists" is
+; not "in the game". GameId is the reliable signal: read through our offsets it
+; equals Fisch's universe id only when loaded into one of Fisch's places, which
+; also confirms our DataModel mapping is reading correctly.
+IsInFischGame() {
+    global FISCH_UNIVERSE_ID
+    return TryReadDataModelId("GameId") = FISCH_UNIVERSE_ID
+}
 
-    ; The DataModel resolves even on the Roblox home screen, so a structural pass is
-    ; NOT "in the game" -- also require PlaceId to read Fisch's id, which confirms
-    ; both that we're loaded into Fisch and that the offsets map the DataModel.
-    if (TestOffsetsInMemory() && IsInFischGame()) {
-        g_AttachFailReason := ""
-        return true
-    }
-
-    ; The check above failed. Before a network heal or a failure report, decide
-    ; whether this is worth acting on. The DataModel resolves even on the menu, so
-    ; PlaceId -- not "DataModel exists" -- is what says we're actually in Fisch; the
-    ; version-hash says whether the running build even matches our offsets. The
-    ; common "failure" at startup, on the menu, or in another game is just "not in
-    ; Fisch yet" on a good build -- noise, not breakage. Only heal/report when the
-    ; running build doesn't match our offsets (a real problem we still want
-    ; recorded). PlaceId is attached to every report so the backend can separate
-    ; "broken in-game" from wrong-game and startup races.
-    placeId  := TryGetPlaceId()
-    verMatch := TelemetryOffsetsVersionMatches()
-
-    if (placeId != FISCH_PLACE_ID && verMatch) {
-        g_AttachFailReason := ""   ; benign: good build, just not in Fisch
-        throw Error("You're not in Fisch yet. Open Fisch, then start the macro.")
-    }
-
-    parsed := FetchRemoteOffsets()
-    if (!parsed) {
-        g_AttachFailReason := "api"
-        SendOffsetHealthTelemetry("", false, false, false, placeId, g_LastApiBase)
-        throw Error("Offsets appear stale and remote update is unreachable. Please retry once online or update offsets.json manually.")
-    }
-
+; Microsoft Store Roblox has no version-<hash> in its path, so no offsets can ever
+; be matched to it.
+RunningRobloxBuild(pid) {
     try {
-        ApplyParsedOffsets(parsed)
+        return GetRunningRobloxVersionHash(pid)
     } catch as err {
-        g_AttachFailReason := "offsets"
-        SendOffsetHealthTelemetry(OFFSETS_ROBLOX_VERSION, true, TelemetryOffsetsVersionMatches(), false, TryGetPlaceId(), g_LastApiBase)
-        throw Error("Remote offsets could not be applied: " err.Message)
+        if (InStr(err.Message, "Version hash not found"))
+            _FlagBuildUnsupported("This Roblox install doesn't expose a build version (Microsoft Store Roblox?). Install Roblox from roblox.com to use XTernal.")
+        throw err
+    }
+}
+
+; Offsets for the running build come from the API on every attach, so a fix
+; published for a build reaches this install within OFFSETS_REUSE_MS instead of at
+; the next Roblox update. The saved file stands in only while the API is unreachable.
+LoadOffsetsForBuild(runningHash, fetched) {
+    global g_AttachFailReason, g_BuildUnsupported, g_LastApiBase
+
+    if (fetched.status = 404) {
+        _FlagBuildUnsupported("No offsets are out for this Roblox version yet. It's likely a beta build; switching to the standard Roblox release also works.")
+        throw Error("No offsets are out for this Roblox version yet.")
     }
 
+    if (fetched.parsed) {
+        g_BuildUnsupported := false
+        ApplyParsedOffsets(fetched.parsed)
+        return fetched.parsed
+    }
+
+    saved := ReadSavedOffsets()
+    if (saved && OffsetsFeedVersion(saved) = runningHash) {
+        ApplyParsedOffsets(saved)
+        return saved
+    }
+
+    g_AttachFailReason := "api"
+    SendOffsetHealthTelemetry(runningHash, false, false, false, "", g_LastApiBase)
+    throw Error("Can't reach OpenMacro servers to load offsets for this Roblox version.")
+}
+
+; The DataModel resolves even on the Roblox menu, so reading the tree right is not
+; "in the game": GameId must also read Fisch's id.
+ProbeLoadedOffsets(runningHash, fetched, parsed) {
+    global g_AttachFailReason, g_LastApiBase
+
+    fetchedOk := (fetched.status = 200)
     if (!TestOffsetsInMemory()) {
         g_AttachFailReason := "offsets"
-        SendOffsetHealthTelemetry(OFFSETS_ROBLOX_VERSION, true, TelemetryOffsetsVersionMatches(), false, TryGetPlaceId(), g_LastApiBase)
-        throw Error("Remote offsets did not match the running Roblox build.")
+        SendOffsetHealthTelemetry(runningHash, fetchedOk, true, false, TryGetPlaceId(), g_LastApiBase)
+        throw Error("The offsets for this Roblox version don't work yet.")
     }
 
-    SendOffsetHealthTelemetry(OFFSETS_ROBLOX_VERSION, true, true, true, TryGetPlaceId(), g_LastApiBase)
-    BackupAndWriteOffsetsFile(parsed)
-
-    ; Offsets are healthy now, but a heal can also succeed at the menu / in another
-    ; game -- gate "ready" on actually being in Fisch, same signal as the early out.
     g_AttachFailReason := ""
     if (!IsInFischGame())
         throw Error("You're not in Fisch yet. Open Fisch, then start the macro.")
 
-    return true
+    SendOffsetHealthTelemetry(runningHash, fetchedOk, true, true, TryGetPlaceId(), g_LastApiBase)
+    SaveOffsetsFile(parsed)
 }
 
 OffsetRenameMap() {
@@ -239,6 +224,7 @@ OffsetRenameMap() {
         ["VisualEngine",   "FakeDataModel",      "VisualEngineToDataModel1"],
         ["FakeDataModel",  "RealDataModel",      "VisualEngineToDataModel2"],
         ["DataModel",      "PlaceId",            "PlaceId"],
+        ["DataModel",      "GameId",             "GameId"],
         ["Player",         "LocalPlayer",        "LocalPlayer"],
         ["Instance",       "Name",               "Name"],
         ; Roblox build 0.733 (2026-08-06) moved the name behind a container;
@@ -256,7 +242,17 @@ OffsetRenameMap() {
         ["GuiObject",      "ScreenGui_Enabled",  "ScreenGuiEnabled"],
         ["GuiObject",      "Position",           "FramePositionX"],
         ["GuiObject",      "Size",               "FrameSizeX"],
-        ["GuiObject",      "Rotation",           "FrameRotation"]
+        ["GuiObject",      "Rotation",           "FrameRotation"],
+        ["GuiObject",      "Image",              "Image"],
+        ["UserInputService", "WindowInputState", "WindowInputState"],
+        ["WindowInputState", "CurrentTextBox",   "CurrentTextBox"],
+        ["GuiBase2D",      "AbsolutePosition",   "AbsolutePosition"],
+        ["GuiBase2D",      "AbsoluteSize",       "AbsoluteSize"],
+        ["VisualEngine",   "ViewMatrix",         "ViewMatrix"],
+        ["VisualEngine",   "Dimensions",         "ViewportDimensions"],
+        ["BasePart",       "Primitive",          "PartPrimitive"],
+        ["Primitive",      "Position",           "PrimitivePosition"],
+        ["Primitive",      "Rotation",           "PrimitiveRotation"]
     ]
     return map
 }
@@ -267,26 +263,15 @@ AreOffsetsLoaded() {
 }
 
 ResetRobloxAttachmentState() {
-    global H_PROCESS, RBLX_PID, RBLX_BASE, OFFSETS, ROD, Macro
-    global g_CachedDataModel, g_CachedLocalPlayer, g_CachedPlayerGui
+    global H_PROCESS, RBLX_PID, RBLX_BASE, OFFSETS, ROD
+    global g_CachedPlayers, g_CachedPlayerGui
     global g_CachedWorkspaceRoot, g_CachedWorldConfig, g_CachedHotbarGui
 
-    g_CachedDataModel := 0
-    g_CachedLocalPlayer := 0
+    g_CachedPlayers := 0
     g_CachedPlayerGui := 0
     g_CachedWorkspaceRoot := 0
     g_CachedWorldConfig := 0
     g_CachedHotbarGui := 0
-
-    if (IsSet(Macro) && Macro) {
-        Macro.appraiseSubvaluesAddr := 0
-        Macro.appraiseLastClickAt := 0
-        Macro.appraiseWaitStartedAt := 0
-        Macro.appraiseStartCoins := ""
-        Macro.appraiseEndCoins := ""
-        Macro.appraiseState := "IDLE"
-        Macro.appraiseLastError := ""
-    }
 
     if (H_PROCESS)
         DllCall("CloseHandle", "Ptr", H_PROCESS)
@@ -308,6 +293,22 @@ IsCachedAddrValid(addr, expectedName) {
     }
 
     return (name = expectedName)
+}
+
+; Is `cached` still the instance at `names` below the live `root`? Walks the Parent
+; chain up from it, checking each name. A name check alone cannot tell this
+; server's instance from the one left behind by a teleport or server hop: Roblox
+; swaps the DataModel inside the same process, and the old instance can keep its name.
+IsCachedPath(cached, root, names) {
+    node := cached
+    index := names.Length
+    while (index >= 1) {
+        if (!IsCachedAddrValid(node, names[index]))
+            return false
+        node := ReadParent(node)
+        index -= 1
+    }
+    return root && node = root
 }
 
 IsRobloxAttached() {
@@ -336,10 +337,12 @@ AttachToRoblox(pid := 0) {
         if (!RBLX_BASE)
             throw Error("Failed to attach to Roblox.")
 
-        LoadOffsets()
-        TestAndHealOffsets()
+        runningHash := RunningRobloxBuild(pid)
+        fetched := BuildOffsets.Get(runningHash)
+        parsed := LoadOffsetsForBuild(runningHash, fetched)
+        ProbeLoadedOffsets(runningHash, fetched, parsed)
         ; ROD is read by RobloxAttachWatcher a few seconds after we're in Fisch, not
-        ; here: we attach the instant the PlaceId matches, but the hotbar isn't
+        ; here: we attach the instant the GameId matches, but the hotbar isn't
         ; populated yet, so an early read returns the wrong rod (see ROD_READ_DELAY_MS).
         return true
     } catch as err {
@@ -382,11 +385,11 @@ EnsureRobloxReady(showMessage := true, attemptAttach := true) {
     }
 }
 
+; Not cached: a teleport or server hop swaps the DataModel inside the same Roblox
+; process, so it is re-read on every call (two pointer reads). Everything cached
+; below it is trusted only while its parent chain still leads here (IsCachedPath).
 GetDataModel() {
-    global OFFSETS, H_PROCESS, RBLX_BASE, g_CachedDataModel
-
-    if (g_CachedDataModel)
-        return g_CachedDataModel
+    global H_PROCESS, RBLX_BASE
 
     if (!AreOffsetsLoaded() || !H_PROCESS || !RBLX_BASE)
         return 0
@@ -395,10 +398,7 @@ GetDataModel() {
     if (!IsValidUserPointer(dataModel))
         dataModel := ResolveDataModelViaVisualEngine()
 
-    if (IsValidUserPointer(dataModel))
-        g_CachedDataModel := dataModel
-
-    return dataModel
+    return IsValidUserPointer(dataModel) ? dataModel : 0
 }
 
 ResolveDataModelViaFakeDataModel() {
@@ -415,14 +415,14 @@ ResolveDataModelViaFakeDataModel() {
 }
 
 ResolveDataModelViaVisualEngine() {
-    global OFFSETS, RBLX_BASE
+    global OFFSETS
 
     for _, key in ["VisualEnginePointer", "VisualEngineToDataModel1", "VisualEngineToDataModel2"] {
         if (!OFFSETS.Has(key))
             return 0
     }
 
-    visualEngine := ReadPointer(RBLX_BASE + (OFFSETS["VisualEnginePointer"] + 0))
+    visualEngine := GetVisualEngine()
     if (!IsValidUserPointer(visualEngine))
         return 0
 
@@ -433,79 +433,64 @@ ResolveDataModelViaVisualEngine() {
     return ReadPointer(fakeDataModel + (OFFSETS["VisualEngineToDataModel2"] + 0))
 }
 
+GetVisualEngine() {
+    global OFFSETS, RBLX_BASE
+    return ReadPointer(RBLX_BASE + (OFFSETS["VisualEnginePointer"] + 0))
+}
+
 IsValidUserPointer(val) {
     return val && val >= 0x10000 && val <= 0x00007FFFFFFFFFFF
 }
 
 GetPlayers() {
+    global g_CachedPlayers
+
     dataModel := GetDataModel()
-    
     if !dataModel
         return 0
-    
-    children := ReadChildren(dataModel)
-    
-    for childPtr in children {
-        className := ReadClassName(childPtr)
-        if (className = "Players")
-            return childPtr
-    }
-    
-    return 0
+
+    if (!IsCachedPath(g_CachedPlayers, dataModel, ["Players"]))
+        g_CachedPlayers := FindChildByClass(dataModel, "Players")
+
+    return g_CachedPlayers
 }
 
+; Not cached: reading it off the live Players is one read, and a cached Player
+; outlives the server it belonged to.
 GetLocalPlayer() {
-    global OFFSETS, g_CachedLocalPlayer
-
-    if (g_CachedLocalPlayer)
-        return g_CachedLocalPlayer
+    global OFFSETS
 
     players := GetPlayers()
     if !players
         return 0
 
-    localPlayerOffset := OFFSETS["LocalPlayer"] + 0
-    localPlayer := ReadPointer(players + (localPlayerOffset))
-
-    if (localPlayer)
-        g_CachedLocalPlayer := localPlayer
-
-    return localPlayer
+    return ReadPointer(players + (OFFSETS["LocalPlayer"] + 0))
 }
 
 FindPlayerGui() {
     global g_CachedPlayerGui
 
-    if (g_CachedPlayerGui)
-        return g_CachedPlayerGui
-
     localPlayer := GetLocalPlayer()
     if (!localPlayer)
         return 0
 
-    children := ReadChildren(localPlayer)
+    if (!IsCachedPath(g_CachedPlayerGui, localPlayer, ["PlayerGui"]))
+        g_CachedPlayerGui := FindChildByClass(localPlayer, "PlayerGui")
 
-    for childPtr in children {
-        className := ReadClassName(childPtr)
-        if (className = "PlayerGui") {
-            g_CachedPlayerGui := childPtr
-            return childPtr
-        }
-    }
-
-    return 0
+    return g_CachedPlayerGui
 }
 
 GetWorkspaceRoot() {
     global g_CachedWorkspaceRoot
 
-    if (g_CachedWorkspaceRoot)
-        return g_CachedWorkspaceRoot
-
     dataModel := GetDataModel()
     if (!dataModel)
         return 0
 
+    if (IsCachedPath(g_CachedWorkspaceRoot, dataModel, ["Workspace"]))
+        return g_CachedWorkspaceRoot
+
+    g_CachedWorkspaceRoot := 0
     for childPtr in ReadChildren(dataModel) {
         name := ReadInstanceName(childPtr)
         className := ReadClassName(childPtr)
@@ -546,6 +531,24 @@ ReadGuiText(instanceAddr) {
     return ReadPropertyString(instanceAddr, ["Text", "TextLabelText", "ContentText"])
 }
 
+; The TextBox the game is typing into, or 0. A key sent while one is focused
+; becomes text instead of reaching the game.
+GetFocusedTextBox() {
+    global OFFSETS
+
+    if (!OFFSETS.Has("WindowInputState") || !OFFSETS.Has("CurrentTextBox"))
+        return 0
+
+    dataModel := GetDataModel()
+    service := dataModel ? FindChildByClass(dataModel, "UserInputService") : 0
+    state := service ? ReadPointer(service + (OFFSETS["WindowInputState"] + 0)) : 0
+    if (!IsValidUserPointer(state))
+        return 0
+
+    box := ReadPointer(state + (OFFSETS["CurrentTextBox"] + 0))
+    return (IsValidUserPointer(box) && ReadClassName(box) = "TextBox") ? box : 0
+}
+
 GetCoreGui() {
     dataModel := GetDataModel()
     if !dataModel
@@ -573,31 +576,16 @@ GetBackpackGui() {
 GetHotbarGui() {
     global g_CachedHotbarGui
 
-    if (g_CachedHotbarGui)
-        return g_CachedHotbarGui
+    playerGui := FindPlayerGui()
+    if (!IsCachedPath(g_CachedHotbarGui, playerGui, ["backpack", "hotbar"]))
+        g_CachedHotbarGui := FindChildPath(playerGui, ["backpack", "hotbar"])
 
-    lp := GetLocalPlayer()
-    if !lp
-        return 0
-
-    pg := FindChildByClass(lp, "PlayerGui")
-    if !pg
-        return 0
-
-    bp := FindChildByName(pg, "backpack")
-    if !bp
-        return 0
-
-    hotbar := FindChildByName(bp, "hotbar")
-    if (hotbar)
-        g_CachedHotbarGui := hotbar
-
-    return hotbar
+    return g_CachedHotbarGui
 }
 
 ; Has the hotbar started populating? True once at least one ItemTemplate slot carries a
 ; non-empty ItemName. On a fresh join the hotbar GUI is built and its slots stream in a
-; beat AFTER the PlaceId flips to Fisch, so this -- not the PlaceId flip -- is when the
+; beat AFTER the GameId flips to Fisch, so this -- not the GameId flip -- is when the
 ; "let it settle" clock should start. Never throws; returns false on any read failure.
 IsHotbarPopulated() {
     try {
@@ -669,35 +657,6 @@ GetHotbarRodName() {
     return fallback
 }
 
-GetHotbarRodDisplayText() {
-    hotbar := GetHotbarGui()
-    if !hotbar
-        return ""
-
-    fallback := ""
-
-    for slotPtr in ReadChildren(hotbar) {
-        if (ReadClassName(slotPtr) != "ImageButton" || ReadInstanceName(slotPtr) != "ItemTemplate")
-            continue
-
-        nameInst := FindChildByName(slotPtr, "ItemName")
-        if !nameInst
-            continue
-
-        toolText := NormalizeRodDisplayText(ReadGuiText(nameInst))
-        if (toolText = "")
-            continue
-
-        if (ExtractPureRodName(toolText) != "" || IsBellonaRodText(toolText) || IsPinionRodText(toolText) || IsTranquilityRodText(toolText) || IsLullabyRodText(toolText) || IsRequiemRodText(toolText))
-            return toolText
-
-        if (fallback = "")
-            fallback := toolText
-    }
-
-    return fallback
-}
-
 GetKnownRodNames() {
     static rodNames := [
         "Bellona's Waraxe",
@@ -730,7 +689,9 @@ GetKnownRodNames() {
         "Toxic Spire Rod",
         "Gardenkeeper Rod",
         "Voyager Rod",
-        "Vineweaver Rod"
+        "Vineweaver Rod",
+        "Stellarwave Melody",
+        "Halibut Harpoon"
     ]
 
     return rodNames
@@ -748,25 +709,13 @@ IsPinionRodText(text) {
     return InStr(StrLower(NormalizeRodDisplayText(text)), "pinion") ? true : false
 }
 
-HasPinionHotbarRod() {
-    return IsPinionRodText(GetHotbarRodDisplayText())
-}
-
 IsBellonaRodText(text) {
     cleanText := StrLower(NormalizeRodDisplayText(text))
     return (InStr(cleanText, "bellona") || InStr(cleanText, "waraxe")) ? true : false
 }
 
-HasBellonaHotbarRod() {
-    return IsBellonaRodText(GetHotbarRodDisplayText())
-}
-
 IsTranquilityRodText(text) {
     return InStr(StrLower(NormalizeRodDisplayText(text)), "tranquility") ? true : false
-}
-
-HasTranquilityHotbarRod() {
-    return IsTranquilityRodText(GetHotbarRodDisplayText())
 }
 
 IsDreambreakerRodText(text) {
@@ -777,20 +726,16 @@ IsLullabyRodText(text) {
     return InStr(StrLower(NormalizeRodDisplayText(text)), "lullaby") ? true : false
 }
 
-HasLullabyHotbarRod() {
-    return IsLullabyRodText(GetHotbarRodDisplayText())
-}
-
 IsRequiemRodText(text) {
     return InStr(StrLower(NormalizeRodDisplayText(text)), "requiem") ? true : false
 }
 
-HasRequiemHotbarRod() {
-    return IsRequiemRodText(GetHotbarRodDisplayText())
+IsStellarwaveRodText(text) {
+    return InStr(StrLower(NormalizeRodDisplayText(text)), "stellarwave") ? true : false
 }
 
-HasDreambreakerHotbarRod() {
-    return IsDreambreakerRodText(GetHotbarRodDisplayText())
+IsHalibutRodText(text) {
+    return InStr(StrLower(NormalizeRodDisplayText(text)), "halibut") ? true : false
 }
 
 

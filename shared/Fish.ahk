@@ -30,13 +30,7 @@ ClearMacroPhaseCache() {
     Macro.playerbarAddr := 0
     Macro.progressBarAddr := 0
     Macro.powerBarAddr := 0
-    Macro.appraiseSubvaluesAddr := 0
-    Macro.appraiseState := "IDLE"
-    Macro.appraiseLastClickAt := 0
-    Macro.appraiseWaitStartedAt := 0
-    Macro.appraiseStartCoins := ""
-    Macro.appraiseEndCoins := ""
-    Macro.appraiseLastError := ""
+    Macro.inventoryAddr := 0
 }
 
 CreateFishingMacro() {
@@ -46,6 +40,11 @@ CreateFishingMacro() {
         progressPercent: "",
         isHolding: false,
         isHoldingRight: false,
+        holdStartedAt: 0,
+        holdRightStartedAt: 0,
+        consecutiveFaults: 0,
+        lastFaultMessage: "",
+        stoppedByFault: false,
         lastRightActionAt: 0,
         bellonaLeftCompletionReached: false,
         bellonaRightCompletionReached: false,
@@ -55,6 +54,7 @@ CreateFishingMacro() {
         castStartedAt: 0,
         castReleasedAt: 0,
         castBarSeen: false,
+        castRetryReleaseUntil: 0,
         fishingLostAt: 0,
         completionReached: false,
         outcomeResolved: false,
@@ -67,29 +67,54 @@ CreateFishingMacro() {
         lastActionAt: 0,
         ActivatedUiNav: false,
         cycleEnabled: false,
+        activeTask: "",
+        tasksQueuedMidCast: false,
+        taskNeedsRodReequip: false,
         totemState: "IDLE",
         totemRetryCount: 0,
         totemWaitStartedAt: 0,
         lastTotemSuccessAt: 0,
         lastTotemAttemptAt: 0,
-        totemPending: false,
         totemBlockedUntilCatchEnd: false,
         totemNightCovered: false,
-        totemNeedsRodReequip: false,
-        totemNeedsSettleDelay: false,
+        rechargeState: "IDLE",
+        rechargeStateSince: 0,
+        rechargeRetries: 0,
+        rechargePowerBefore: "",
+        rechargeSearchBox: 0,
+        rechargeSearchTyped: false,
+        rechargeKeys: [],
+        rechargeLastKeyAt: 0,
+        rechargeTile: 0,
+        rechargeEnchantAfter: 0,
+        rechargeCheckedAt: 0,
+        rechargeDue: false,
+        rechargeOutOfRelics: false,
         reelGuiAddr: 0,
         reelBarAddr: 0,
         fishAddr: 0,
         playerbarAddr: 0,
         progressBarAddr: 0,
         powerBarAddr: 0,
-        appraiseSubvaluesAddr: 0,
-        appraiseLastClickAt: 0,
-        appraiseWaitStartedAt: 0,
+        inventoryAddr: 0,
+        strayInventorySince: 0,
+        strayInventoryAttemptAt: 0,
+        strayInventoryAttempts: 0,
+        appraiseState: "IDLE",
+        appraiseStateSince: 0,
+        appraiseRetries: 0,
+        appraiseDialogueBefore: "",
+        appraiseToolBefore: 0,
+        appraiseFishKey: "",
+        appraiseFishText: "",
+        appraiseFishReady: false,
+        appraiseFishSince: 0,
         appraiseStartCoins: "",
         appraiseEndCoins: "",
-        appraiseState: "IDLE",
-        appraiseLastError: ""
+        altarLastInteractAt: 0,
+        altarLastClickAt: 0,
+        altarConfirmBtn: 0,
+        altarEnchantCount: 0
     }
 }
 
@@ -116,6 +141,7 @@ InitializeCastCycle() {
     Macro.castStartedAt := A_TickCount
     Macro.castReleasedAt := 0
     Macro.castBarSeen := false
+    Macro.castRetryReleaseUntil := 0
     Macro.fishingLostAt := 0
     Macro.completionReached := false
     Macro.outcomeResolved := false
@@ -133,10 +159,71 @@ InitializeCastCycle() {
     UpdateMacroStatus("CASTING", "---", "---")
 }
 
+; A tick may fail transiently: a re-attach briefly empties OFFSETS (every read
+; helper then throws on the missing key), or a GUI node vanishes between two
+; reads. Those recover on their own, and killing a long AFK session over one bad
+; read would be worse than the bug. So a fault always drops the inputs -- the
+; part that is never safe to leave -- and only a run of them stops the cycle.
+global MACRO_FAULT_TOLERANCE := 25   ; ~0.5s of solid failure at the 21ms tick
+
 MacroLoop() {
     global Macro
 
-    if (Macro.phase != "APPRAISE" && UpdateAutoTotem()) {
+    ; Before anything else, and outside the try: this is what guarantees a stuck
+    ; button gets released even when the tick below fails at the same place every
+    ; time -- which is exactly what a wiped OFFSETS map does.
+    EnforceInputSafety()
+
+    try {
+        RunMacroTick()
+        Macro.consecutiveFaults := 0
+    } catch as err {
+        HandleMacroTickFault(err)
+    }
+}
+
+; Without this boundary an exception in any phase updater killed the timer thread
+; between the press and the release, leaving the button down; and since the next
+; tick threw in the same place, nothing ever released it. (Unhandled, AHK also
+; pops a modal dialog, which blocks the message loop and stops MacroLoop from
+; running at all -- with #NoTrayIcon and Roblox in front, invisibly so.)
+HandleMacroTickFault(err) {
+    global Macro, MACRO_FAULT_TOLERANCE
+
+    try ReleaseAllFishingMouse(true)
+
+    Macro.consecutiveFaults += 1
+    Macro.lastFaultMessage := err.Message
+
+    if (Macro.consecutiveFaults < MACRO_FAULT_TOLERANCE)
+        return
+
+    ; Persistent, so it is not going to fix itself. Stop honestly and say why
+    ; rather than idle in a phase that cannot advance.
+    StopMacroWithReason(err.Message)
+}
+
+; The reason is carried by GetMacroDisplayStatus instead of being written
+; straight to the label: every later tick repaints the status, so a one-off
+; message would vanish in ~21ms and the user would be back to "it just stopped".
+StopMacroWithReason(reason) {
+    global Macro
+
+    Macro.lastFaultMessage := reason
+    Macro.cycleEnabled := false
+    Macro.stoppedByFault := true
+    try StopMacroCycle("OFF")
+}
+
+RunMacroTick() {
+    global Macro
+
+    if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && UpdateFishingTasks()) {
+        UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
+        return
+    }
+
+    if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "OFF" && HandleStrayInventory()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
         return
     }
@@ -163,6 +250,8 @@ MacroLoop() {
                 StopMacroCycle("OFF")
         case "APPRAISE":
             UpdateAppraisePhase()
+        case "ALTAR_ENCHANT":
+            UpdateAltarEnchantPhase()
         case "OFF":
     }
 
@@ -176,13 +265,111 @@ MacroLoop() {
         SendSummaryWebhook()
 }
 
+; An open inventory takes every cast press, and the middle of it is the item
+; grid, so a run that leaves one open stops fishing and starts clicking items.
+; The Stellarwave zodiac wheel's sign row sits over the hotbar's inventory
+; button, and a Swift run opened it from there even with the cursor handed back
+; before the recast. Only a fishing task opens the inventory on purpose, and this
+; never runs while one is active, so an open one here is always a stray. Fishing
+; input is held off while it is open, and it is closed once it has stayed open
+; past a single glitched read.
+global STRAY_INVENTORY_SETTLE_MS := 100
+global STRAY_INVENTORY_CLOSE_TIMEOUT_MS := 2500
+global STRAY_INVENTORY_MAX_ATTEMPTS := 3
+global TEXTBOX_RELEASE_MS := 50
+global INVENTORY_TOGGLE_KEY := "g"
+
+HandleStrayInventory() {
+    global Macro, STRAY_INVENTORY_SETTLE_MS
+    static lastCheckedAt := 0
+
+    if (!Macro.strayInventorySince && (Macro.phase = "FISHING" || Macro.phase = "BELLONA" || Macro.phase = "TRANQUILITY" || Macro.phase = "LULLABY")) {
+        if ((A_TickCount - lastCheckedAt) < 150)
+            return false
+    }
+    lastCheckedAt := A_TickCount
+
+    inventory := GetOpenInventory()
+    if (!inventory) {
+        Macro.strayInventorySince := 0
+        Macro.strayInventoryAttemptAt := 0
+        Macro.strayInventoryAttempts := 0
+        return false
+    }
+
+    ReleaseAllFishingMouse(true)
+    if (!Macro.strayInventorySince)
+        Macro.strayInventorySince := A_TickCount
+
+    if ((A_TickCount - Macro.strayInventorySince) >= STRAY_INVENTORY_SETTLE_MS && IsStrayInventoryCloseDue())
+        CloseStrayInventory(inventory)
+    return true
+}
+
+IsStrayInventoryCloseDue() {
+    global Macro, STRAY_INVENTORY_CLOSE_TIMEOUT_MS, STRAY_INVENTORY_MAX_ATTEMPTS
+
+    if (!Macro.strayInventoryAttemptAt)
+        return true
+    if ((A_TickCount - Macro.strayInventoryAttemptAt) < STRAY_INVENTORY_CLOSE_TIMEOUT_MS)
+        return false
+    if (Macro.strayInventoryAttempts >= STRAY_INVENTORY_MAX_ATTEMPTS)
+        throw Error("The inventory would not close.")
+    return true
+}
+
+; The key is the fallback for when the close button cannot be read.
+CloseStrayInventory(inventory) {
+    global Macro, INVENTORY_TOGGLE_KEY
+
+    ReleaseFocusedTextBox()
+
+    close := FindChildPath(inventory, ["TopButtons", "Close"])
+    point := close ? GuiObjectScreenCentre(close) : 0
+    if (point) {
+        ReliableScreenClick(point[1], point[2])
+        MoveCursorToGameCentre()
+    } else {
+        SendInput(INVENTORY_TOGGLE_KEY)
+    }
+
+    Macro.strayInventoryAttempts += 1
+    Macro.strayInventoryAttemptAt := A_TickCount
+}
+
+; Enter releases a focused TextBox, which would otherwise take the next key as
+; text.
+ReleaseFocusedTextBox() {
+    global TEXTBOX_RELEASE_MS
+
+    if (!GetFocusedTextBox())
+        return
+
+    SendInput("{Enter}")
+    Sleep(TEXTBOX_RELEASE_MS)
+}
+
+GetOpenInventory() {
+    global Macro
+
+    playerGui := FindPlayerGui()
+    if (!IsCachedPath(Macro.inventoryAddr, playerGui, ["backpack", "inventory"]))
+        Macro.inventoryAddr := FindChildPath(playerGui, ["backpack", "inventory"])
+
+    return (Macro.inventoryAddr && ReadGuiObjectVisible(Macro.inventoryAddr)) ? Macro.inventoryAddr : 0
+}
+
 StartMacroCycle() {
     global Macro, Controller, ROD, WebhookSession, Dreambreaker
 
+    ; Starting again clears any previous give-up state, so a stale fault reason
+    ; can never linger on the status line of a healthy run.
+    Macro.stoppedByFault := false
+    Macro.lastFaultMessage := ""
+    Macro.consecutiveFaults := 0
+
     if (Macro.phase = "OFF") {
-        Macro.totemNightCovered := false
-        Macro.totemPending := false
-        Macro.totemBlockedUntilCatchEnd := false
+        ResetFishingTasks()
 
         if (WebhookSession.startedAt = 0) {
             WebhookSession.startedAt := A_TickCount
@@ -200,11 +387,17 @@ StartMacroCycle() {
         Controller := BellonaController()
     else if (IsRequiemRodText(ROD))
         Controller := RequiemController()
+    else if (IsStellarwaveRodText(ROD))
+        Controller := StellarwaveController()
+    else if (IsHalibutRodText(ROD))
+        Controller := HalibutController()
     else
         Controller := FishingController()
 	Dreambreaker := IsDreambreakerRodText(ROD)
-    ReleaseMouse()
-    ReleaseRightMouse()
+    ; Forced: a new cycle has to start from a known-clean input state, and the
+    ; previous cycle may have ended while the action-delay throttle was blocking
+    ; an ordinary release.
+    ReleaseAllFishingMouse(true)
     Controller.Reset()
     InitializeCastCycle()
 }
@@ -214,14 +407,18 @@ StopMacroCycle(nextPhase := "OFF") {
 
     finalProgress := Macro.progressPercent
 
-    ReleaseMouse()
-    ReleaseRightMouse()
+    ; Forced, and this one matters most: Macro.phase is still the fishing phase
+    ; here, so an unforced release could be refused by the action-delay throttle
+    ; and then the phase flips to OFF/DONE -- leaving the button down with no
+    ; phase left that would ever release it.
+    ReleaseAllFishingMouse(true)
     Controller.Reset()
 
     Macro.powerPercent := ""
     Macro.castStartedAt := 0
     Macro.castReleasedAt := 0
     Macro.castBarSeen := false
+    Macro.castRetryReleaseUntil := 0
     Macro.progressPercent := ""
     Macro.fishingLostAt := 0
     Macro.completionReached := false
@@ -235,18 +432,17 @@ StopMacroCycle(nextPhase := "OFF") {
     Macro.fishAddr := 0
     Macro.playerbarAddr := 0
     Macro.progressBarAddr := 0
-    if (nextPhase = "OFF")
+    if (nextPhase = "OFF") {
         ClearAppraiseRuntimeCache()
+        ClearAltarEnchantCache()
+        StopBlackFairyMacro()
+    }
     Macro.phase := nextPhase
 
     if (nextPhase = "DONE")
-        Macro.totemBlockedUntilCatchEnd := false
-    else if (nextPhase = "OFF") {
-        if (Macro.totemState != "IDLE" && Macro.totemNeedsRodReequip)
-            SelectHotbarSlot("1")
-        ResetAutoTotemControl()
-        Macro.totemNightCovered := false
-    }
+        NotifyFishingTasksCatchEnded()
+    else if (nextPhase = "OFF")
+        StopFishingTasks()
 
     UpdateMacroStatus(
         GetMacroDisplayStatus(),
@@ -257,51 +453,25 @@ StopMacroCycle(nextPhase := "OFF") {
 
 GetMacroDisplayStatus() {
     global Macro
+
+    ; Sticks until the next start, so a macro that gave up says why instead of
+    ; just reading "OFF" -- the whole complaint was that it stops silently.
+    if (Macro.phase = "OFF" && Macro.stoppedByFault && Macro.lastFaultMessage != "")
+        return "STOPPED: " TruncateStatusText(Macro.lastFaultMessage, 80)
+
     if (Macro.phase = "APPRAISE")
         return "APPRAISE " Macro.appraiseState
-    return (Macro.totemState != "IDLE") ? Macro.totemState : Macro.phase
+
+    if (Macro.phase = "ALTAR_ENCHANT")
+        return "ALTAR ENCHANT"
+
+    taskStatus := GetFishingTaskStatusText()
+    return (taskStatus != "") ? taskStatus : Macro.phase
 }
 
-CancelTotem() {
-    global Macro
-
-    needsRodReequip := Macro.totemNeedsRodReequip
-
-    ResetAutoTotemControl()
-
-    Macro.lastTotemAttemptAt := A_TickCount
-    Macro.totemBlockedUntilCatchEnd := true
-
-    if (needsRodReequip)
-        EnsureRodEquipped()
-}
-
-
-ResetAutoTotemControl() {
-    global Macro
-
-    Macro.totemState := "IDLE"
-    Macro.totemRetryCount := 0
-    Macro.totemWaitStartedAt := 0
-    Macro.totemPending := false
-    Macro.totemBlockedUntilCatchEnd := false
-    Macro.totemNeedsRodReequip := false
-    Macro.totemNeedsSettleDelay := false
-}
-
-IsAutoTotemRuntimeEnabled() {
-    global MAIN
-    return MAIN["auto_totem_enabled"] && (MAIN["auto_totem_name"] = "Aurora Totem")
-}
-
-IsPublicServerEnabled() {
-    global MAIN
-    return MAIN["public_server_enabled"]
-}
-
-GetAutoTotemIntervalMs() {
-    global MAIN
-    return Max(1, MAIN["auto_totem_interval_sec"] + 0) * 1000
+TruncateStatusText(text, maxLen) {
+    text := RegExReplace(Trim(text), "\s+", " ")
+    return (StrLen(text) <= maxLen) ? text : SubStr(text, 1, maxLen - 3) "..."
 }
 
 GetCycleStartDelayMs() {
@@ -309,255 +479,22 @@ GetCycleStartDelayMs() {
     return Max(0, MAIN["pre_cast_delay_ms"] + 0)
 }
 
-IsAutoTotemBoundary() {
-    global Macro
-    return (Macro.phase = "CASTING" && !Macro.isHolding && !Macro.castBarSeen)
-}
+global CAST_RETRY_HOLD_MS := 1200
+global CAST_RETRY_RELEASE_GAP_MS := 80
 
-IsAutoTotemDue() {
-    global MAIN, Macro
+RetryMissedCastHold() {
+    global Macro, CAST_RETRY_HOLD_MS, CAST_RETRY_RELEASE_GAP_MS
 
-    if !IsAutoTotemRuntimeEnabled()
+    if (!Macro.isHolding || !Macro.holdStartedAt)
         return false
 
-    if (MAIN["auto_totem_mode"] = "interval") {
-        referenceAt := Macro.lastTotemSuccessAt
-        if (Macro.lastTotemAttemptAt > referenceAt)
-            referenceAt := Macro.lastTotemAttemptAt
+    if ((A_TickCount - Macro.holdStartedAt) < CAST_RETRY_HOLD_MS)
+        return false
 
-        return (!referenceAt || (A_TickCount - referenceAt) >= GetAutoTotemIntervalMs())
-    }
-
-    if (Macro.totemNightCovered) {
-        cycleText := StrLower(GetCurrentCycle())
-        if (cycleText = "" || InStr(cycleText, "night"))
-            return false
-
-        Macro.totemNightCovered := false
-    }
-
+    ReleaseMouse(true)
+    EnsureRodEquipped()
+    Macro.castRetryReleaseUntil := A_TickCount + CAST_RETRY_RELEASE_GAP_MS
     return true
-}
-
-UpdateAutoTotem() {
-    global Macro, Controller
-
-    if !IsAutoTotemRuntimeEnabled() {
-        if (Macro.totemState != "IDLE" || Macro.totemPending || Macro.totemBlockedUntilCatchEnd) {
-            ReleaseMouse()
-            Controller.Reset()
-            if (Macro.totemState != "IDLE" && Macro.totemNeedsRodReequip)
-                SelectHotbarSlot("1")
-            ResetAutoTotemControl()
-        }
-        return false
-    }
-	
-    if (IsPublicServerEnabled() && IsTotemBlocked()) {
-        if (Macro.totemState != "IDLE" || Macro.totemPending)
-            CancelTotem()
-
-        return false
-    }
-
-    if (Macro.totemState != "IDLE") {
-        Macro.powerPercent := ""
-        Macro.progressPercent := ""
-        ReleaseMouse()
-        Controller.Reset()
-        UpdateAutoTotemState()
-        return true
-    }
-
-    if !Macro.cycleEnabled
-        return false
-
-    if (Macro.totemPending && IsAutoTotemBoundary()) {
-        BeginAutoTotemWorkflow()
-        return true
-    }
-
-    if (Macro.totemBlockedUntilCatchEnd)
-        return false
-
-    if (IsAutoTotemDue()) {
-        if (IsAutoTotemBoundary()) {
-            BeginAutoTotemWorkflow()
-            return true
-        }
-
-        if !Macro.totemPending {
-            if (Macro.phase != "OFF")
-                Macro.totemNeedsSettleDelay := true
-        }
-
-        Macro.totemPending := true
-    }
-
-    return false
-}
-
-BeginAutoTotemWorkflow() {
-    global Macro, Controller
-
-    Macro.powerPercent := ""
-    Macro.progressPercent := ""
-    Macro.totemPending := false
-    Macro.totemRetryCount := 0
-    Macro.totemWaitStartedAt := 0
-    Macro.lastTotemAttemptAt := A_TickCount
-    Macro.totemNeedsRodReequip := false
-
-    ReleaseMouse()
-    Controller.Reset()
-    if (Macro.totemNeedsSettleDelay) {
-        Macro.totemState := "TOTEM_SETTLE"
-        Macro.totemWaitStartedAt := A_TickCount
-        return
-    }
-
-    RunAutoTotemWorkflowStep()
-}
-
-RunAutoTotemWorkflowStep() {
-    global Macro
-	
-	if(IsPublicServerEnabled() && IsTotemBlocked()){
-		CancelTotem()
-		return
-	}
-
-    if (IsAuroraActive()) {
-        CompleteAutoTotemWorkflow(true)
-        return
-    }
-
-    if (IsNightCycle()) {
-        if (!TryUseAutoTotemItem("Aurora Totem")) {
-            CompleteAutoTotemWorkflow(false)
-            return
-        }
-
-        Macro.totemState := "TOTEM_WAIT_AURORA"
-        Macro.totemWaitStartedAt := A_TickCount
-        return
-    }
-	
-	if (!TryUseAutoTotemItem("Sundial Totem")) {
-		CompleteAutoTotemWorkflow(false)
-		return
-	}
-
-	Macro.totemState := "TOTEM_WAIT_NIGHT"
-	Macro.totemWaitStartedAt := A_TickCount
-}
-
-UpdateAutoTotemState() {
-    global Macro
-	
-	if(IsPublicServerEnabled() && IsTotemBlocked()){
-		CancelTotem()
-		return
-	}
-
-    if (IsAuroraActive()) {
-        CompleteAutoTotemWorkflow(true)
-        return
-    }
-
-    switch Macro.totemState {
-        case "TOTEM_SETTLE":
-            if ((A_TickCount - Macro.totemWaitStartedAt) < GetCycleStartDelayMs())
-                return
-
-            Macro.totemNeedsSettleDelay := false
-            Macro.totemWaitStartedAt := 0
-            RunAutoTotemWorkflowStep()
-            return
-
-		case "TOTEM_WAIT_NIGHT":
-			if (IsNightCycle()) {
-				Macro.totemRetryCount := 0
-
-				if (!TryUseAutoTotemItem("Aurora Totem")) {
-					CompleteAutoTotemWorkflow(false)
-					return
-				}
-
-				Macro.totemState := "TOTEM_WAIT_AURORA"
-				Macro.totemWaitStartedAt := A_TickCount
-				return
-			}
-
-			if ((A_TickCount - Macro.totemWaitStartedAt) < GetAutoTotemWaitMs())
-				return
-
-			if (Macro.totemRetryCount >= 1) {
-				CompleteAutoTotemWorkflow(false)
-				return
-			}
-
-			if (!TryUseAutoTotemItem("Sundial Totem")) {
-				CompleteAutoTotemWorkflow(false)
-				return
-			}
-
-			Macro.totemRetryCount += 1
-			Macro.totemWaitStartedAt := A_TickCount
-
-        case "TOTEM_WAIT_AURORA":
-            if ((A_TickCount - Macro.totemWaitStartedAt) < GetAutoTotemWaitMs())
-                return
-
-            if (Macro.totemRetryCount >= 1) {
-                CompleteAutoTotemWorkflow(false)
-                return
-            }
-
-            if (!TryUseAutoTotemItem("Aurora Totem")) {
-                CompleteAutoTotemWorkflow(false)
-                return
-            }
-
-            Macro.totemRetryCount += 1
-            Macro.totemWaitStartedAt := A_TickCount
-    }
-}
-
-TryUseAutoTotemItem(itemName) {
-    global Macro
-
-    if !TryUseHotbarItem(itemName)
-        return false
-
-    Macro.totemNeedsRodReequip := true
-    return true
-}
-
-CompleteAutoTotemWorkflow(success := false) {
-    global Macro, WEBHOOK
-
-    needsRodReequip := Macro.totemNeedsRodReequip
-
-    if (success) {
-        Macro.lastTotemSuccessAt := A_TickCount
-        Macro.totemNightCovered := true
-        Macro.totemPopCount += 1
-    } else if (WEBHOOK["webhook_alert_totem_failed"]) {
-        SendInstantAlert("Auto Totem Failed", "The auto totem workflow could not complete successfully.")
-    }
-
-    ResetAutoTotemControl()
-
-    if (needsRodReequip)
-        EnsureRodEquipped()
-
-    if (!success && MAIN["auto_totem_mode"] = "expire")
-        Macro.totemBlockedUntilCatchEnd := true
-
-    if (Macro.cycleEnabled && Macro.phase = "CASTING") {
-        InitializeCastCycle()
-    }
 }
 
 UpdateCastingPhase() {
@@ -569,6 +506,10 @@ UpdateCastingPhase() {
     if (cycleStartDelayMs > 0 && (A_TickCount - Macro.castStartedAt) < cycleStartDelayMs)
         return
 
+    if (Macro.castRetryReleaseUntil && A_TickCount < Macro.castRetryReleaseUntil)
+        return
+    Macro.castRetryReleaseUntil := 0
+
     HoldMouse()
 
     if (!Macro.castStartedAt)
@@ -578,18 +519,18 @@ UpdateCastingPhase() {
     if (!resolved.bar) {
         Macro.powerPercent := "---"
 
-		if ((A_TickCount - Macro.castStartedAt) >= Macro.castWaitTimeoutMs) {
-			Macro.castTimeoutCount += 1
-			; This should solve the problem of the macro stopping if a nuke is caught
-			; No im not making an actual fix
-			if MAIN["cast_on_timeout"] {
-				EnsureRodEquipped()
-				StartMacroCycle()
-			} else {
-				StopMacroCycle("OFF")
-			}
-		}
+        if ((A_TickCount - Macro.castStartedAt) >= Macro.castWaitTimeoutMs) {
+            Macro.castTimeoutCount += 1
+            if MAIN["cast_on_timeout"] {
+                EnsureRodEquipped()
+                StartMacroCycle()
+            } else {
+                StopMacroCycle("OFF")
+            }
+            return
+        }
 
+        RetryMissedCastHold()
         return
     }
 
@@ -599,7 +540,9 @@ UpdateCastingPhase() {
     Macro.powerPercent := Format("{:.1f}", percent)
 
     if (percent >= Macro.castThreshold) {
-        ReleaseMouse()
+        ; Forced: this is the release that actually casts the line. If it is ever
+        ; skipped the rod keeps charging and the cycle cannot advance.
+        ReleaseMouse(true)
         Macro.castReleasedAt := A_TickCount
         Macro.phase := "CASTED"
         return
@@ -616,7 +559,7 @@ UpdateCastedPhase() {
 
     Macro.powerPercent := ""
     Macro.progressPercent := ""
-    ReleaseMouse()
+    ReleaseMouse(true)
 
     if (!Macro.castReleasedAt)
         Macro.castReleasedAt := A_TickCount
@@ -633,7 +576,9 @@ UpdateShakePhase() {
 
     Macro.powerPercent := ""
     Macro.progressPercent := ""
-    ReleaseMouse()
+    ; Forced: the shake phase spams Enter and must not be doing so with the cast
+    ; button still down.
+    ReleaseMouse(true)
 
     if (IsTranquilityRodText(ROD) && GetTranquilityLaneContainer()) {
         Macro.lastShakedAt := 0
@@ -869,69 +814,196 @@ EffectiveFishingActionDelayMs() {
     return MAIN["fishing_action_delay_ms"] + 0
 }
 
+; ============================================================================
+;  Mouse input ownership
+; ----------------------------------------------------------------------------
+;  Macro.isHolding / Macro.isHoldingRight are the macro's BELIEF about the
+;  physical state of each mouse button, and every hold/release decision in the
+;  macro is gated on that belief ("if we already hold it, do nothing"). So the
+;  moment the belief and the button disagree, the macro is stuck for good: it
+;  either never sends the release it thinks it already sent (button held
+;  forever), or never sends the hold it thinks it is already doing (input
+;  released and never resumed). Both reported failure modes are that one desync.
+;
+;  Three things used to be able to break the agreement:
+;
+;    1. The flag was assigned AFTER Send(). A throw in between committed the
+;       button press without the belief.
+;    2. The guard, the Send and the assignment were three separate steps on an
+;       interruptible thread. A hotkey thread (Start/Stop macro, Fix Roblox)
+;       landing between the guard and the Send made StopMacroCycle release a
+;       button that had not been pressed yet -- and the interrupted tick then
+;       pressed it, with the macro already stopped and no phase left to ever
+;       release it.
+;    3. Release was rate-limited by the fishing action delay even when the
+;       caller was shutting the cycle down, so stopping mid-catch could leave
+;       the button down with nothing left running to release it. (The Requiem
+;       rod forces a 165 ms delay, so this needed no unusual settings to hit.)
+;
+;  Hence: transitions are atomic, the belief is committed only when the Send
+;  actually succeeded, a forced release always emits the "up" no matter what we
+;  believe, and EnforceInputSafety() sweeps up anything that still slips past.
+; ============================================================================
+
+; How long a button may legitimately stay down while reeling. The PID controller
+; pulses far faster than this; only a wedged macro or a game-side drop of the
+; press gets anywhere near it.
+global INPUT_MAX_REEL_HOLD_MS := 20000
+
+; Slack on top of a phase's own timeout before the watchdog overrules it.
+global INPUT_HOLD_GRACE_MS := 2000
+
+; One atomic hold/release transition for a single button. Returns true when the
+; button actually changed state.
+ApplyMouseButtonState(button, down, force := false) {
+    global Macro
+
+    isRight := (button = "RButton")
+
+    ; Critical makes the guard, the Send and the flag commit one indivisible
+    ; step, so no hotkey or timer thread can observe (or act on) a half-applied
+    ; transition. It is restored rather than switched off: this runs inside
+    ; MacroLoop, which must not silently become uninterruptible.
+    prevCritical := Critical("On")
+
+    try {
+        held := isRight ? Macro.isHoldingRight : Macro.isHolding
+
+        ; A forced release emits the "up" even when we already believe the button
+        ; is up. A redundant up is a no-op for the game; a missed one is the stuck
+        ; input this entire layer exists to prevent, so the asymmetry is deliberate.
+        if (held = down && !(force && !down))
+            return false
+
+        Send("{" button (down ? " down" : " up") "}")
+
+        ; Committed only after Send returns. If it throws we keep the previous
+        ; belief, which is always the recoverable direction: a press that did not
+        ; land is retried on the next tick, and a release that did not land stays
+        ; "held" so the next release -- or the watchdog -- tries it again.
+        now := A_TickCount
+        if (isRight) {
+            Macro.isHoldingRight := down
+            Macro.lastRightActionAt := now
+            Macro.holdRightStartedAt := down ? now : 0
+        } else {
+            Macro.isHolding := down
+            Macro.lastActionAt := now
+            Macro.holdStartedAt := down ? now : 0
+        }
+
+        return true
+    } finally {
+        Critical(prevCritical)
+    }
+}
+
+; The action delay is a PWM rate limit for reeling, nothing more. It must never
+; be consulted on a forced release -- see the ReleaseAllFishingMouse(true)
+; callers, which are all shutdown paths.
+IsLeftActionThrottled() {
+    global Macro
+
+    delay := EffectiveFishingActionDelayMs()
+    return (Macro.phase = "FISHING" && delay > 0 && Macro.lastActionAt
+        && (A_TickCount - Macro.lastActionAt) < delay)
+}
+
+IsRightActionThrottled() {
+    global Macro
+
+    delay := EffectiveFishingActionDelayMs()
+    return (delay > 0 && Macro.lastRightActionAt
+        && (A_TickCount - Macro.lastRightActionAt) < delay)
+}
+
 HoldMouse() {
     global Macro
 
-    if (Macro.isHolding)
+    if (Macro.isHolding || IsLeftActionThrottled())
         return
 
-    delay := EffectiveFishingActionDelayMs()
-    if (Macro.phase = "FISHING" && delay > 0 && Macro.lastActionAt && (A_TickCount - Macro.lastActionAt) < delay)
-        return
-
-    Send("{LButton down}")
-    Macro.isHolding := true
-    Macro.lastActionAt := A_TickCount
+    ApplyMouseButtonState("LButton", true)
 }
 
 ReleaseMouse(force := false) {
     global Macro
 
-    if (!Macro.isHolding)
+    if (!force && (!Macro.isHolding || IsLeftActionThrottled()))
         return
 
-    delay := EffectiveFishingActionDelayMs()
-    if (!force && Macro.phase = "FISHING" && delay > 0 && Macro.lastActionAt && (A_TickCount - Macro.lastActionAt) < delay)
-        return
-
-    Send("{LButton up}")
-    Macro.isHolding := false
-    Macro.lastActionAt := A_TickCount
+    ApplyMouseButtonState("LButton", false, force)
 }
 
 HoldRightMouse() {
     global Macro
 
-    if (Macro.isHoldingRight)
+    if (Macro.isHoldingRight || IsRightActionThrottled())
         return
 
-    delay := EffectiveFishingActionDelayMs()
-    if (delay > 0 && Macro.lastRightActionAt && (A_TickCount - Macro.lastRightActionAt) < delay)
-        return
-
-    Send("{RButton down}")
-    Macro.isHoldingRight := true
-    Macro.lastRightActionAt := A_TickCount
+    ApplyMouseButtonState("RButton", true)
 }
 
 ReleaseRightMouse(force := false) {
     global Macro
 
-    if (!Macro.isHoldingRight)
+    if (!force && (!Macro.isHoldingRight || IsRightActionThrottled()))
         return
 
-    delay := EffectiveFishingActionDelayMs()
-    if (!force && delay > 0 && Macro.lastRightActionAt && (A_TickCount - Macro.lastRightActionAt) < delay)
-        return
-
-    Send("{RButton up}")
-    Macro.isHoldingRight := false
-    Macro.lastRightActionAt := A_TickCount
+    ApplyMouseButtonState("RButton", false, force)
 }
 
 ReleaseAllFishingMouse(force := false) {
     ReleaseMouse(force)
     ReleaseRightMouse(force)
+}
+
+; Longest a button may legitimately stay down in the current phase. CASTING
+; charges the cast in one continuous hold, so it gets that phase's own timeout
+; plus slack; the reeling phases pulse; and OFF/DONE/APPRAISE/FAILED must never
+; hold anything at all, so for those the answer is "not for one tick".
+MaxHoldDurationMs() {
+    global Macro, INPUT_MAX_REEL_HOLD_MS, INPUT_HOLD_GRACE_MS
+
+    switch Macro.phase {
+        case "OFF", "DONE", "FAILED", "APPRAISE":
+            return 0
+        case "CASTING":
+            return Max(GetMinCastTimeoutMs(), Macro.castWaitTimeoutMs) + INPUT_HOLD_GRACE_MS
+        default:
+            return INPUT_MAX_REEL_HOLD_MS
+    }
+}
+
+; Last line of defence, run at the top of every tick before any phase logic.
+; Whatever went wrong -- a throw that skipped a release, a preempted transition,
+; the game dropping the press after an alt-tab -- no button stays down longer
+; than the current phase could possibly justify. Releasing is always the safe
+; direction: if the phase still wants the button down it presses it again on the
+; very next tick, whereas a button nobody releases ends the fishing session.
+EnforceInputSafety() {
+    global Macro
+
+    limit := MaxHoldDurationMs()
+
+    if (Macro.isHolding && HeldTooLong(Macro.holdStartedAt, limit))
+        ReleaseMouse(true)
+
+    if (Macro.isHoldingRight && HeldTooLong(Macro.holdRightStartedAt, limit))
+        ReleaseRightMouse(true)
+}
+
+HeldTooLong(startedAt, limitMs) {
+    ; No press timestamp means the belief was set by something that did not go
+    ; through the input layer, so we cannot age it -- treat it as stale and clear
+    ; it rather than let it sit outside the watchdog's reach forever.
+    if (!startedAt)
+        return true
+
+    ; ">=" so a phase whose limit is zero (OFF/DONE/APPRAISE/FAILED -- nothing
+    ; there may hold a button at all) is corrected on the very first tick rather
+    ; than one tick later.
+    return (A_TickCount - startedAt) >= limitMs
 }
 
 ReadFramePosition(frameAddr) {
@@ -970,6 +1042,82 @@ ReadFrameRotation(frameAddr) {
         return ""
 
     return ReadFloat(frameAddr + (OFFSETS["FrameRotation"] + 0))
+}
+
+global GUI_MAX_COORDINATE := 100000
+
+; Bounds of a visible GUI object in GUI pixels, or 0 when it is hidden, not laid
+; out yet, or unreadable.
+ReadGuiBounds(instanceAddr) {
+    global OFFSETS, GUI_MAX_COORDINATE
+
+    if (!ReadGuiObjectVisible(instanceAddr))
+        return 0
+
+    try {
+        position := ReadFloats(instanceAddr + (OFFSETS["AbsolutePosition"] + 0), 2)
+        size := ReadFloats(instanceAddr + (OFFSETS["AbsoluteSize"] + 0), 2)
+    } catch {
+        return 0
+    }
+
+    for value in [position[1], position[2], size[1], size[2]] {
+        if (value != value || Abs(value) > GUI_MAX_COORDINATE)
+            return 0
+    }
+
+    if (size[1] <= 1 || size[2] <= 1)
+        return 0
+    return { x: position[1], y: position[2], w: size[1], h: size[2] }
+}
+
+GuiObjectScreenCentre(instanceAddr) {
+    bounds := ReadGuiBounds(instanceAddr)
+    return bounds ? GuiToScreen(bounds.x + bounds.w / 2, bounds.y + bounds.h / 2) : 0
+}
+
+ReadGuiImage(instanceAddr) {
+    global OFFSETS
+
+    if (!OFFSETS.Has("Image"))
+        return ""
+    return ReadString(instanceAddr + (OFFSETS["Image"] + 0))
+}
+
+; AbsolutePosition is in viewport pixels, which are physical, while the client
+; rect comes in this script's DPI context, which is also what MouseMove takes.
+GuiToScreen(x, y) {
+    global ROBLOX_INSTANCE
+
+    hwnd := WinExist("ahk_exe " ROBLOX_INSTANCE)
+    if (!hwnd)
+        return 0
+
+    viewport := ReadViewportSize()
+    if (viewport[1] <= 0 || viewport[2] <= 0)
+        return 0
+
+    WinGetClientPos(&clientX, &clientY, &clientWidth, &clientHeight, hwnd)
+    return [clientX + x * clientWidth / viewport[1], clientY + y * clientHeight / viewport[2]]
+}
+
+; A real mouse move, which Roblox registers, so the hotbar slots the wheel left
+; hovered are cleared before the recast presses.
+MoveCursorToGameCentre() {
+    global ROBLOX_INSTANCE
+
+    hwnd := WinExist("ahk_exe " ROBLOX_INSTANCE)
+    if (!hwnd)
+        return
+
+    WinGetClientPos(&clientX, &clientY, &clientWidth, &clientHeight, hwnd)
+    if (clientWidth <= 0 || clientHeight <= 0)
+        return
+
+    previousMode := A_CoordModeMouse
+    CoordMode("Mouse", "Screen")
+    try MouseMove(clientX + clientWidth // 2, clientY + clientHeight // 2, 0)
+    finally CoordMode("Mouse", previousMode)
 }
 
 GetReelGui() {
@@ -1186,19 +1334,19 @@ GetReelContexts() {
             contexts.Push(ctx)
     }
 
-    SortReelContextsByBarX(contexts)
+    SortByProp(contexts, "barX")
     return contexts
 }
 
-SortReelContextsByBarX(contexts) {
+SortByProp(items, prop) {
     i := 1
-    while (i <= contexts.Length) {
+    while (i <= items.Length) {
         j := i + 1
-        while (j <= contexts.Length) {
-            if (contexts[j].barX < contexts[i].barX) {
-                tmp := contexts[i]
-                contexts[i] := contexts[j]
-                contexts[j] := tmp
+        while (j <= items.Length) {
+            if (items[j].%prop% < items[i].%prop%) {
+                tmp := items[i]
+                items[i] := items[j]
+                items[j] := tmp
             }
             j += 1
         }
@@ -1431,7 +1579,7 @@ class FishingController {
     }
 
     Reset() {
-        for _, propName in ["lastPlayerbarPos", "lastFishPos", "pwmAccumulator"] {
+        for _, propName in ["lastPlayerbarPos", "lastFishPos", "pwmAccumulator", "halibutSeen", "lastHalibutProbeAt"] {
             if (this.HasOwnProp(propName))
                 this.DeleteProp(propName)
         }
@@ -1540,7 +1688,11 @@ class FishingController {
 
         fishPos := ReadFramePosition(ctx.fish)
         fishSize := ReadFrameSize(ctx.fish)
-        return fishPos.X + (fishSize.X / 2)
+        fishX := fishPos.X + (fishSize.X / 2)
+
+        if (this.__Class = "FishingController")
+            return ResolveHalibutFallbackTarget(this, ctx, fishX)
+        return fishX
     }
 
     GetPlayerbarPosition(ctx := "") {
@@ -1823,6 +1975,101 @@ class PinionController extends FishingController {
 class RequiemController extends FishingController {
 }
 
+GetHalibutHazardX(barInst) {
+    static MIN_BAR_X := -0.05
+    static MAX_BAR_X := 1.05
+
+    if (!barInst)
+        return ""
+
+    warningX := ""
+    harpoonSum := 0.0
+    harpoonCount := 0
+
+    for child in ReadChildren(barInst) {
+        name := ReadInstanceName(child)
+        if (name != "warningContainer" && name != "harpoonContainer")
+            continue
+        if (!ReadGuiObjectVisible(child))
+            continue
+
+        pos := ReadFramePosition(child)
+        if (!IsReasonableGuiScale(pos.X) || pos.X < MIN_BAR_X || pos.X > MAX_BAR_X)
+            continue
+
+        if (name = "warningContainer")
+            warningX := pos.X
+        else {
+            harpoonSum += pos.X
+            harpoonCount += 1
+        }
+    }
+
+    if (warningX != "")
+        return warningX
+    if (harpoonCount > 0)
+        return harpoonSum / harpoonCount
+    return ""
+}
+
+ResolveHalibutTargetX(fishX, hazardX, playerbar) {
+    static OVERLAP_RATIO := 0.30
+    static MAX_OVERLAP_MARGIN := 0.06
+
+    if (hazardX = "")
+        return fishX
+
+    playerbarSize := playerbar ? ReadFrameSize(playerbar) : 0
+    if (!playerbarSize || !IsReasonableGuiScale(playerbarSize.X) || playerbarSize.X <= 0)
+        return hazardX
+
+    halfWidth := playerbarSize.X / 2.0
+    overlapMargin := Min(MAX_OVERLAP_MARGIN, halfWidth * OVERLAP_RATIO)
+    catchHalf := Max(0.0, halfWidth - overlapMargin)
+
+    if (Abs(hazardX - fishX) <= catchHalf)
+        return fishX
+
+    target := (hazardX > fishX) ? (hazardX - catchHalf) : (hazardX + catchHalf)
+    return Max(0.0, Min(1.0, target))
+}
+
+ResolveHalibutFallbackTarget(controller, ctx, fishX) {
+    static PROBE_INTERVAL_MS := 50
+
+    if (!ctx || !ctx.bar)
+        return fishX
+
+    now := A_TickCount
+    seen := controller.HasOwnProp("halibutSeen") && controller.halibutSeen
+    lastProbe := controller.HasOwnProp("lastHalibutProbeAt") ? controller.lastHalibutProbeAt : 0
+    if (!seen && (now - lastProbe) < PROBE_INTERVAL_MS)
+        return fishX
+
+    controller.lastHalibutProbeAt := now
+    hazardX := GetHalibutHazardX(ctx.bar)
+    if (hazardX != "")
+        controller.halibutSeen := true
+
+    return ResolveHalibutTargetX(fishX, hazardX, ctx.playerbar)
+}
+
+; Halibut Harpoon spawns warningContainer / harpoonContainer along reel > bar.
+; Shift playerbar just enough to overlap the hazard while staying near fish.
+class HalibutController extends FishingController {
+    GetFishPosition(ctx := "") {
+        if (ctx = "")
+            ctx := GetReelBarContext()
+
+        fishX := super.GetFishPosition(ctx)
+        if (!ctx || !ctx.bar)
+            return fishX
+
+        hazardX := GetHalibutHazardX(ctx.bar)
+        return ResolveHalibutTargetX(fishX, hazardX, ctx.playerbar)
+    }
+}
+
 class TranquilityController {
     static HIT_Y_MIN := 0.78
     static HIT_Y_MAX := 0.90
@@ -1966,9 +2213,347 @@ class LullabyController {
         if (this.clickedThisPass)
             return
 
-        Send("{LButton down}")
-        Sleep(LullabyController.CLICK_HOLD_MS)
-        Send("{LButton up}")
+        ; Routed through the input layer instead of raw Sends: those bypassed
+        ; Macro.isHolding entirely, so the press was invisible to every release
+        ; path in the macro, and the Sleep between them is an interruption point
+        ; where a throw or a stop would strand the button down with nothing that
+        ; even knew it was pressed. The finally makes the "up" unconditional.
+        try {
+            ApplyMouseButtonState("LButton", true)
+            Sleep(LullabyController.CLICK_HOLD_MS)
+        } finally {
+            ReleaseMouse(true)
+        }
+
         this.clickedThisPass := true
+    }
+}
+
+; Stellarwave Melody rod: a zodiac wheel is laid over the running reel.
+;
+;   reel > bar > signContainer > TextButton > baseSign/glowSign/glowSign2   the buttons
+;   reel > [Folder >] signbar > star > sign                                 the order
+;
+; The star bar lists the signs in the order they have to be clicked; the buttons
+; carry the signs still owed, in a random arrangement. Two things learned from
+; live rounds drive the design: the board is dealt in one button at a time over
+; a couple of seconds, and answering a sign does NOT remove its button. So the
+; board alone cannot say what is still owed, and the controller remembers the
+; buttons it answered for the length of a round.
+
+global ZODIAC_MAX_SIGNS := 24
+global ZODIAC_GLYPH_LAYERS := ["baseSign", "glowSign", "glowSign2"]
+
+; The wheel draws each sign from three unrelated assets (the star bar's outline,
+; the button's filled glyph and the bloom behind it), so nothing in the running
+; game links a star to its button. Each id was identified from the asset's
+; Roblox thumbnail. A Fisch update that re-uploads the art makes these stale at
+; once, and the wheel then waits instead of guessing.
+global ZODIAC_GLYPHS := Map(
+    ; Star bar outlines
+    "125302445958483", "Aries",       "117513835761256", "Taurus",
+    "118230882140700", "Gemini",      "115079204174105", "Cancer",
+    "125344705992662", "Leo",         "136666079531813", "Virgo",
+    "78728966038999",  "Libra",       "108794287269065", "Scorpio",
+    "72337254711587",  "Sagittarius", "81139403523874",  "Capricorn",
+    "104541677855659", "Aquarius",    "86735374079048",  "Pisces",
+    ; Button baseSign glyphs
+    "87713177367461",  "Aries",       "79785331277449",  "Taurus",
+    "131660825899150", "Gemini",      "112848958832289", "Cancer",
+    "101622591206402", "Leo",         "134568966081333", "Virgo",
+    "78633129282959",  "Libra",       "85750329590074",  "Scorpio",
+    "135640910512677", "Sagittarius", "118096235948723", "Capricorn",
+    "82332081547151",  "Aquarius",    "131990023531922", "Pisces",
+    ; Button glowSign/glowSign2 blooms, so a build that drops the filled layer still resolves
+    "113241679006265", "Aries",       "139876409598017", "Taurus",
+    "136966459699557", "Gemini",      "113321480934426", "Cancer",
+    "129072950219218", "Leo",         "88060410759370",  "Virgo",
+    "92031092823033",  "Libra",       "89738590852503",  "Scorpio",
+    "104158216634955", "Sagittarius", "81034559612359",  "Capricorn",
+    "136036324989147", "Aquarius",    "125767396757241", "Pisces"
+)
+
+; The next sign to click, or 0 when nothing is safe to click yet. A star with no
+; button on the board was answered in an earlier round (the game rebuilds the
+; board without it), so it is stepped over. A star whose button is present but
+; not yet dealt is ahead of us, and stepping over it would click the sign after
+; the one owed. A glyph the catalog cannot name on either row stops the walk:
+; a wrong click costs progress, waiting a tick costs nothing.
+PickNextZodiacSign(order, board, answered) {
+    unplaceable := false
+    for button in board {
+        if (button.sign = "")
+            unplaceable := true
+    }
+
+    shared := SharedZodiacIds(board)
+    for image in order {
+        star := { id: NumericAssetId(image), sign: IdentifyZodiacGlyph(image) }
+        if (star.id = "")
+            return 0
+
+        match := FindZodiacButton(board, star, shared)
+        if (!match) {
+            if (unplaceable || star.sign = "")
+                return 0
+            continue
+        }
+
+        if (answered.Has(match.button))
+            continue
+        return match.visible ? match : 0
+    }
+
+    return 0
+}
+
+; Matching on a raw id is the fallback for art the catalog has not seen, so an
+; id several buttons share (a common glow or backing plate) cannot identify one.
+FindZodiacButton(board, star, shared) {
+    for button in board {
+        if ((!shared.Has(star.id) && button.ids.Has(star.id)) || (star.sign != "" && button.sign = star.sign))
+            return button
+    }
+    return 0
+}
+
+SharedZodiacIds(board) {
+    counts := Map()
+    for button in board {
+        for id in button.ids
+            counts[id] := counts.Get(id, 0) + 1
+    }
+
+    shared := Map()
+    for id, count in counts {
+        if (count > 1)
+            shared[id] := true
+    }
+    return shared
+}
+
+ZodiacBoardHoldsAny(board, answered) {
+    for button in board {
+        if (answered.Has(button.button))
+            return true
+    }
+    return false
+}
+
+; Every sign button in the round, dealt or not: a hidden button is still to be
+; dealt, which PickNextZodiacSign has to tell apart from an absent one.
+ReadZodiacBoard(container) {
+    board := []
+    for child in ReadChildren(container) {
+        if (ReadClassName(child) != "TextButton")
+            continue
+
+        images := ReadZodiacGlyphImages(child)
+        if (images.Length = 0)
+            continue
+
+        board.Push(DescribeZodiacButton(child, images, ReadGuiBounds(child) ? true : false))
+        if (board.Length >= ZODIAC_MAX_SIGNS)
+            break
+    }
+    return board
+}
+
+ReadZodiacGlyphImages(button) {
+    images := []
+    for layer in ZODIAC_GLYPH_LAYERS {
+        glyph := FindChildByName(button, layer)
+        image := glyph ? ReadGuiImage(glyph) : ""
+        if (image != "")
+            images.Push(image)
+    }
+    return images
+}
+
+DescribeZodiacButton(button, images, visible) {
+    ids := Map()
+    sign := ""
+    for image in images {
+        id := NumericAssetId(image)
+        if (id != "")
+            ids[id] := true
+        if (sign = "")
+            sign := IdentifyZodiacGlyph(image)
+    }
+
+    return { button: button, sign: sign, ids: ids, visible: visible }
+}
+
+; The stars are laid out by a UIListLayout, so only their on-screen bounds carry
+; the order.
+ReadZodiacRequiredOrder(signbar) {
+    stars := []
+    if (!signbar)
+        return stars
+
+    for child in ReadChildren(signbar) {
+        if (ReadInstanceName(child) != "star")
+            continue
+
+        bounds := ReadGuiBounds(child)
+        if (!bounds)
+            continue
+
+        glyph := FindChildByName(child, "sign")
+        stars.Push({ x: bounds.x, image: glyph ? ReadGuiImage(glyph) : "" })
+        if (stars.Length >= ZODIAC_MAX_SIGNS)
+            break
+    }
+
+    SortByProp(stars, "x")
+    order := []
+    for star in stars
+        order.Push(star.image)
+    return order
+}
+
+; The signbar sits under an unnamed Folder the rod's client module creates, so
+; it is looked for on the reel and one level below, skipping the bar's large
+; subtree.
+FindZodiacSignbar(reelGui) {
+    if (!reelGui)
+        return 0
+
+    direct := FindChildByName(reelGui, "signbar")
+    if (direct)
+        return direct
+
+    for child in ReadChildren(reelGui) {
+        if (ReadInstanceName(child) = "bar")
+            continue
+
+        found := FindChildByName(child, "signbar")
+        if (found)
+            return found
+    }
+    return 0
+}
+
+; Re-checked right before the click. Bounds read from a destroyed button still
+; succeed, because Roblox reuses the memory, and return some other GUI object's
+; rectangle; a live run clicked a hotbar slot that way. Destroy clears Parent,
+; and the row test keeps even a miss on the wheel's own row.
+ZodiacSignScreenPoint(button, container) {
+    if (ReadParent(button) != container)
+        return 0
+
+    bounds := ReadGuiBounds(button)
+    row := ReadGuiBounds(container)
+    if (!bounds || !row)
+        return 0
+
+    centreX := bounds.x + bounds.w / 2
+    centreY := bounds.y + bounds.h / 2
+    if (centreX < row.x - bounds.w || centreX > row.x + row.w + bounds.w
+        || centreY < row.y - bounds.h / 2 || centreY > row.y + row.h + bounds.h / 2)
+        return 0
+
+    return GuiToScreen(centreX, centreY)
+}
+
+IdentifyZodiacGlyph(image) {
+    global ZODIAC_GLYPHS
+
+    id := NumericAssetId(image)
+    return (id != "" && ZODIAC_GLYPHS.Has(id)) ? ZODIAC_GLYPHS[id] : ""
+}
+
+; Roblox writes the same asset under more than one prefix ("rbxassetid://123",
+; "http://www.roblox.com/asset/?id=123"), so images are compared by the longest
+; run of digits, which is the asset id.
+NumericAssetId(image) {
+    best := ""
+    position := 1
+    while (position := RegExMatch(image, "\d+", &match, position)) {
+        if (match.Len > StrLen(best))
+            best := match[0]
+        position += match.Len
+    }
+    return best
+}
+
+class StellarwaveController extends FishingController {
+    answered := Map()
+    roundContainer := 0
+    cursorParked := false
+
+    Reset() {
+        this.HandBackCursor()
+        this.EndRound()
+        super.Reset()
+    }
+
+    ; The wheel overlays reeling rather than replacing it, so the reel is driven
+    ; on every tick whether or not a sign was clicked.
+    Update(ctx := "") {
+        if (ctx = "")
+            ctx := GetReelBarContext()
+        if (ctx)
+            this.AnswerZodiacWheel(ctx.bar)
+        super.Update(ctx)
+    }
+
+    AnswerZodiacWheel(bar) {
+        container := FindChildByName(bar, "signContainer")
+        if (!container || !ReadGuiObjectVisible(container)) {
+            this.HandBackCursor()
+            return
+        }
+
+        ; The game empties the container between rounds, which is the round
+        ; boundary the answered set is dropped on.
+        board := ReadZodiacBoard(container)
+        if (board.Length = 0) {
+            this.EndRound()
+            this.HandBackCursor()
+            return
+        }
+
+        this.TrackRound(container, board)
+        order := ReadZodiacRequiredOrder(FindZodiacSignbar(ReadParent(bar)))
+        pick := PickNextZodiacSign(order, board, this.answered)
+        if (pick)
+            this.ClickZodiacSign(pick, container)
+    }
+
+    ; A stale answered set steps over every sign and clicks nothing, so a board
+    ; holding none of the answered buttons is a new round even if the empty
+    ; state between rounds was never seen.
+    TrackRound(container, board) {
+        if (container != this.roundContainer || (this.answered.Count && !ZodiacBoardHoldsAny(board, this.answered))) {
+            this.EndRound()
+            this.roundContainer := container
+        }
+    }
+
+    ClickZodiacSign(pick, container) {
+        point := ZodiacSignScreenPoint(pick.button, container)
+        if (!point)
+            return
+
+        this.cursorParked := true
+        ReleaseMouse(true)
+        ReliableScreenClick(point[1], point[2])
+        this.answered[pick.button] := true
+    }
+
+    ; The cursor left on the sign row sits over the hotbar, and the recast's
+    ; first press would fire whichever slot is under it, unequipping the rod.
+    HandBackCursor() {
+        if (!this.cursorParked)
+            return
+
+        this.cursorParked := false
+        MoveCursorToGameCentre()
+    }
+
+    EndRound() {
+        this.answered := Map()
+        this.roundContainer := 0
     }
 }

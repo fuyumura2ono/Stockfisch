@@ -23,32 +23,25 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.2.56"
-; Self-hosted update channel (migrated off GitHub). The client asks the API for
-; the current version string, then downloads that version's full.zip
-XTERNAL_API_BASE    := "https://openmacro.net/api/v2/xternal"
-; XTERNAL_API_BASE  := "https://openmacro.net/api/v2/xternal-canary" ; Canary channel
-; API bases tried in order. Currently just the primary -- add neutral-domain
-; mirrors here (e.g. a Cloudflare Worker proxy) if we ever need to dodge an ISP
-; SNI-block of openmacro.net again.
-XTERNAL_API_BASES   := [XTERNAL_API_BASE]
-; v2 unified offsets live at the TOP-LEVEL offsets surface, NOT under the /xternal
-; product prefix. Kept as its own base list so the FetchApiText fallback chain still
-; applies (and future neutral mirrors can be added here too).
-OFFSETS_API_BASE    := "https://openmacro.net/api/v2/offsets"
-OFFSETS_API_BASES   := [OFFSETS_API_BASE]
+FULL_VER        := "v0.2.63"
+; API bases are tried in order. The Cloudflare Worker forwards to openmacro.net from
+; a domain outside it, for ISPs that DNS- or SNI-block openmacro.net. Updates try it
+; first, so a blocked install can still reach the release that fixes it.
+PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
+PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
+XTERNAL_API_BASES   := [PRIMARY_API_ROOT "/xternal", PROXY_API_ROOT "/xternal"]
+OFFSETS_API_BASES   := [PRIMARY_API_ROOT "/offsets", PROXY_API_ROOT "/offsets"]
+UPDATE_API_BASES    := [PROXY_API_ROOT "/xternal", PRIMARY_API_ROOT "/xternal"]
 ; The API base that last served a request, set by the FetchApiText /
 ; IsApiPathReachable helpers and the async update download (telemetry reports it).
 g_LastApiBase       := ""
-VERSION_URL         := XTERNAL_API_BASE "/releases/current"
 UPDATER_USER_AGENT  := "OpenMacro-XTernal Updater"
 UPDATE_RELAUNCH_ARG := "--post-update"
 ROBLOX_INSTANCE := "RobloxPlayerBeta.exe"
-; Fisch's permanent Roblox place id. The DataModel resolves even on the Roblox menu,
-; so "DataModel exists" is NOT "in the game" -- reading this id back through the
-; PlaceId offset is the reliable "actually in Fisch" signal (see IsInFischGame).
-; Stable game identity; unrelated to Roblox client builds.
-FISCH_PLACE_ID  := 16732694052
+; Fisch's Roblox universe id (DataModel.GameId). Fisch spans several places (the
+; Second Sea, Deep Sea, event places), each with its own PlaceId but all sharing
+; this id, so the PlaceId alone misses players who teleported (see IsInFischGame).
+FISCH_UNIVERSE_ID := 5750914919
 H_PROCESS       := 0
 RBLX_PID        := 0
 RBLX_BASE       := 0
@@ -58,22 +51,21 @@ OFFSETS         := Map()
 ; stack overlapping attach attempts.
 ATTACH_WATCHER_INTERVAL_MS := 1000
 _AttachWatcherBusy         := false
-; Set by CheckRobloxVersionMismatch when the API has no offsets published for the
-; running build (HTTP 404) -- usually a beta Roblox release. Drives the attach status
-; text (plus a one-time tray tip) instead of a blocking popup; clears on its own when
-; offsets for the build get published, or the moment an attach succeeds.
+; Set when the API has no offsets for the running build (HTTP 404), usually a beta
+; Roblox release, or when the install exposes no build. Drives the attach status text
+; (plus a one-time tray tip); cleared once offsets for the build download.
 g_BuildUnsupported         := false
 ; Why the last attach attempt REALLY failed ("" = no real failure): "offsets" = the
 ; fetched offsets don't read on the running build (published-but-broken, or a build
-; we can't identify), "api" = the offsets API was unreachable. Set by
-; TestAndHealOffsets, cleared on success and on the benign not-in-Fisch throws;
+; we can't identify), "api" = the offsets API was unreachable with no saved copy for
+; the build. Set by LoadOffsetsForBuild and ProbeLoadedOffsets, cleared on a good probe;
 ; drives GetAttachStatusText so a user sitting inside Fisch is never left staring
 ; at "Join a Fisch server" while the attach loop fails every tick.
 g_AttachFailReason         := ""
-; The rod streams into the hotbar a beat after the PlaceId flips to Fisch; reading it
+; The rod streams into the hotbar a beat after the GameId flips to Fisch; reading it
 ; too early returns the WRONG rod, which then drives rod-specific macro behavior. The
 ; watcher waits this long after the hotbar STARTS populating before committing the rod
-; (the PlaceId flip is too early -- the hotbar GUI doesn't exist yet). _HotbarInitAt is
+; (the GameId flip is too early -- the hotbar GUI doesn't exist yet). _HotbarInitAt is
 ; the tick the hotbar first showed an item this attach-session (0 = not populated yet).
 ROD_READ_DELAY_MS          := 3000
 _HotbarInitAt              := 0
@@ -81,10 +73,8 @@ _HotbarInitAt              := 0
 ; Equipped" label live when the user swaps rods mid-session (see RodWatcher in Main.ahk).
 ROD_WATCH_INTERVAL_MS      := 3000
 OFFSETS_PATH    := A_ScriptDir "\settings\offsets.json"
-OFFSETS_ROBLOX_VERSION := ""
 
-g_CachedDataModel      := 0
-g_CachedLocalPlayer    := 0
+g_CachedPlayers        := 0
 g_CachedPlayerGui      := 0
 g_CachedWorkspaceRoot  := 0
 g_CachedWorldConfig    := 0
@@ -131,10 +121,11 @@ HOTKEYS         := SETTINGS["hotkeys"]
 UPDATE          := SETTINGS["update"]
 MAIN            := SETTINGS["main"]
 MAIN["auto_appraise_enabled"] := 0
+MAIN["altar_enchant_enabled"] := 0
 ; User-specific state split out of `main` so configs (dumps of `main`) stay pure
 ; rod tuning and are safe to share: WEBHOOK = Discord webhook integration,
-; USERPREFS = per-user/per-machine state (lullaby hunt target, appraise click
-; point in screen coords). See LoadSettings for the one-time migration.
+; USERPREFS = per-user/per-machine state (lullaby hunt target). See
+; LoadSettings for the one-time migration.
 WEBHOOK         := SETTINGS["webhook"]
 USERPREFS       := SETTINGS["user"]
 APPEARANCE      := SETTINGS["appearance"]
@@ -227,7 +218,7 @@ LoadSettings() {
         if (NormalizeMainSettings(settings["main"]))
             changed := true
 
-        if (NormalizeUserSettings(settings["user"]))
+        if (PruneObsoleteUserSettings(settings["user"]))
             changed := true
 
         if (settings.Has("hotkeys") && !settings["hotkeys"].Has("stop_appraise")) {
@@ -300,19 +291,22 @@ GetDefaultSettings() {
         "completion_threshold", 99.7,
         "shake_interval_ms", 25,
         "auto_appraise_mutation", "Mythical",
-		"appraise_delay_ms", 100,
         "auto_totem_enabled", 0,
 		"public_server_enabled", 0,
         "auto_totem_name", "Aurora Totem",
         "auto_totem_mode", "expire",
-        "auto_totem_interval_sec", 900
+        "auto_totem_interval_sec", 900,
+        "sovereign_recharge_enabled", 0,
+        "sovereign_recharge_relic", "Enchant Relic",
+        "sovereign_recharge_min_percent", 95,
+        "sovereign_recharge_max_percent", 100
     )
 
     ; NOT part of `main` on purpose: configs are dumps of `main` and get shared,
     ; and none of this is rod tuning. webhook = the user's Discord integration
     ; (a shared config carrying webhook_url would silently redirect their session
     ; summaries). user = personal/machine state: lullaby_mode is "what I'm hunting
-    ; right now", the appraise click point is screen coordinates.
+    ; right now".
     defaults["webhook"] := Map(
         "webhook_url", "",
         "webhook_enabled", 0,
@@ -330,8 +324,9 @@ GetDefaultSettings() {
 
     defaults["user"] := Map(
         "lullaby_mode", "Prismatic",
-        "auto_appraise_click_x", "",
-        "auto_appraise_click_y", ""
+        "youtube_subscribed", 0,
+        "youtube_prompt_shown_at", "",
+        "black_fairy_enabled", 0
     )
 
     defaults["last_config"] := ""
@@ -362,6 +357,8 @@ GetObsoleteMainSettings() {
         "auto_appraise_check_delay_ms",
         "auto_appraise_retry_delay_ms",
         "auto_appraise_enabled",
+        "altar_enchant_enabled",
+        "appraise_delay_ms",
         ; Moved to the `webhook`/`user` sections (schema split): obsolete in `main`
         ; and in config files, where their presence in shared configs was the bug.
         "webhook_url",
@@ -423,17 +420,12 @@ NormalizeMainSettings(mainSettings) {
     return changed
 }
 
-NormalizeUserSettings(userSettings) {
+PruneObsoleteUserSettings(userSettings) {
     changed := false
 
     for _, key in ["auto_appraise_click_x", "auto_appraise_click_y"] {
-        if (!userSettings.Has(key))
-            continue
-
-        value := Trim(userSettings[key])
-        normalized := (value != "" && IsNumber(value)) ? Round(value + 0) : ""
-        if (normalized != userSettings[key]) {
-            userSettings[key] := normalized
+        if (userSettings.Has(key)) {
+            userSettings.Delete(key)
             changed := true
         }
     }

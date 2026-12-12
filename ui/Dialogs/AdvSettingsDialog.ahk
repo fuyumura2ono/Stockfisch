@@ -37,7 +37,8 @@ GetAdvSettingsGui() {
 
     ; Widened from 400 to fit all tab labels on a single row -- at 400px the seven
     ; tabs wrap to a second row that overlaps the existing tabs' content (fixed y25).
-    GuiShowOpts := "w400 h420 x900 y100"
+    advPos := ClampWindowPos(400, 420, 900, 100)
+    GuiShowOpts := "w400 h420 x" advPos.x " y" advPos.y
 
     mg := Gui("+AlwaysOnTop +Border")
     mg.BackColor := "0x" BgColor
@@ -47,7 +48,7 @@ GetAdvSettingsGui() {
     button.DefaultTextColor := "0x" TextColor
     button.DefaultBg := "0x" Accent
 
-    MainTab := mg.AddTab3("x0 y0 w400 h420 c" Accent, ["Macro", "Auto Totem", "Webhook", "Hunt Detect", "Sov Recharge", "Enchant"])
+    MainTab := mg.AddTab3("x0 y0 w400 h420 c" Accent, ["Macro", "Auto Totem", "Webhook", "Sov Recharge", "Hunt Detect", "Enchant"])
     MainTab.SetFont("bold")
 
     MainTab.UseTab(1)
@@ -197,22 +198,44 @@ GetAdvSettingsGui() {
     AlertTotemFailedCb := mg.AddCheckbox("x20 y262 h20 w20")
     mg.AddText("x40 y263 w200 h20 c" TextColor, "Auto Totem Failed").SetFont("s10")
 
-    ; ── Tabs 4-6: Swift-exclusive feature upsells (no XTernal equivalent) ─────────
     MainTab.UseTab(4)
+    mg.AddGroupBox("x10 y25 w380 h150 c" TextColor, "Settings").SetFont("s9 bold")
+
+    mg.AddText("x20 y45 w80 h20 c" TextColor, "Relic").SetFont("s10")
+    RechargeRelicDdl := mg.AddDDL("x250 y45 w120 h200", SOVEREIGN_RECHARGE_RELICS)
+    RechargeRelicHelp := mg.AddText("x190 y45 w50 h20 c" Accent, "What?")
+    RechargeRelicHelp.SetFont("underline")
+    RechargeRelicHelp.OnEvent("Click", (*) => InfoPopup.Show("Relic", "The relic used to refill your Keeperbound rod's power. Only relics without a mutation are used. Sovereign Relics only work at the altar, so they are not listed."))
+
+    mg.AddText("x20 y70 w150 h20 c" TextColor, "Recharge Below (%)").SetFont("s10")
+    RechargeMin := mg.AddEdit("x250 y70 w120 h20")
+    RechargeMinHelp := mg.AddText("x190 y70 w50 h20 c" Accent, "What?")
+    RechargeMinHelp.SetFont("underline")
+    RechargeMinHelp.OnEvent("Click", (*) => InfoPopup.Show("Recharge Below", "Recharging starts between casts once the rod's power is at or below this percentage."))
+
+    mg.AddText("x20 y95 w150 h20 c" TextColor, "Recharge Up To (%)").SetFont("s10")
+    RechargeMax := mg.AddEdit("x250 y95 w120 h20")
+    RechargeMaxHelp := mg.AddText("x190 y95 w50 h20 c" Accent, "What?")
+    RechargeMaxHelp.SetFont("underline")
+    RechargeMaxHelp.OnEvent("Click", (*) => InfoPopup.Show("Recharge Up To", "Relics are used one at a time until the rod's power reaches this percentage."))
+
+    Border(mg, 20, 125, 350, 1)
+
+    RechargeEnabled := mg.AddCheckbox("x20 y140 h20 w20")
+    mg.AddText("x40 y141 w60 h20 c" TextColor, "Enable").SetFont("s10")
+
+    SaveRechargeBtn := button(mg, "Save", 270, 138, {w: 100, h: 23, bg: BgColor, fontSize: 10})
+
+    mg.AddText("x20 y190 w360 h18 c" TextColor, "Requires the Enchant Anywhere gamepass.").SetFont("s9")
+
+    ; ── Tabs 5 and 6: Swift-exclusive feature upsells (no XTernal equivalent) ───
+    MainTab.UseTab(5)
     mg.AddGroupBox("x10 y25 w380 h220 c" TextColor, "Hunt Detect — Swift").SetFont("s9 bold")
     mg.AddText("x25 y55 w350 h110 c" TextColor, "Never miss a rare spawn. Swift watches and instantly pings your Discord the moment a hunt you care about begins. Kraken, Megalodon, Leviathan, Sovereign Surge, migrations and ~60 more. Choose your targets or add your own.").SetFont("s10")
     mg.AddText("x25 y175 w350 h18 c" TextColor, "Not available in XTernal.").SetFont("s9")
     HuntDetectPitch := mg.AddText("x25 y200 w350 h20 c" Accent, "Unlock Hunt Detect with Swift — Get Swift →")
     HuntDetectPitch.SetFont("s10 bold underline")
     HuntDetectPitch.OnEvent("Click", (*) => Run("https://openmacro.net/products"))
-
-    MainTab.UseTab(5)
-    mg.AddGroupBox("x10 y25 w380 h220 c" TextColor, "Sovereign Recharge — Swift").SetFont("s9 bold")
-    mg.AddText("x25 y55 w350 h110 c" TextColor, "Keep your Sovereign rod topped up automatically. Swift watches its power and recharges between casts whenever it drops below your set threshold, so a long AFK grind never stalls on an empty Sovereign. Set your min and max %, it handles the rest.").SetFont("s10")
-    mg.AddText("x25 y175 w350 h18 c" TextColor, "Not available in XTernal.").SetFont("s9")
-    SovRechargePitch := mg.AddText("x25 y200 w350 h20 c" Accent, "Unlock Sovereign Recharge with Swift — Get Swift →")
-    SovRechargePitch.SetFont("s10 bold underline")
-    SovRechargePitch.OnEvent("Click", (*) => Run("https://openmacro.net/products"))
 
     MainTab.UseTab(6)
     mg.AddGroupBox("x10 y25 w380 h220 c" TextColor, "Auto Enchant — Swift").SetFont("s9 bold")
@@ -276,6 +299,11 @@ GetAdvSettingsGui() {
         UseModeDdl.Choose(MAIN["auto_totem_mode"] = "interval" ? 2 : 1)
         TotemInterval.Value := MAIN["auto_totem_interval_sec"]
         ApplyUseMode()
+
+        RechargeEnabled.Value := MAIN["sovereign_recharge_enabled"]
+        RechargeRelicDdl.Choose(GetSovereignRechargeRelic())
+        RechargeMin.Value := GetSovereignRechargeMinPercent()
+        RechargeMax.Value := GetSovereignRechargeMaxPercent()
 
         WebhookUrlEdit.Value := WEBHOOK["webhook_url"]
         WebhookEnabled.Value := WEBHOOK["webhook_enabled"]
@@ -363,13 +391,46 @@ GetAdvSettingsGui() {
         MAIN["auto_totem_interval_sec"] := intervalSec
         SETTINGS["main"]["auto_totem_interval_sec"] := intervalSec
 
-        SaveSettingsFile()
-        if (SETTINGS["last_config"] != "" && FileExist(CONFIGS_DIR "\" SETTINGS["last_config"] ".json"))
-            SaveConfig(SETTINGS["last_config"])
+        PersistMainSettings()
 
         RefreshTotemDdl(selectedTotem)
         SaveTotemBtn.ctrl.Value := "Saved!"
         SetTimer(RevertTotemBtn, -1500)
+    }
+
+    ; `main` is also the active config, so that file is rewritten with it.
+    PersistMainSettings() {
+        SaveSettingsFile()
+        if (SETTINGS["last_config"] != "" && FileExist(CONFIGS_DIR "\" SETTINGS["last_config"] ".json"))
+            SaveConfig(SETTINGS["last_config"])
+    }
+
+    SaveRechargeSettings(*) {
+        minPercent := Trim(RegExReplace(RechargeMin.Value, "%"))
+        maxPercent := Trim(RegExReplace(RechargeMax.Value, "%"))
+        if (!IsNumber(minPercent) || !IsNumber(maxPercent) || minPercent < 0 || maxPercent > 100 || minPercent >= maxPercent) {
+            LoadAdvFields()
+            MsgBox("Use numbers from 0 to 100, with Recharge Below lower than Recharge Up To.", "Invalid Value")
+            return
+        }
+
+        for key, value in Map(
+            "sovereign_recharge_enabled", RechargeEnabled.Value,
+            "sovereign_recharge_relic", RechargeRelicDdl.Text,
+            "sovereign_recharge_min_percent", minPercent + 0,
+            "sovereign_recharge_max_percent", maxPercent + 0)
+        {
+            MAIN[key] := value
+            SETTINGS["main"][key] := value
+        }
+
+        PersistMainSettings()
+        SaveRechargeBtn.ctrl.Value := "Saved!"
+        SetTimer(RevertRechargeBtn, -1500)
+    }
+
+    RevertRechargeBtn(*) {
+        try SaveRechargeBtn.ctrl.Value := "Save"
     }
 
     SaveCastSettings(*) {
@@ -407,9 +468,7 @@ GetAdvSettingsGui() {
         MAIN["cast_on_timeout"] := CastOnTimeout.Value
         SETTINGS["main"]["cast_on_timeout"] := CastOnTimeout.Value
 
-        SaveSettingsFile()
-        if (SETTINGS["last_config"] != "" && FileExist(CONFIGS_DIR "\" SETTINGS["last_config"] ".json"))
-            SaveConfig(SETTINGS["last_config"])
+        PersistMainSettings()
         LoadAdvFields()
         SaveCastBtn.ctrl.Value := "Saved!"
         SetTimer(RevertCastBtn, -1500)
@@ -441,9 +500,7 @@ GetAdvSettingsGui() {
         USERPREFS["lullaby_mode"] := LullabyMode.Text
         SETTINGS["user"]["lullaby_mode"] := LullabyMode.Text
 
-        SaveSettingsFile()
-        if (SETTINGS["last_config"] != "" && FileExist(CONFIGS_DIR "\" SETTINGS["last_config"] ".json"))
-            SaveConfig(SETTINGS["last_config"])
+        PersistMainSettings()
         LoadAdvFields()
         SaveFishBtn.ctrl.Value := "Saved!"
         SetTimer(RevertFishBtn, -1500)
@@ -518,6 +575,7 @@ GetAdvSettingsGui() {
     SaveCastBtn.OnEvent("Click", SaveCastSettings)
     SaveFishBtn.OnEvent("Click", SaveFishSettings)
     SaveTotemBtn.OnEvent("Click", SaveTotemSettings)
+    SaveRechargeBtn.OnEvent("Click", SaveRechargeSettings)
     TestWebhookBtn.OnEvent("Click", SendTestWebhook)
     SaveWebhookBtn.OnEvent("Click", SaveWebhookSettings)
 

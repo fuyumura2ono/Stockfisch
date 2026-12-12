@@ -41,9 +41,14 @@
 #Include shared\Totem.ahk
 #Include shared\Appraise.ahk
 #Include shared\Hotkeys.ahk
+#Include shared\BlackFairy.ahk
 #Include shared\Fish.ahk
+#Include shared\FishingTasks.ahk
+#Include shared\Recharge.ahk
+#Include shared\AltarEnchant.ahk
 #Include shared\Webhook.ahk
 #Include shared\Telemetry.ahk
+#Include shared\YouTube.ahk
 #Include library\Discord\DiscordBuilder.ahk
 #Include ui\Dialogs\UpdateDialog.ahk
 #Include ui\Dialogs\UpdateProgressDialog.ahk
@@ -53,6 +58,38 @@
 
 global Macro := CreateFishingMacro()
 global Controller := FishingController()
+
+; A macro that holds a mouse button down must never die still holding it.
+;
+; AHK's default for an unhandled error is a modal dialog, and a modal dialog
+; blocks the message loop -- which stops every timer, including MacroLoop, the
+; only thing that would ever release the button. With #NoTrayIcon and Roblox in
+; the foreground that dialog is also invisible, so the macro simply appears to
+; freeze mid-cast with the button held. Release the inputs first, then let the
+; thread die quietly instead of wedging the process.
+OnError(HandleUnhandledError)
+OnExit(ReleaseInputsOnExit)
+
+HandleUnhandledError(err, mode) {
+    global Macro, ENV
+
+    try ReleaseAllFishingMouse(true)
+
+    try {
+        Macro.cycleEnabled := false
+        StopMacroCycle("OFF")
+        UpdateMacroStatus("STOPPED: " err.Message, "---", "---")
+    }
+
+    ; Developers still get the dialog (after the inputs are safe) so real bugs
+    ; stay loud; shipped builds must not freeze on one.
+    return (ENV = "dev") ? 0 : 1
+}
+
+ReleaseInputsOnExit(reason, code) {
+    try ReleaseAllFishingMouse(true)
+    try StopBlackFairyMacro()
+}
 
 HandleSingleInstance()
 
@@ -132,9 +169,7 @@ Initialize() {
     ; then let RobloxAttachWatcher keep trying every second and attach the instant the
     ; user is in Fisch. The attach state is surfaced in the UI (see GetAttachStatusText)
     ; rather than as a dialog.
-    if (rbxPid := GetRobloxPID()) {
-        CheckRobloxVersionMismatch(rbxPid)   ; non-blocking: only flips g_BuildUnsupported
-
+    if (GetRobloxPID()) {
         ; Opened while already in a loaded game: the hotbar is fully settled, so attach
         ; and read the rod NOW. Reading it here (before the GUI is built) means the rod
         ; field shows the real rod from the first paint instead of flashing the attach
@@ -182,11 +217,10 @@ RodWatcher() {
 ; can be running while no game is open. Instead of forcing the user to press Fix
 ; Roblox (F3) once they join a game, poll on a slow cadence and silently attach the
 ; moment Roblox is ready. Cheap when idle: skips immediately while already attached
-; or while Roblox is closed, and AttachToRoblox bails before any network call while
-; Roblox sits on the menu/tray (see TestAndHealOffsets' "not in Fisch yet" guard,
-; which keys off the PlaceId offset since the DataModel exists even on the menu).
+; or while Roblox is closed, and each attempt reuses the build's offsets download for
+; OFFSETS_REUSE_MS, so a Roblox sitting on the menu costs one request a minute.
 RobloxAttachWatcher() {
-    global Macro, ROD, _AttachWatcherBusy, _HotbarInitAt, g_BuildUnsupported
+    global Macro, ROD, _AttachWatcherBusy, _HotbarInitAt
 
     ; Re-entrancy guard: a real in-game heal can take a couple seconds (longer than
     ; the poll interval), so never let a second pass stack on top of an in-flight one.
@@ -200,7 +234,7 @@ RobloxAttachWatcher() {
 
     ; Already attached: the only remaining work is grabbing the rod name. The rod (and the
     ; macro behavior keyed off it) reads WRONG if grabbed mid-load, so we don't time from
-    ; the PlaceId flip -- the hotbar GUI doesn't exist yet then. Instead wait for the
+    ; the GameId flip -- the hotbar GUI doesn't exist yet then. Instead wait for the
     ; hotbar to START populating, then give the rest of the slots ROD_READ_DELAY_MS to
     ; stream in before committing. (Opening XTernal already in a loaded game is handled
     ; up front in Initialize, which reads the settled rod immediately.)
@@ -224,14 +258,8 @@ RobloxAttachWatcher() {
 
     _HotbarInitAt := 0   ; not attached -> re-arm the settle for the next attach
 
-    if (!(currentPid := GetRobloxPID()))
+    if (!GetRobloxPID())
         return
-
-    ; Roblox is up but not attached -- refresh the "is this build supported?" signal so
-    ; the status text can say so when waiting is hopeless (404). Self-throttles to once
-    ; per VERSION_CHECK_COOLDOWN_MS, so this is a no-op on most ticks and only touches the
-    ; network occasionally while we're stuck unattached.
-    CheckRobloxVersionMismatch(currentPid)
 
     ; Never reset attachment state out from under a running macro. A cycling macro is
     ; already attached (so we returned above); reaching here mid-cycle means attachment
@@ -242,7 +270,6 @@ RobloxAttachWatcher() {
     _AttachWatcherBusy := true
     try {
         AttachToRoblox()
-        g_BuildUnsupported := false   ; offsets resolved -> this build is supported
         UpdateRobloxUiState()
     } catch {
         ; Normal while Roblox is on the menu/tray -- try again next tick.

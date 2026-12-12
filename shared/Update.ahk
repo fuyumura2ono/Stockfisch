@@ -129,14 +129,14 @@ StartUpdateWithProgress(version, onFailed := 0) {
 }
 
 _StartUpdateDownload(version, baseIndex, onFailed) {
-    global XTERNAL_API_BASES, g_UpdateDownloadReq
+    global UPDATE_API_BASES, g_UpdateDownloadReq
 
-    if (baseIndex > XTERNAL_API_BASES.Length) {
+    if (baseIndex > UPDATE_API_BASES.Length) {
         _FailUpdate(version, "Failed to download the update package from any mirror.", onFailed)
         return
     }
 
-    base := XTERNAL_API_BASES[baseIndex]
+    base := UPDATE_API_BASES[baseIndex]
     tempRoot := CreateUpdateTempRoot(version)
     zipPath := tempRoot "\update.zip"
 
@@ -490,15 +490,8 @@ FetchTextUrl(url) {
     return request.ResponseText
 }
 
-; ── API endpoint fallback ───────────────────────────────────────────────────
-; Try each configured base in XTERNAL_API_BASES (primary openmacro.net first,
-; then neutral mirror domains) so a single domain being blocked or SNI-filtered
-; doesn't break updates/offsets. Each helper takes a PATH, e.g. "/version".
-
-FetchApiText(path, bases?) {
-    global XTERNAL_API_BASES, g_LastApiBase
-    if (!IsSet(bases))
-        bases := XTERNAL_API_BASES
+FetchApiText(path, bases) {
+    global g_LastApiBase
     for _, base in bases {
         try {
             result := FetchTextUrl(base path)
@@ -514,7 +507,8 @@ FetchApiText(path, bases?) {
 FetchRemoteVersion() {
     ; v2 serves the current version as JSON {"version":"vX.Y.Z"} at /releases/current,
     ; replacing the v1 plaintext /version. Returns "" on any fetch/parse failure.
-    body := FetchApiText("/releases/current")
+    global UPDATE_API_BASES
+    body := FetchApiText("/releases/current", UPDATE_API_BASES)
     if (body = "")
         return ""
     try {
@@ -528,8 +522,8 @@ FetchRemoteVersion() {
 }
 
 IsApiPathReachable(path) {
-    global XTERNAL_API_BASES, g_LastApiBase
-    for _, base in XTERNAL_API_BASES {
+    global UPDATE_API_BASES, g_LastApiBase
+    for _, base in UPDATE_API_BASES {
         if IsUrlReachable(base path) {
             g_LastApiBase := base
             return true

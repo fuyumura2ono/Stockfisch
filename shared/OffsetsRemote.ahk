@@ -22,104 +22,67 @@
 ; ============================================================================
 #Requires AutoHotkey v2.0
 
-global REMOTE_OFFSETS_URL := "https://openmacro.net/api/v2/offsets/latest"
-global REMOTE_OFFSETS_CACHE_TTL_MS := 60000
-global _LastRemoteFetchAt := 0
-global _LastRemoteFetchResult := ""
+; How long a download of one build's offsets is reused. The attach watcher retries
+; every second while Roblox sits on the menu, so this caps it at one request per
+; minute per install, and a fix published for a build reaches installs within it.
+global OFFSETS_REUSE_MS := 60000
 
-FetchRemoteOffsets() {
-    global _LastRemoteFetchAt, _LastRemoteFetchResult, REMOTE_OFFSETS_CACHE_TTL_MS, REMOTE_OFFSETS_URL, OFFSETS_API_BASES
+; The API's offsets for one Roblox build: { status, parsed }. status is the HTTP
+; status (200, or 404 when the build has no offsets yet), or 0 when no API base
+; answered. parsed is the decoded feed on a 200 that parsed, "" otherwise.
+class BuildOffsets {
+    static recent := Map()
 
-    if (_LastRemoteFetchAt && (A_TickCount - _LastRemoteFetchAt) < REMOTE_OFFSETS_CACHE_TTL_MS)
-        return _LastRemoteFetchResult
-
-    _LastRemoteFetchAt := A_TickCount
-    _LastRemoteFetchResult := ""
-
-    ; v2 unifies offsets at the TOP-LEVEL /api/v2/offsets/latest (NOT under /xternal),
-    ; so fetch it against OFFSETS_API_BASES rather than the product base.
-    body := FetchApiText("/latest", OFFSETS_API_BASES)
-    if (body = "")
-        return ""
-
-    try {
-        parsed := JSON.parse(body)
-    } catch {
-        return ""
+    static Get(versionHash) {
+        if (this.recent.Has(versionHash) && (A_TickCount - this.recent[versionHash].fetchedAt) < OFFSETS_REUSE_MS)
+            return this.recent[versionHash]
+        return this.Refresh(versionHash)
     }
 
-    ; v2 returns a lowercase {version, source, offsets} blob; accept Title-Case too
-    ; for transition safety (e.g. a canary still serving the old shape).
-    if !(parsed is Map) || !(parsed.Has("offsets") || parsed.Has("Offsets"))
-        return ""
-
-    _LastRemoteFetchResult := parsed
-    return parsed
-}
-
-; The build hash of the NEWEST published offsets, per the API
-; (`/api/v2/offsets/latest/version` -> {"version_hash": "version-...."}). NOTE: this
-; is only "the latest", not the full set of supported builds -- the API keeps offsets
-; for many builds, each addressed by hash. Use GetOffsetsVersionStatus to decide
-; whether a specific build is supported; this is for display/context only.
-; Returns "" on any fetch/parse failure.
-GetLatestOffsetsVersionHash() {
-    global OFFSETS_API_BASES
-
-    body := FetchApiText("/latest/version", OFFSETS_API_BASES)
-    if (body = "")
-        return ""
-
-    try {
-        parsed := JSON.parse(body)
-    } catch {
-        return ""
+    static Refresh(versionHash) {
+        result := DownloadBuildOffsets(versionHash)
+        this.recent[versionHash] := result
+        return result
     }
-
-    if (parsed is Map && parsed.Has("version_hash"))
-        return Trim(parsed["version_hash"], " `t`r`n")
-    return ""
 }
 
-; Authoritative "is THIS build supported" check. Offsets are addressed by build hash
-; (`/api/v2/offsets/<hash>`): 200 = offsets published for this exact build, 404 = none
-; yet (the real "unsupported" case -- Roblox just updated, or a beta-channel build).
-; A build being older than the latest is irrelevant; only 200-vs-404 matters.
-; Returns the HTTP status code, or 0 if no base was reachable (unknown -- callers must
-; NOT treat that as unsupported). SendHttpRequest returns the response for HTTP error
-; codes (only a transport failure throws), so a 404 is observed as a status, not an
-; exception.
-GetOffsetsVersionStatus(versionHash) {
+DownloadBuildOffsets(versionHash) {
     global OFFSETS_API_BASES, g_LastApiBase
 
     for _, base in OFFSETS_API_BASES {
         try {
-            req := SendHttpRequest("GET", base "/" versionHash)
+            request := SendHttpRequest("GET", base "/" versionHash)
         } catch {
-            continue   ; transport error against this base -- try the next
+            continue   ; this base is unreachable or blocked; try the next
         }
         g_LastApiBase := base
-        return req.Status
+        return { fetchedAt: A_TickCount, status: request.Status, parsed: ParseOffsetsFeed(request) }
     }
-    return 0
+    return { fetchedAt: A_TickCount, status: 0, parsed: "" }
 }
 
-BackupAndWriteOffsetsFile(parsed) {
+ParseOffsetsFeed(request) {
+    if (request.Status != 200)
+        return ""
+    try {
+        parsed := JSON.parse(request.ResponseText)
+    } catch {
+        return ""
+    }
+    return (parsed is Map && parsed.Has("offsets")) ? parsed : ""
+}
+
+; The last offsets that probed good, kept for when the API cannot be reached.
+SaveOffsetsFile(parsed) {
     global OFFSETS_PATH
 
-    backupPath := OFFSETS_PATH ".bak"
-
-    if (FileExist(OFFSETS_PATH)) {
-        try {
-            FileCopy(OFFSETS_PATH, backupPath, true)
-        } catch {
-        }
-    }
-
     try {
+        SplitPath(OFFSETS_PATH, , &settingsDir)
+        DirCreate(settingsDir)
         file := FileOpen(OFFSETS_PATH, "w")
         file.Write(JSON.stringify(parsed, 4))
         file.Close()
     } catch {
+        ; Best effort: a missing copy only matters if the API is also down later.
     }
 }

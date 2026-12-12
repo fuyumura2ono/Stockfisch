@@ -29,8 +29,8 @@
 ; Every ping is a heartbeat (drives install/active counts + version spread). A
 ; ping may also carry an update event or an offset-health event. All sends are
 ; best-effort: failures are swallowed and never surface to the user. POSTs use
-; the same XTERNAL_API_BASES fallback chain as updates so an ISP SNI-block on
-; one domain doesn't blind us.
+; the XTERNAL_API_BASES fallback chain so an ISP block on openmacro.net doesn't
+; blind us.
 
 global TELEMETRY_INSTALL_ID_PATH    := APPDATA_DIR "\install-id.txt"
 global TELEMETRY_HEARTBEAT_INTERVAL := 300000        ; 5 minutes
@@ -120,8 +120,9 @@ _TelemetryPost(payloadMap) {
             req.SetRequestHeader("User-Agent", "OpenMacro-XTernal Telemetry")
             req.SetRequestHeader("Content-Type", "application/json")
             req.Send(body)
-            if (req.Status >= 200 && req.Status < 300)
-                return true
+            ; Any reply means this base is reachable; only a transport failure tries
+            ; the next, so a rate-limited ping is not repeated through the proxy.
+            return IsSuccessfulHttpStatus(req.Status)
         } catch {
             continue
         }
@@ -229,18 +230,4 @@ _Sha256Hex(text) {
     }
 
     return result
-}
-
-; Best-effort: does the running Roblox build match the offsets we just applied?
-; Returns 1/0; falls back to 0 (unknown) so we never throw from a telemetry path.
-TelemetryOffsetsVersionMatches() {
-    global RBLX_PID, OFFSETS_ROBLOX_VERSION
-    try {
-        if (RBLX_PID && OFFSETS_ROBLOX_VERSION != "") {
-            running := GetRunningRobloxVersionHash(RBLX_PID)
-            return (running != "" && running = OFFSETS_ROBLOX_VERSION) ? 1 : 0
-        }
-    } catch {
-    }
-    return 0
 }

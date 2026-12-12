@@ -1,11 +1,18 @@
-# XTernal by OpenMacro
+# XTernal by OpenMacro (Fork: `xternal-but-kinda-better`)
 
-**An external memory based macro for Roblox Fisch**
+**An external memory based macro for Roblox Fisch (AGPL-3.0 fork of OpenMacro XTernal)**
 
-Developed & designed by misery ([@termx3](https://github.com/termx3))  
-Maintained by shinkting ([@Invermatic1](https://github.com/Invermatic1))
+Upstream developed & designed by misery ([@anorexc](https://github.com/anorexc))  
+Maintained upstream by shinkting ([@Invermatic1](https://github.com/Invermatic1))  
+Fork repository: `yjkyjjk/xternal-but-kinda-better` (see [LICENSE](LICENSE) and [NOTICE](NOTICE) for AGPL-3.0-only terms)
 
-[Join our Discord](https://discord.gg/openmacro)
+### Fork Additions
+- **Black Fairy Macro** (`More Features` tab): pure-memory detection of `skillcheck > Indicator` and `PC_Shift` directly from `PlayerGui` (skin-independent, runs with `start_macro` hotkey).
+- **Altar Enchant Master Switch** (`More Features` tab): automates Keepers Altar clicks (`E`, `Enchant Fishing Rod`, `Enchant`) for refilling Keeperbound power.
+- **Halibut Harpoon Support**: pure-memory tracking of `warningContainer` and `harpoonContainer` nodes in `reel > bar` to catch harpoon progress bursts while staying close to `fish`.
+- **Stability, Performance & Multi-PC Portability**: cast-hold retry recovery, dirty-checked UI status labels, throttled background polling, and DPI/resolution-clamped GUI positioning.
+
+[Join OpenMacro Discord](https://discord.gg/openmacro)
 
 ---
 

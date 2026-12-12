@@ -60,10 +60,13 @@ GetHotbarItemSlotKey(itemName) {
     return ReadHotbarItemSlotKey(itemAddr)
 }
 
+; A focused TextBox, such as the inventory search a recharge typed into, would
+; take the slot key as text, so it is released first.
 SelectHotbarSlot(slotKey) {
     if (slotKey = "")
         return false
 
+    ReleaseFocusedTextBox()
     SendInput("{" slotKey "}")
     Sleep(75)
     return true
@@ -88,6 +91,214 @@ GetAutoTotemWaitMs() {
     return 30000
 }
 
+CreateAutoTotemTask() {
+    return {
+        IsEnabled: (*) => IsAutoTotemRuntimeEnabled(),
+        IsDue: (*) => IsAutoTotemDue(),
+        Begin: (*) => BeginAutoTotemWorkflow(),
+        Update: (*) => UpdateAutoTotemWorkflow(),
+        Abort: (*) => ResetAutoTotemControl(),
+        Reset: (*) => ResetAutoTotem(),
+        OnCatchEnd: (*) => ClearAutoTotemCatchBlock(),
+        StatusText: (*) => GetAutoTotemState()
+    }
+}
+
+IsAutoTotemRuntimeEnabled() {
+    global MAIN
+    return MAIN["auto_totem_enabled"] && (MAIN["auto_totem_name"] = "Aurora Totem")
+}
+
+IsPublicServerEnabled() {
+    global MAIN
+    return MAIN["public_server_enabled"]
+}
+
+GetAutoTotemIntervalMs() {
+    global MAIN
+    return Max(1, MAIN["auto_totem_interval_sec"] + 0) * 1000
+}
+
+GetAutoTotemState() {
+    global Macro
+    return Macro.totemState
+}
+
+IsAutoTotemDue() {
+    global MAIN, Macro
+
+    if (Macro.totemBlockedUntilCatchEnd)
+        return false
+
+    if (IsPublicServerEnabled() && IsTotemBlocked())
+        return false
+
+    if (MAIN["auto_totem_mode"] = "interval") {
+        referenceAt := Max(Macro.lastTotemSuccessAt, Macro.lastTotemAttemptAt)
+        return (!referenceAt || (A_TickCount - referenceAt) >= GetAutoTotemIntervalMs())
+    }
+
+    if (Macro.totemNightCovered) {
+        cycleText := StrLower(GetCurrentCycle())
+        if (cycleText = "" || InStr(cycleText, "night"))
+            return false
+
+        Macro.totemNightCovered := false
+    }
+
+    return true
+}
+
+BeginAutoTotemWorkflow() {
+    global Macro
+
+    Macro.totemRetryCount := 0
+    Macro.totemWaitStartedAt := 0
+    Macro.lastTotemAttemptAt := A_TickCount
+    Macro.totemState := "TOTEM_START"
+}
+
+; True while the workflow still has work.
+UpdateAutoTotemWorkflow() {
+    global Macro
+
+    if (IsPublicServerEnabled() && IsTotemBlocked()) {
+        CancelAutoTotem()
+        return false
+    }
+
+    if (IsAuroraActive()) {
+        SucceedAutoTotem()
+        return false
+    }
+
+    switch Macro.totemState {
+        case "TOTEM_START":
+            return StartAutoTotemItems()
+        case "TOTEM_WAIT_NIGHT":
+            return UpdateAutoTotemWaitNight()
+        case "TOTEM_WAIT_AURORA":
+            return UpdateAutoTotemWaitAurora()
+    }
+
+    return false
+}
+
+StartAutoTotemItems() {
+    if (IsNightCycle())
+        return UseAutoTotemAndWait("Aurora Totem", "TOTEM_WAIT_AURORA")
+
+    return UseAutoTotemAndWait("Sundial Totem", "TOTEM_WAIT_NIGHT")
+}
+
+UpdateAutoTotemWaitNight() {
+    global Macro
+
+    if (IsNightCycle()) {
+        Macro.totemRetryCount := 0
+        return UseAutoTotemAndWait("Aurora Totem", "TOTEM_WAIT_AURORA")
+    }
+
+    if ((A_TickCount - Macro.totemWaitStartedAt) < GetAutoTotemWaitMs())
+        return true
+
+    return RetryAutoTotemItem("Sundial Totem")
+}
+
+UpdateAutoTotemWaitAurora() {
+    global Macro
+
+    if ((A_TickCount - Macro.totemWaitStartedAt) < GetAutoTotemWaitMs())
+        return true
+
+    return RetryAutoTotemItem("Aurora Totem")
+}
+
+UseAutoTotemAndWait(itemName, nextState) {
+    global Macro
+
+    if (!TryUseAutoTotemItem(itemName)) {
+        FailAutoTotem()
+        return false
+    }
+
+    Macro.totemState := nextState
+    Macro.totemWaitStartedAt := A_TickCount
+    return true
+}
+
+RetryAutoTotemItem(itemName) {
+    global Macro
+
+    if (Macro.totemRetryCount >= 1 || !TryUseAutoTotemItem(itemName)) {
+        FailAutoTotem()
+        return false
+    }
+
+    Macro.totemRetryCount += 1
+    Macro.totemWaitStartedAt := A_TickCount
+    return true
+}
+
+TryUseAutoTotemItem(itemName) {
+    global Macro
+
+    if !TryUseHotbarItem(itemName)
+        return false
+
+    Macro.taskNeedsRodReequip := true
+    return true
+}
+
+SucceedAutoTotem() {
+    global Macro
+
+    Macro.lastTotemSuccessAt := A_TickCount
+    Macro.totemNightCovered := true
+    Macro.totemPopCount += 1
+    ResetAutoTotemControl()
+}
+
+FailAutoTotem() {
+    global Macro, MAIN, WEBHOOK
+
+    if (WEBHOOK["webhook_alert_totem_failed"])
+        SendInstantAlert("Auto Totem Failed", "The auto totem workflow could not complete successfully.")
+
+    ResetAutoTotemControl()
+    if (MAIN["auto_totem_mode"] = "expire")
+        Macro.totemBlockedUntilCatchEnd := true
+}
+
+CancelAutoTotem() {
+    global Macro
+
+    ResetAutoTotemControl()
+    Macro.lastTotemAttemptAt := A_TickCount
+    Macro.totemBlockedUntilCatchEnd := true
+}
+
+ResetAutoTotemControl() {
+    global Macro
+
+    Macro.totemState := "IDLE"
+    Macro.totemRetryCount := 0
+    Macro.totemWaitStartedAt := 0
+    Macro.totemBlockedUntilCatchEnd := false
+}
+
+ResetAutoTotem() {
+    global Macro
+
+    ResetAutoTotemControl()
+    Macro.totemNightCovered := false
+}
+
+ClearAutoTotemCatchBlock() {
+    global Macro
+    Macro.totemBlockedUntilCatchEnd := false
+}
+
 GetCharacterModel() {
     workspace := GetWorkspaceRoot()
     if !workspace
@@ -104,30 +315,26 @@ GetCharacterModel() {
     return FindChildByName(workspace, playerName)
 }
 
-GetEquippedToolName() {
+GetEquippedTool() {
     character := GetCharacterModel()
     if !character
-        return ""
+        return 0
 
     for childAddr in ReadChildren(character) {
         if (ReadClassName(childAddr) = "Tool")
-            return ReadInstanceName(childAddr)
+            return childAddr
     }
 
-    return ""
+    return 0
+}
+
+GetEquippedToolName() {
+    tool := GetEquippedTool()
+    return tool ? ReadInstanceName(tool) : ""
 }
 
 IsAnythingEquipped() {
-    character := GetCharacterModel()
-    if !character
-        return false
-
-    for childAddr in ReadChildren(character) {
-        if (ReadClassName(childAddr) = "Tool")
-            return true
-    }
-
-    return false
+    return GetEquippedTool() ? true : false
 }
 
 IsRodEquipped() {
@@ -189,22 +396,16 @@ TryUseHotbarItem(itemName) {
 GetWorldConfig() {
     global g_CachedWorldConfig
 
-    if (g_CachedWorldConfig)
-        return g_CachedWorldConfig
-
     dataModel := GetDataModel()
     if (!dataModel)
         return 0
 
+    if (IsCachedPath(g_CachedWorldConfig, dataModel, ["ReplicatedStorage", "world"]))
+        return g_CachedWorldConfig
+
     replicatedStorage := FindChildByClass(dataModel, "ReplicatedStorage")
-    if (!replicatedStorage)
-        return 0
-
-    world := FindChildByName(replicatedStorage, "world")
-    if (world)
-        g_CachedWorldConfig := world
-
-    return world
+    g_CachedWorldConfig := replicatedStorage ? FindChildByName(replicatedStorage, "world") : 0
+    return g_CachedWorldConfig
 }
 
 ; Read a StringValue's Value: inline std::string at +Value, falling back to a

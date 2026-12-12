@@ -244,6 +244,15 @@ FindChildByName(instanceAddr, name) {
     return 0
 }
 
+FindChildPath(instanceAddr, names) {
+    for name in names {
+        if (!instanceAddr)
+            return 0
+        instanceAddr := FindChildByName(instanceAddr, name)
+    }
+    return instanceAddr
+}
+
 FindChildByClass(instanceAddr, className) {
     for childPtr in ReadChildren(instanceAddr) {
         if (ReadClassName(childPtr) = className)
@@ -273,6 +282,17 @@ ReadBytes(address, size) {
         return 0
 
     return buf
+}
+
+ReadFloats(address, count) {
+    buf := ReadBytes(address, count * 4)
+    if !buf
+        throw Error(Format("Could not read memory at 0x{:X}.", address))
+
+    values := []
+    Loop count
+        values.Push(NumGet(buf, (A_Index - 1) * 4, "Float"))
+    return values
 }
 
 BufferToHex(buf, size := 64) {

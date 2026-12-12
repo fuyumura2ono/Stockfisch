@@ -24,7 +24,6 @@
 #Include Components\Border.ahk
 #Include Components\Button.ahk
 #Include Components\InfoPopup.ahk
-#Include Components\PromoBanner.ahk
 #Include Dialogs\AddMutationDialog.ahk
 #Include Dialogs\ConfigDialogs.ahk
 
@@ -37,10 +36,6 @@ GetGui() {
     TextColor  := APPEARANCE["text_color"]
     BorderColor := APPEARANCE["border_color"]
     SubColor   := DimHex(TextColor, 0.6)
-    ; Promo strip pinned above the tabs. While the offer is live this reserves
-    ; HEIGHT px at the top; once it expires bannerH is 0 and the layout below is
-    ; byte-for-byte the original (the tab + its children + status just shift down).
-    bannerH    := PromoBanner.IsActive() ? PromoBanner.HEIGHT : 0
 
     Border.DefaultColor := "0x" BorderColor
 
@@ -232,8 +227,22 @@ GetGui() {
     OpenAdvSettingsBtn.SetFont("s10 underline")
     OpenAdvSettingsBtn.OnEvent("Click", (*) => GetAdvSettingsGui())
 
+    youTubePrompt := []
+    if (IsYouTubePromptDue(USERPREFS)) {
+        youTubeTitle := mg.AddText("x15 y578 w190 h22 c" TextColor " BackgroundTrans", "OpenMacro on YouTube")
+        youTubeTitle.SetFont("s11 bold")
+        youTubeBody := mg.AddText("x15 y602 w190 h18 c" SubColor " BackgroundTrans", "Guides and updates for XTernal.")
+        youTubeBody.SetFont("s9")
+        youTubeLater := button(mg, "Later", 215, 584, {w: 80, h: 28, bg: BgColor, textColor: TextColor})
+        youTubeLater.OnEvent("Click", (*) => HideYouTubePrompt())
+        youTubeSubscribe := button(mg, "Subscribe", 305, 584, {w: 80, h: 28, bg: Accent, textColor: BgColor})
+        youTubeSubscribe.OnEvent("Click", (*) => (HideYouTubePrompt(), SubscribeToYouTube(USERPREFS)))
+        youTubePrompt := [youTubeTitle, youTubeBody, youTubeLater.ctrl, youTubeSubscribe.ctrl]
+        RecordYouTubePromptShown(USERPREFS)
+    }
+
     MainTab.UseTab(2)
-    mg.AddGroupBox("x10 y30 w380 h205 c" TextColor, "Settings").SetFont("s9 bold")
+    mg.AddGroupBox("x10 y30 w380 h120 c" TextColor, "Settings").SetFont("s9 bold")
 
     AutoAppraise := mg.AddCheckbox("x20 y48 w20 h20")
     AutoAppraise.Value := MAIN["auto_appraise_enabled"]
@@ -267,37 +276,18 @@ GetGui() {
     AutoAppraiseMutationHelp := mg.AddText("x135 y88 h20 c" Accent, "What?")
     AutoAppraiseMutationHelp.SetFont("underline")
     AutoAppraiseMutationHelp.OnEvent("Click", (*) => InfoPopup.Show("Mutation", "Pick your desired mutation, which the macro will get"))
-	
-	mg.AddText("x20 y113 w100 h20 c" TextColor, "Appraise Delay").SetFont("s10")
-    AppraiseDelay := mg.AddEdit("x260 y113 w120 h20", MAIN["appraise_delay_ms"])
-	
-	AppraiseDelayHelp := mg.AddText("x135 y114 h20 c" Accent, "What?")
-    AppraiseDelayHelp.SetFont("underline")
-    AppraiseDelayHelp.OnEvent("Click", (*) => InfoPopup.Show("Appraise Delay", "How quickly the macro attempts to check and appraise the held fish. Higher values slow down the appraiser but reduce the chance of the macro breaking."))
 
-    mg.AddText("x20 y141 w100 h20 c" TextColor, "Click Point").SetFont("s10")
-    AppraiseClickX := mg.AddEdit("x210 y139 w70 h20 ReadOnly", USERPREFS["auto_appraise_click_x"])
-    AppraiseClickY := mg.AddEdit("x310 y139 w70 h20 ReadOnly", USERPREFS["auto_appraise_click_y"])
-    mg.AddText("x190 y141 w15 h20 c" TextColor, "X").SetFont("s9")
-    mg.AddText("x290 y141 w15 h20 c" TextColor, "Y").SetFont("s9")
+    global AppraiseStatusText := mg.AddText("x20 y115 w360 h30 c" TextColor, "Status: Ready.")
 
-    PickAppraisePointBtn := button(mg, "Pick Click Point", 20, 168, { w: 170, h: 25, bg: BgColor })
-    ClearAppraisePointBtn := button(mg, "Clear Point", 200, 168, { w: 170, h: 25, bg: BgColor })
-
-    global AppraiseStatusText := mg.AddText("x20 y203 w360 h30 c" TextColor, "Status: Ready.")
-
-    mg.AddGroupBox("x10 y245 w380 h160 c" TextColor, "Guide").SetFont("s9 bold")
-    mg.AddText("x20 y265 w360 h20 c" SubColor, "Webhook enabled: you'll be notified when appraising finishes.").SetFont("s9")
-    mg.AddText("x20 y290 w360 h20 c" SubColor, "Hold the fish you want appraised before starting.").SetFont("s9")
-    mg.AddText("x20 y320 w360 h30 c" SubColor, "Set the click point on the appraiser dialogue option, then start appraising.").SetFont("s9")
-    mg.AddText("x20 y355 w360 h20 c" SubColor, HOTKEYS["start_macro"] ": Start Appraising").SetFont("s9")
-    mg.AddText("x20 y380 w360 h20 c" SubColor, HOTKEYS["stop_appraise"] ": Stop Appraising").SetFont("s9")
+    mg.AddGroupBox("x10 y160 w380 h145 c" TextColor, "Guide").SetFont("s9 bold")
+    mg.AddText("x20 y180 w360 h20 c" SubColor, "Webhook enabled: you'll be notified when appraising finishes.").SetFont("s9")
+    mg.AddText("x20 y205 w360 h20 c" SubColor, "Hold the fish you want appraised before starting.").SetFont("s9")
+    mg.AddText("x20 y230 w360 h20 c" SubColor, "Stand next to the Appraiser before starting.").SetFont("s9")
+    mg.AddText("x20 y255 w360 h20 c" SubColor, HOTKEYS["start_macro"] ": Start Appraising").SetFont("s9")
+    mg.AddText("x20 y280 w360 h20 c" SubColor, HOTKEYS["stop_appraise"] ": Stop Appraising").SetFont("s9")
 
     AutoAppraise.OnEvent("Click", SaveAutoAppraiseEnabled)
     AutoAppraiseMutation.OnEvent("Change", SaveAutoAppraiseMutation)
-	AppraiseDelay.OnEvent("LoseFocus", SaveAppraiseDelay)
-    PickAppraisePointBtn.OnEvent("Click", BeginPickAppraisePoint)
-    ClearAppraisePointBtn.OnEvent("Click", ClearAppraisePoint)
 
     MainTab.UseTab(3)
 
@@ -345,7 +335,7 @@ GetGui() {
     mg.AddText("x50 y319 w250 h20 c646464", "Do this if XTernal cant read your rod")
     FixRbxHelpBtn := mg.AddText("x125 y302 w100 h20 c" Accent, "Learn More")
     FixRbxHelpBtn.SetFont("s9 underline")
-    FixRbxHelpBtn.OnEvent("Click", (*) => InfoPopup.Show("Fix Roblox", "Re-attaches XTernal to the running Roblox process and reloads memory offsets. Also checks whether the running Roblox version matches the latest release — if they differ, offsets may be out of date and the macro could behave incorrectly."))
+    FixRbxHelpBtn.OnEvent("Click", (*) => InfoPopup.Show("Fix Roblox", "Re-attaches XTernal to Roblox and downloads the latest offsets for the Roblox version you are running. Use it when XTernal stops reading the game."))
 
     ReloadKey := mg.AddHotkey("x10 y350 w30 h20", SETTINGS["hotkeys"]["reload"])
     ReloadKey.OnEvent("Change", (ctrl, *) => UpdateHotkey("reload", ctrl))
@@ -413,15 +403,32 @@ GetGui() {
 
     MainTab.UseTab(4)
         mg.AddText("x10 y30 w300 h100 c" TextColor, "Version " FULL_VER).SetFont("s15 bold italic")
-        mg.AddText("x260 y33 w150 h50 c" TextColor, "June 11th, 2026").SetFont("s12 bold")
+        mg.AddText("x260 y33 w150 h50 c" TextColor, "Dec 12th, 2026").SetFont("s12 bold")
 
-        ChangelogText := "✦ Fixes`n- Primsatic && Serentity mode fixed"
+        changelog := [
+            "Added pure-memory Black Fairy Macro in More Features (runs with F1).",
+            "Reads skillcheck Indicator and PC_Shift directly from PlayerGui (works for all skins).",
+            "Fixed rare CASTING stalls when a cast click is missed.",
+            "Added Altar Enchant Master Switch in More Features to refill Keeperbound power.",
+            "Added pure-memory Halibut Harpoon warning and harpoon tracking.",
+            "Optimized UI status updates and background memory polling."
+        ]
 
-        mg.AddText("x15 y65 w370 h510 c" TextColor, ChangelogText).SetFont("s10")
+        ; The font is set before each control is added so its height fits the wrapped text.
+        y := 72
+        mg.SetFont("s10 norm")
+        for note in changelog {
+            mg.AddText("x22 y" y " w12 c" Accent, "•")
+            mg.AddText("x36 y" y " w349 c" TextColor, note).GetPos(, , , &height)
+            y += height + 8
+        }
+        mg.SetFont()
+        mg.SetFont(, "Segoe UI")
 
     MainTab.UseTab(5)
     OMLogoPath := A_ScriptDir "\images\OpenMacro.png"
-    mg.AddPicture("x10 y30 w35 h30", "HBITMAP:*" LoadHQBitmap(OMLogoPath, 35, 30))
+    if FileExist(OMLogoPath)
+        mg.AddPicture("x10 y30 w35 h30", "HBITMAP:*" LoadHQBitmap(OMLogoPath, 35, 30))
     mg.AddText("x55 y30 w300 h40 c" TextColor " BackgroundTrans", "OpenMacro XTernal").SetFont("s15 bold")
     mg.AddText("x15 y70 w300 h40 c" TextColor " BackgroundTrans", "Designed, developed by Misery").SetFont("s10")
 	mg.AddText("x15 y90 w300 h40 c" TextColor " BackgroundTrans", "Maintained By Shinkting").SetFont("s10")
@@ -448,40 +455,38 @@ GetGui() {
 
     mg.AddText("x10 y578 w380 h20 c" SubColor, "© 2026 (@anorexc) · OpenMacro XTernal · Licensed under AGPL-3.0-only").SetFont("s8")
 
-    ; ── Tab 6: Swift upsell showcase (see ResizeGuiTab case 6 for this tab's size) ─
+    ; ── Tab 6: Black Fairy Macro (see ResizeGuiTab case 6 for this tab's size) ───
     MainTab.UseTab(6)
-    mg.AddText("x15 y28 w370 h40 c" Accent " BackgroundTrans", "Swift").SetFont("s22 bold")
-    mg.AddText("x15 y72 w370 h20 c" TextColor " BackgroundTrans", "OpenMacro's premium Fisch macro.").SetFont("s10 italic")
+    mg.AddText("x15 y28 w370 h34 c" Accent " BackgroundTrans", "Black Fairy Macro").SetFont("s18 bold")
+    mg.AddText("x15 y64 w370 h20 c" SubColor " BackgroundTrans", "Reads PlayerGui memory directly and presses Shift on target.").SetFont("s9")
 
-    mg.AddGroupBox("x10 y100 w380 h215 c" TextColor, "Everything XTernal does — and more").SetFont("s9 bold")
-    mg.AddText("x22 y125 w356 h18 c" TextColor " BackgroundTrans", "•  Hunt Detect — Discord alerts when rare hunts spawn").SetFont("s9")
-    mg.AddText("x22 y147 w356 h18 c" TextColor " BackgroundTrans", "•  Auto Sovereign Recharge — keeps your Sovereign charged").SetFont("s9")
-    mg.AddText("x22 y169 w356 h18 c" TextColor " BackgroundTrans", "•  Auto Enchant — rolls the altar until your target enchant").SetFont("s9")
-    mg.AddText("x22 y191 w356 h18 c" TextColor " BackgroundTrans", "•  Auto Aquarium — hands-free aquarium runs").SetFont("s9")
-    mg.AddText("x22 y213 w356 h18 c" TextColor " BackgroundTrans", "•  Auto Totem — every totem, not just Aurora").SetFont("s9")
-    mg.AddText("x22 y235 w356 h18 c" TextColor " BackgroundTrans", "•  Auto Angler — automatic angler activation").SetFont("s9")
-    mg.AddText("x22 y257 w356 h18 c" TextColor " BackgroundTrans", "•  Auto Appraise — fish && treasure on autopilot").SetFont("s9")
-    mg.AddText("x22 y279 w356 h18 c" TextColor " BackgroundTrans", "•  Smart trackers — Predict, Responsive && Hybrid reel engines").SetFont("s9")
+    mg.AddGroupBox("x10 y95 w380 h115 c" TextColor, "Black Fairy").SetFont("s9 bold")
+    BlackFairyToggle := mg.AddCheckbox("x22 y120 w20 h20")
+    BlackFairyToggle.Value := IsBlackFairyEnabled()
+    BlackFairyToggle.OnEvent("Click", (ctrl, *) => SetBlackFairyEnabled(ctrl.Value))
+    mg.AddText("x48 y121 w320 h20 c" TextColor " BackgroundTrans", "Enable Black Fairy Macro").SetFont("s10")
 
-    mg.AddText("x15 y330 w370 h22 c" TextColor " BackgroundTrans", "Ready to upgrade your grind?").SetFont("s11 bold")
-    SwiftGetBtn := mg.AddText("x15 y358 w370 h32 c" Accent, "Get Swift →")
-    SwiftGetBtn.SetFont("s16 bold underline")
-    SwiftGetBtn.OnEvent("Click", (*) => Run("https://openmacro.net/products"))
-    SwiftPricingLink := mg.AddText("x15 y398 w370 h20 c" SubColor, "See all features and pricing at openmacro.net/products")
-    SwiftPricingLink.SetFont("s9 underline")
-    SwiftPricingLink.OnEvent("Click", (*) => Run("https://openmacro.net/products"))
+    global BlackFairyStatusText := mg.AddText("x22 y148 w350 h20 c" Accent " BackgroundTrans", "")
+    BlackFairyStatusText.SetFont("s9 bold")
+    UpdateBlackFairyStatusUi()
 
-    ; Detach from the tab control so the promo strip is window-level (shows on
-    ; every tab), slide the whole tab page down by bannerH, then build the strip
-    ; in the freed top band. Tab3 moves its children with it, so none of the
-    ; per-tab control coordinates above need to change.
-    if (bannerH > 0) {
-        MainTab.UseTab(0)
-        MainTab.Move(, bannerH)
-        PromoBanner.Attach(mg, Accent, BgColor, TextColor, BorderColor)
-    }
+    mg.AddText("x22 y174 w350 h20 c" SubColor " BackgroundTrans", "Runs and stops automatically with your Start Macro hotkey (" HOTKEYS["start_macro"] ").").SetFont("s8")
 
-    mg.Show("w400 h" (630 + bannerH) " y100 x1100")
+    mg.AddGroupBox("x10 y220 w380 h110 c" TextColor, "Altar Enchant (Master Switch)").SetFont("s9 bold")
+    AltarEnchantToggle := mg.AddCheckbox("x22 y243 w20 h20")
+    AltarEnchantToggle.Value := MAIN["altar_enchant_enabled"]
+    AltarEnchantToggle.OnEvent("Click", SaveAltarEnchantEnabled)
+    mg.AddText("x48 y244 w270 h20 c" TextColor " BackgroundTrans", "Master Switch").SetFont("s9")
+    AltarEnchantHelp := mg.AddText("x340 y244 w40 h20 c" Accent " BackgroundTrans", "What?")
+    AltarEnchantHelp.SetFont("underline")
+    AltarEnchantHelp.OnEvent("Click", (*) => InfoPopup.Show("Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " spams the Keepers Altar (E, Enchant Fishing Rod, Enchant) instead of fishing or Black Fairy Macro."))
+
+    global AltarEnchantStatusText := mg.AddText("x22 y271 w356 h20 c" Accent " BackgroundTrans", "Status: Ready.")
+    AltarEnchantStatusText.SetFont("s9 bold")
+    mg.AddText("x22 y297 w356 h24 c" SubColor " BackgroundTrans", "Hold an Enchant Relic at the altar and press " HOTKEYS["start_macro"] " to start or stop.").SetFont("s8")
+
+    winPos := ClampWindowPos(400, 630, 1100, 100)
+    mg.Show("w400 h630 x" winPos.x " y" winPos.y)
     UpdateRobloxUiState()
     UpdateMacroStatus("OFF", "---", "---")
 	MainTab.OnEvent("Change", ResizeGuiTab)
@@ -511,34 +516,24 @@ GetGui() {
     SaveAutoAppraiseEnabled(ctrl, *) {
         global MAIN
 
-        MAIN["auto_appraise_enabled"] := ctrl.Value ? 1 : 0
+        enabled := ctrl.Value ? 1 : 0
+        MAIN["auto_appraise_enabled"] := enabled
+        if (enabled) {
+            MAIN["altar_enchant_enabled"] := 0
+            AltarEnchantToggle.Value := 0
+        }
     }
-	
-	SaveAppraiseDelay(ctrl, *) {
-	global MAIN, SETTINGS
 
-	value := Trim(ctrl.Value)
+    SaveAltarEnchantEnabled(ctrl, *) {
+        global MAIN
 
-	if !RegExMatch(value, "^\d+$") {
-		ctrl.Value := MAIN["appraise_delay_ms"]
-		MsgBox("Appraise Delay must be a valid number", "Invalid Appraise Delay")
-		return
-	}
-
-	value := Integer(value)
-
-	if (value < 0) {
-		ctrl.Value := MAIN["appraise_delay_ms"]
-		MsgBox("Appraise Delay cannot be a negative.", "Invalid Appraise Delay")
-		return
-	}
-
-	MAIN["appraise_delay_ms"] := value
-	SETTINGS["main"]["appraise_delay_ms"] := value
-	ctrl.Value := value
-
-	SaveSettingsFile()
-}
+        enabled := ctrl.Value ? 1 : 0
+        MAIN["altar_enchant_enabled"] := enabled
+        if (enabled) {
+            MAIN["auto_appraise_enabled"] := 0
+            AutoAppraise.Value := 0
+        }
+    }
 
     SaveAutoAppraiseMutation(ctrl, *) {
         global MAIN, SETTINGS
@@ -551,70 +546,13 @@ GetGui() {
         SETTINGS["main"]["auto_appraise_mutation"] := selected
         SaveSettingsFile()
     }
-
-    BeginPickAppraisePoint(*) {
-        PickAppraisePointBtn.Enabled := false
-        SetAppraiseStatus("Waiting for right-click...")
-        CoordMode("Mouse", "Screen")
-        Hotkey("RButton", CaptureAppraisePoint, "On")
-        Hotkey("Esc", CancelPickAppraisePoint, "On")
-    }
-
-    CaptureAppraisePoint(*) {
-        ; Hotkey callbacks start with their own coordinate defaults.
-        CoordMode("Mouse", "Screen")
-        MouseGetPos(&x, &y)
-        StopPickAppraisePoint()
-        SaveAppraiseClickPoint(x, y)
-        SetAppraiseStatus("Click point saved: " x ", " y ".")
-    }
-
-    CancelPickAppraisePoint(*) {
-        StopPickAppraisePoint()
-        SetAppraiseStatus("Click point pick cancelled.")
-    }
-
-    StopPickAppraisePoint() {
-        Hotkey("RButton", "Off")
-        Hotkey("Esc", "Off")
-        PickAppraisePointBtn.Enabled := true
-        UpdateAppraiseControls()
-    }
-
-    SaveAppraiseClickPoint(x, y) {
-        global USERPREFS
-
-        x := Round(x + 0)
-        y := Round(y + 0)
-        USERPREFS["auto_appraise_click_x"] := x
-        USERPREFS["auto_appraise_click_y"] := y
-        AppraiseClickX.Value := x
-        AppraiseClickY.Value := y
-        SaveSettingsFile()
-        UpdateAppraiseControls()
-    }
-
-    ClearAppraisePoint(*) {
-        global USERPREFS
-
-        USERPREFS["auto_appraise_click_x"] := ""
-        USERPREFS["auto_appraise_click_y"] := ""
-        AppraiseClickX.Value := ""
-        AppraiseClickY.Value := ""
-        SaveSettingsFile()
-        UpdateAppraiseControls()
-        SetAppraiseStatus("Click point cleared.")
-    }
-
-    UpdateAppraiseControls() {
-    }
 	
 	ResizeGuiTab(ctrl, *){
 		switch ctrl.Value{
 			case 1: ; home
-				w := 400, h := 575
+				w := 400, h := youTubePrompt.Length ? 630 : 575
 			case 2: ; appraisal
-				w := 400, h := 420
+				w := 400, h := 320
 			case 3: ; Settings
 				w := 400, h := 620
 			case 4: ; Changelog
@@ -622,10 +560,17 @@ GetGui() {
 			case 5: ; Credits
 				w := 400, h := 620
 			case 6: ; More Features
-				w := 400, h := 455
+				w := 400, h := 360
 		}
-		MainTab.Move(0, bannerH, w, h)
-		mg.Show("w" w " h" (h + bannerH))
+		MainTab.Move(0, 0, w, h)
+		mg.Show("w" w " h" h)
+	}
+
+	HideYouTubePrompt() {
+		for control in youTubePrompt
+			control.Visible := false
+		youTubePrompt.Length := 0
+		ResizeGuiTab(MainTab)
 	}
 }
 
@@ -810,30 +755,44 @@ ApplyAppearanceChanges(appearanceFields, themeDDL := "") {
 
 UpdateMacroStatus(status := "", power := "", progress := "") {
     global StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, Macro
+    static lastStatus := "", lastPower := "", lastProgress := "", lastCaught := -1, lastLost := -1
 
-    if IsSet(StatusText) && StatusText
-        StatusText.Value := "Status: " (status = "" ? "---" : status)
+    nextStatus := "Status: " (status = "" ? "---" : status)
+    if (nextStatus != lastStatus && IsSet(StatusText) && StatusText) {
+        StatusText.Value := nextStatus
+        lastStatus := nextStatus
+    }
 
-    if IsSet(PowerText) && PowerText
-        PowerText.Value := "Power: " (power = "" ? "---" : power)
+    nextPower := "Power: " (power = "" ? "---" : power)
+    if (nextPower != lastPower && IsSet(PowerText) && PowerText) {
+        PowerText.Value := nextPower
+        lastPower := nextPower
+    }
 
-    if IsSet(ProgressText) && ProgressText
-        ProgressText.Value := "Progress: " (progress = "" ? "---" : progress)
+    nextProgress := "Progress: " (progress = "" ? "---" : progress)
+    if (nextProgress != lastProgress && IsSet(ProgressText) && ProgressText) {
+        ProgressText.Value := nextProgress
+        lastProgress := nextProgress
+    }
 
     if IsSet(Macro) {
         caught := Macro.fishCaughtCount
         lost := Macro.fishLostCount
-        total := caught + lost
-        successRate := total > 0 ? (caught / total) * 100.0 : 0.0
+        if (caught != lastCaught || lost != lastLost) {
+            lastCaught := caught
+            lastLost := lost
+            total := caught + lost
+            successRate := total > 0 ? (caught / total) * 100.0 : 0.0
 
-        if IsSet(CaughtText) && CaughtText
-            CaughtText.Value := "Caught: " caught
+            if IsSet(CaughtText) && CaughtText
+                CaughtText.Value := "Caught: " caught
 
-        if IsSet(LostText) && LostText
-            LostText.Value := "Lost: " lost
+            if IsSet(LostText) && LostText
+                LostText.Value := "Lost: " lost
 
-        if IsSet(SuccessRateText) && SuccessRateText
-            SuccessRateText.Value := "Success Rate: " Format("{:.1f}", successRate) "%"
+            if IsSet(SuccessRateText) && SuccessRateText
+                SuccessRateText.Value := "Success Rate: " Format("{:.1f}", successRate) "%"
+        }
     }
 }
 
@@ -1023,4 +982,15 @@ DimHex(hex, factor) {
     g := Round(Integer("0x" SubStr(hex, 3, 2)) * factor)
     b := Round(Integer("0x" SubStr(hex, 5, 2)) * factor)
     return Format("{:02X}{:02X}{:02X}", r, g, b)
+}
+
+ClampWindowPos(w, h, prefX, prefY) {
+    try {
+        MonitorGetWorkArea(, &wl, &wt, &wr, &wb)
+        x := Max(wl, Min(prefX, wr - w))
+        y := Max(wt, Min(prefY, wb - h))
+        return { x: x, y: y }
+    } catch {
+        return { x: prefX, y: prefY }
+    }
 }
