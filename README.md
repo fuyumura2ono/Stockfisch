@@ -1,18 +1,39 @@
-# XTernal by OpenMacro (Fork: `xternal-but-kinda-better`)
+# xternal-but-kinda-better
 
-**An external memory based macro for Roblox Fisch (AGPL-3.0 fork of OpenMacro XTernal)**
+**My personal fork of OpenMacro XTernal for Roblox Fisch — pure-memory, read-only, no external Python/OpenCV bloat.**
 
-Upstream developed & designed by misery ([@anorexc](https://github.com/anorexc))  
-Maintained upstream by shinkting ([@Invermatic1](https://github.com/Invermatic1))  
-Fork repository: `yjkyjjk/xternal-but-kinda-better` (see [LICENSE](LICENSE) and [NOTICE](NOTICE) for AGPL-3.0-only terms)
+Built on top of [OpenMacro XTernal](https://github.com/termx3/OpenMacro-XTernal) (originally by [@anorexc](https://github.com/anorexc) and [@Invermatic1](https://github.com/Invermatic1)). All original AGPL-3.0 licensing and credits stay intact below.
 
-### Fork Additions
-- **Black Fairy Macro** (`More Features` tab): pure-memory detection of `skillcheck > Indicator` and `PC_Shift` directly from `PlayerGui` (skin-independent, runs with `start_macro` hotkey).
-- **Altar Enchant Master Switch** (`More Features` tab): automates Keepers Altar clicks (`E`, `Enchant Fishing Rod`, `Enchant`) for refilling Keeperbound power.
-- **Halibut Harpoon Support**: pure-memory tracking of `warningContainer` and `harpoonContainer` nodes in `reel > bar` to catch harpoon progress bursts while staying close to `fish`.
-- **Stability, Performance & Multi-PC Portability**: cast-hold retry recovery, dirty-checked UI status labels, throttled background polling, and DPI/resolution-clamped GUI positioning.
+---
 
-[Join OpenMacro Discord](https://discord.gg/openmacro)
+## What I Added
+
+### 1. Black Fairy Macro (Pure Memory, Skin-Independent)
+- Added a **Black Fairy Macro** toggle in the **More Features** tab (saved automatically across restarts) that runs and stops alongside your main macro hotkey (`F1` by default).
+- Reads `skillcheck > Indicator` and `PC_Shift` positions directly from `PlayerGui` memory (while filtering out `Burst`) instead of screen capture, so it works regardless of rod skin, resolution, or UI layout.
+- Uses adaptive polling (`40 ms` idle -> `5 ms` during active skillchecks) with velocity lead prediction and crossing detection to hit dead-center on the target and only sends `LShift` while Roblox is focused.
+
+### 2. Halibut Harpoon Minigame Support
+- Added `Halibut Harpoon` rod recognition plus pure-memory tracking of `warningContainer` (`!`) and falling `harpoonContainer` nodes inside `reel > bar`.
+- Automatically slides `playerbar` just far enough to overlap the harpoon drop zone while staying as close to `fish` as possible, then snaps straight back onto `fish` once the harpoons clear.
+- Includes a lightweight `50 ms` fallback detector on the base controller so skinned Halibut Harpoons or multi-rod hotbars still catch harpoons automatically.
+
+### 3. Altar Enchant Master Switch
+- Added an **Altar Enchant (Master Switch)** toggle in **More Features** (mutually exclusive with Auto Appraise, just like a master mode switch).
+- When switched on, pressing your start hotkey (`F1`) automatically presses `E` at the Keepers Altar, clicks **Enchant Fishing Rod**, and spams **Enchant** until you toggle it off (handy for refilling Keeperbound power ~5% per enchant).
+
+### 4. Reliability, Speed & Multi-PC Portability
+- **Cast-hold stall fix:** Automatically detects dropped cast clicks (`1.2s` without the power bar appearing), releases, re-equips your rod, and re-casts instead of hanging in `CASTING`.
+- **Lower CPU/lag:** Dirty-checked main UI status labels to avoid hundreds of redundant Win32 repaints per second, and throttled background stray-inventory (`150 ms`), altar (`50 ms`), and fallback UI tree scans.
+- **Portable across PCs & DPI scaling:** Clamped main and Advanced Settings window spawn positions inside the active monitor work area so they don't clip off smaller (`1366x768` / `1280x720`) or `125%-150%` DPI laptop screens, guarded image loads, and kept everything strictly relative to `A_ScriptDir` / `%APPDATA%`.
+- Updated the in-app **Changelog** tab with the changes.
+
+## Setup (Any Windows PC)
+1. Install **AutoHotkey v2** (64-bit).
+2. Clone or download this folder anywhere on your PC.
+3. Run `Main.ahk` (offsets auto-fetch on attach; user settings & configs store in `%APPDATA%\OpenMacro\XTernal`).
+
+[OpenMacro Discord](https://discord.gg/openmacro)
 
 ---
 
