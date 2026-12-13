@@ -25,8 +25,22 @@
 global ALTAR_INTERACT_INTERVAL_MS := 350
 global ALTAR_CLICK_COOLDOWN_MS := 250
 global ALTAR_E_HOLD_MS := 30
-global ALTAR_CONFIRM_PHRASE := "would you like to enchant"
+global ALTAR_POLL_INTERVAL_MS := 45
+global ALTAR_NOTIF_CHECK_MS := 100
+global ALTAR_STEP_TIMEOUT_MS := 3500
+global ALTAR_SEARCH_EMPTY_WAIT_MS := 800
+global ALTAR_KEY_GAP_MS := 35
+global ALTAR_MAX_RETRIES := 3
 global ALTAR_SCAN_MAX_NODES := 350
+global ALTAR_NOTIF_MAX_NODES := 250
+global ALTAR_INVENTORY_KEY := "{vkC0}"
+global ALTAR_RELIC_NAME := "Enchant Relic"
+global ALTAR_CONFIRM_PHRASE := "would you like to enchant"
+global ALTAR_MAX_POWER_PHRASE := "already at maximum power"
+global ALTAR_HOLD_RELIC_PHRASE := "must hold a relic"
+global ALTAR_REFILLED_PHRASE := "refilled the power level"
+global ALTAR_SEARCH_STACK_QUERY := "enchant relic stack>=100"
+global ALTAR_SEARCH_FALLBACK_QUERY := "mutation:no enchant relic"
 
 IsAltarEnchantRuntimeEnabled() {
     global MAIN
@@ -34,12 +48,26 @@ IsAltarEnchantRuntimeEnabled() {
 }
 
 ClearAltarEnchantCache() {
-    global Macro
+    global Macro, ALTAR_SEARCH_STACK_QUERY
 
+    Macro.altarState := "IDLE"
+    Macro.altarStateSince := 0
     Macro.altarLastInteractAt := 0
     Macro.altarLastClickAt := 0
+    Macro.altarLastNotifCheckAt := 0
     Macro.altarConfirmBtn := 0
+    Macro.altarNotifContainer := 0
     Macro.altarEnchantCount := 0
+    Macro.altarRetries := 0
+    Macro.altarHotbarTried := false
+    Macro.altarSearchTyped := false
+    Macro.altarSearchQuery := ALTAR_SEARCH_STACK_QUERY
+    Macro.altarSearchBox := 0
+    Macro.altarKeys := []
+    Macro.altarLastKeyAt := 0
+    Macro.altarTile := 0
+    Macro.altarIgnoredNotices := Map()
+    Macro.altarHandledNotices := Map()
 }
 
 SetAltarEnchantStatus(text) {
@@ -49,16 +77,25 @@ SetAltarEnchantStatus(text) {
         AltarEnchantStatusText.Value := "Status: " text
 }
 
+SetAltarState(state) {
+    global Macro
+
+    Macro.altarState := state
+    Macro.altarStateSince := A_TickCount
+}
+
 StartAltarEnchantCycle() {
     global Macro
 
     ReleaseAllFishingMouse(true)
     StopBlackFairyMacro()
     ClearAltarEnchantCache()
+    CaptureInitialAltarNotices()
 
     Macro.phase := "ALTAR_ENCHANT"
+    SetAltarState("ALTAR_ENCHANT")
     Macro.cycleEnabled := true
-    SetAltarEnchantStatus("Running (hold Enchant Relic at altar).")
+    SetAltarEnchantStatus("Running (auto-equipping Enchant Relic).")
     UpdateMacroStatus("ALTAR ENCHANT", "---", "---")
 }
 
@@ -74,7 +111,8 @@ StopAltarEnchantCycle(status := "Stopped.") {
 }
 
 UpdateAltarEnchantPhase() {
-    global Macro, ROBLOX_INSTANCE, ALTAR_CLICK_COOLDOWN_MS, ALTAR_INTERACT_INTERVAL_MS, ALTAR_E_HOLD_MS
+    global Macro, ROBLOX_INSTANCE, ALTAR_POLL_INTERVAL_MS
+    static lastPollAt := 0
 
     if (!WinActive("ahk_exe " ROBLOX_INSTANCE)) {
         SetAltarEnchantStatus("Waiting for Roblox to be in front.")
@@ -82,11 +120,64 @@ UpdateAltarEnchantPhase() {
     }
 
     now := A_TickCount
-    static lastPollAt := 0
-    if ((now - lastPollAt) < 50)
+    if ((now - lastPollAt) < ALTAR_POLL_INTERVAL_MS)
         return
     lastPollAt := now
 
+    notice := CheckAltarNotices(false)
+    if (notice = "max_power") {
+        CloseAltarInventoryIfOpen()
+        StopAltarEnchantCycle("Stopped: Rod is at maximum power!")
+        return
+    }
+
+    if (notice = "need_relic" && Macro.altarState = "ALTAR_ENCHANT") {
+        BeginAltarRelicPick()
+        return
+    }
+
+    DispatchAltarState()
+}
+
+DispatchAltarState() {
+    global Macro
+
+    switch Macro.altarState {
+        case "ALTAR_ENCHANT":
+            UpdateAltarEnchantStep()
+        case "RELIC_PREPARE":
+            UpdateAltarRelicPrepare()
+        case "RELIC_OPEN":
+            UpdateAltarRelicOpen()
+        case "RELIC_SEARCH":
+            UpdateAltarRelicSearch()
+        case "RELIC_TYPE":
+            UpdateAltarRelicType()
+        case "RELIC_TYPING":
+            UpdateAltarRelicTyping()
+        case "RELIC_PICK":
+            UpdateAltarRelicPick()
+        case "RELIC_EQUIP":
+            UpdateAltarRelicEquip()
+        default:
+            SetAltarState("ALTAR_ENCHANT")
+    }
+}
+
+UpdateAltarEnchantStep() {
+    global Macro, ALTAR_CLICK_COOLDOWN_MS, ALTAR_INTERACT_INTERVAL_MS, ALTAR_E_HOLD_MS
+
+    if (!IsHoldingAltarRelic()) {
+        BeginAltarRelicPick()
+        return
+    }
+
+    if (GetOpenInventory()) {
+        ToggleAltarInventory()
+        return
+    }
+
+    now := A_TickCount
     acceptBtn := FindKeepersAwaitAccept()
     if (acceptBtn) {
         if ((now - Macro.altarLastClickAt) >= ALTAR_CLICK_COOLDOWN_MS && ClickGuiObject(acceptBtn)) {
@@ -101,7 +192,7 @@ UpdateAltarEnchantPhase() {
         if ((now - Macro.altarLastClickAt) >= ALTAR_CLICK_COOLDOWN_MS && ClickGuiObject(confirmBtn)) {
             Macro.altarLastClickAt := now
             Macro.altarEnchantCount += 1
-            SetAltarEnchantStatus("Spamming Enchant (#" Macro.altarEnchantCount ").")
+            SetAltarEnchantStatus("Enchanting at altar (#" Macro.altarEnchantCount ")...")
         }
         return
     }
@@ -113,6 +204,384 @@ UpdateAltarEnchantPhase() {
         Macro.altarLastInteractAt := A_TickCount
         SetAltarEnchantStatus("Interacting with altar (E)...")
     }
+}
+
+IsHoldingAltarRelic() {
+    global ALTAR_RELIC_NAME
+
+    equipped := StrLower(Trim(GetEquippedToolName()))
+    return (equipped != "" && InStr(equipped, StrLower(ALTAR_RELIC_NAME))) ? true : false
+}
+
+ToggleAltarInventory() {
+    global ALTAR_INVENTORY_KEY
+
+    ReleaseFocusedTextBox()
+    SendInput(ALTAR_INVENTORY_KEY)
+}
+
+CloseAltarInventoryIfOpen() {
+    if (!GetOpenInventory())
+        return
+    ToggleAltarInventory()
+}
+
+BeginAltarRelicPick() {
+    global Macro
+
+    Macro.altarRetries := 0
+    Macro.altarHotbarTried := false
+    SetAltarState("RELIC_PREPARE")
+    SetAltarEnchantStatus("Selecting Enchant Relic...")
+}
+
+FindHotbarAltarRelicSlot() {
+    global ALTAR_RELIC_NAME
+
+    hotbar := GetHotbarGui()
+    if (!hotbar)
+        return ""
+
+    for itemAddr in ReadChildren(hotbar) {
+        if (ReadClassName(itemAddr) != "ImageButton" || ReadInstanceName(itemAddr) != "ItemTemplate")
+            continue
+
+        itemName := ReadHotbarItemName(itemAddr)
+        if (!IsRechargeRelicName(itemName, ALTAR_RELIC_NAME))
+            continue
+
+        slotKey := ReadHotbarItemSlotKey(itemAddr)
+        if (slotKey != "")
+            return slotKey
+    }
+    return ""
+}
+
+UpdateAltarRelicPrepare() {
+    global Macro
+
+    if (IsHoldingAltarRelic()) {
+        CloseAltarInventoryIfOpen()
+        SetAltarState("ALTAR_ENCHANT")
+        return
+    }
+
+    if (!Macro.altarHotbarTried) {
+        slotKey := FindHotbarAltarRelicSlot()
+        if (slotKey != "") {
+            Macro.altarHotbarTried := true
+            SelectHotbarSlot(slotKey)
+            return
+        }
+    }
+
+    SetAltarState("RELIC_OPEN")
+    if (!GetOpenInventory())
+        ToggleAltarInventory()
+}
+
+UpdateAltarRelicOpen() {
+    global Macro, ALTAR_STEP_TIMEOUT_MS, ALTAR_MAX_RETRIES
+
+    if (GetOpenInventory()) {
+        SetAltarState(Macro.altarSearchTyped ? "RELIC_PICK" : "RELIC_SEARCH")
+        return
+    }
+
+    if ((A_TickCount - Macro.altarStateSince) < ALTAR_STEP_TIMEOUT_MS)
+        return
+
+    Macro.altarRetries += 1
+    if (Macro.altarRetries > ALTAR_MAX_RETRIES) {
+        StopAltarEnchantCycle("Stopped: Could not open inventory.")
+        return
+    }
+
+    SetAltarState("RELIC_OPEN")
+    ToggleAltarInventory()
+}
+
+UpdateAltarRelicSearch() {
+    global Macro, ALTAR_STEP_TIMEOUT_MS, ALTAR_MAX_RETRIES
+
+    if (Macro.altarSearchTyped) {
+        SetAltarState("RELIC_PICK")
+        return
+    }
+
+    inv := GetOpenInventory()
+    if (!inv) {
+        SetAltarState("RELIC_OPEN")
+        return
+    }
+
+    box := FindChildPath(inv, ["Topbar", "Search", "TextBox"])
+    if (box && ClickGuiObject(box)) {
+        Macro.altarSearchBox := box
+        SetAltarState("RELIC_TYPE")
+        return
+    }
+
+    if ((A_TickCount - Macro.altarStateSince) < ALTAR_STEP_TIMEOUT_MS)
+        return
+
+    Macro.altarRetries += 1
+    if (Macro.altarRetries > ALTAR_MAX_RETRIES) {
+        StopAltarEnchantCycle("Stopped: Search box not found.")
+        return
+    }
+    SetAltarState("RELIC_SEARCH")
+}
+
+BuildAltarSearchKeys(query) {
+    keys := [{keys: "^a"}, {keys: "{Backspace}"}, {keys: "^a"}, {keys: "{Backspace}"}]
+    for letter in StrSplit(query)
+        keys.Push({text: letter})
+    return keys
+}
+
+UpdateAltarRelicType() {
+    global Macro, ALTAR_STEP_TIMEOUT_MS, ALTAR_MAX_RETRIES
+
+    if (GetFocusedTextBox() = Macro.altarSearchBox) {
+        Macro.altarKeys := BuildAltarSearchKeys(Macro.altarSearchQuery)
+        Macro.altarLastKeyAt := 0
+        SetAltarState("RELIC_TYPING")
+        return
+    }
+
+    if ((A_TickCount - Macro.altarStateSince) < ALTAR_STEP_TIMEOUT_MS)
+        return
+
+    Macro.altarRetries += 1
+    if (Macro.altarRetries > ALTAR_MAX_RETRIES) {
+        StopAltarEnchantCycle("Stopped: Search box lost focus.")
+        return
+    }
+    SetAltarState("RELIC_SEARCH")
+}
+
+UpdateAltarRelicTyping() {
+    global Macro, ALTAR_KEY_GAP_MS
+
+    if ((A_TickCount - Macro.altarLastKeyAt) < ALTAR_KEY_GAP_MS)
+        return
+
+    if (GetFocusedTextBox() != Macro.altarSearchBox) {
+        Macro.altarSearchTyped := false
+        SetAltarState("RELIC_SEARCH")
+        return
+    }
+
+    if (Macro.altarKeys.Length = 0) {
+        Macro.altarSearchTyped := true
+        SetAltarState("RELIC_PICK")
+        return
+    }
+
+    key := Macro.altarKeys.RemoveAt(1)
+    if (key.HasOwnProp("text"))
+        SendText(key.text)
+    else
+        SendInput(key.keys)
+    Macro.altarLastKeyAt := A_TickCount
+}
+
+AreAltarSearchTilesValid(tiles) {
+    global ALTAR_RELIC_NAME
+
+    for tile in tiles {
+        if (!IsRechargeRelicName(tile.name, ALTAR_RELIC_NAME))
+            return false
+    }
+    return true
+}
+
+FindAltarRelicTile(tiles) {
+    global ALTAR_RELIC_NAME
+
+    sized := 0
+    for tile in tiles {
+        if (tile.name = ALTAR_RELIC_NAME)
+            return tile.addr
+        if (!sized && IsRechargeRelicName(tile.name, ALTAR_RELIC_NAME))
+            sized := tile.addr
+    }
+    return sized
+}
+
+UpdateAltarRelicPick() {
+    global Macro, ALTAR_SEARCH_EMPTY_WAIT_MS, ALTAR_SEARCH_STACK_QUERY, ALTAR_SEARCH_FALLBACK_QUERY
+
+    inv := GetOpenInventory()
+    if (!inv) {
+        SetAltarState("RELIC_OPEN")
+        return
+    }
+
+    container := FindChildPath(inv, ["itemContainer"])
+    if (!container) {
+        StopAltarEnchantCycle("Stopped: Inventory items not found.")
+        return
+    }
+
+    tiles := ReadShownInventoryTiles(container)
+    valid := AreAltarSearchTilesValid(tiles)
+    tile := valid ? FindAltarRelicTile(tiles) : 0
+    if (tile && ClickInventoryTile(tile, container)) {
+        Macro.altarTile := tile
+        SetAltarState("RELIC_EQUIP")
+        SetAltarEnchantStatus("Equipping Enchant Relic...")
+        return
+    }
+
+    if ((A_TickCount - Macro.altarStateSince) < ALTAR_SEARCH_EMPTY_WAIT_MS)
+        return
+
+    if (valid && tiles.Length = 0 && Macro.altarSearchQuery = ALTAR_SEARCH_STACK_QUERY) {
+        Macro.altarSearchQuery := ALTAR_SEARCH_FALLBACK_QUERY
+        Macro.altarSearchTyped := false
+        SetAltarState("RELIC_SEARCH")
+        return
+    }
+
+    if (valid && tiles.Length = 0) {
+        CloseAltarInventoryIfOpen()
+        StopAltarEnchantCycle("Stopped: Out of Enchant Relics.")
+        return
+    }
+
+    Macro.altarSearchTyped := false
+    SetAltarState("RELIC_SEARCH")
+}
+
+UpdateAltarRelicEquip() {
+    global Macro, ALTAR_STEP_TIMEOUT_MS
+
+    if (IsHoldingAltarRelic()) {
+        CloseAltarInventoryIfOpen()
+        Macro.altarHotbarTried := false
+        SetAltarState("ALTAR_ENCHANT")
+        return
+    }
+
+    if ((A_TickCount - Macro.altarStateSince) >= ALTAR_STEP_TIMEOUT_MS)
+        SetAltarState("RELIC_PICK")
+}
+
+CaptureInitialAltarNotices() {
+    CheckAltarNotices(true)
+}
+
+CheckAltarNotices(initialCapture := false) {
+    global Macro, ALTAR_NOTIF_CHECK_MS, ALTAR_NOTIF_MAX_NODES
+
+    now := A_TickCount
+    if (!initialCapture && (now - Macro.altarLastNotifCheckAt) < ALTAR_NOTIF_CHECK_MS)
+        return ""
+    Macro.altarLastNotifCheckAt := now
+
+    if (IsAltarContainerValid(Macro.altarNotifContainer))
+        return ScanSubtreeForAltarNotice(Macro.altarNotifContainer, ALTAR_NOTIF_MAX_NODES, initialCapture)
+
+    Macro.altarNotifContainer := 0
+    playerGui := FindPlayerGui()
+    if (!playerGui)
+        return ""
+
+    hud := FindChildByName(playerGui, "hud")
+    if (hud && IsScreenGuiOrVisibleObject(hud)) {
+        hit := ScanSubtreeForAltarNotice(hud, ALTAR_NOTIF_MAX_NODES, initialCapture)
+        if (hit != "" || Macro.altarNotifContainer)
+            return hit
+    }
+
+    return ScanOtherGuisForAltarNotice(playerGui, initialCapture)
+}
+
+IsAltarContainerValid(addr) {
+    if (!addr || !IsValidUserPointer(addr))
+        return false
+    return IsGuiChainVisible(addr)
+}
+
+ScanOtherGuisForAltarNotice(playerGui, initialCapture) {
+    global ALTAR_NOTIF_MAX_NODES
+
+    for guiNode in ReadChildren(playerGui) {
+        if (!IsScreenGuiOrVisibleObject(guiNode))
+            continue
+
+        nm := StrLower(ReadInstanceName(guiNode))
+        if (nm = "hud" || nm = "backpack" || nm = "hotbar" || nm = "chat" || nm = "reel" || nm = "promptconfirmation")
+            continue
+
+        hit := ScanSubtreeForAltarNotice(guiNode, ALTAR_NOTIF_MAX_NODES, initialCapture)
+        if (hit != "" || Macro.altarNotifContainer)
+            return hit
+    }
+    return ""
+}
+
+ScanSubtreeForAltarNotice(rootAddr, maxNodes, initialCapture) {
+    queue := [rootAddr]
+    idx := 1
+
+    while (idx <= queue.Length && idx <= maxNodes) {
+        cur := queue[idx]
+        idx += 1
+
+        if (idx > 2 && !IsScreenGuiOrVisibleObject(cur))
+            continue
+
+        cls := ReadClassName(cur)
+        if (cls = "TextLabel") {
+            res := InspectAltarNoticeLabel(cur, initialCapture)
+            if (res != "")
+                return res
+        }
+
+        for childPtr in ReadChildren(cur)
+            queue.Push(childPtr)
+    }
+    return ""
+}
+
+InspectAltarNoticeLabel(labelAddr, initialCapture) {
+    global Macro, ALTAR_MAX_POWER_PHRASE, ALTAR_HOLD_RELIC_PHRASE, ALTAR_REFILLED_PHRASE
+
+    txt := StrLower(NormalizeRodDisplayText(ReadGuiText(labelAddr)))
+    if (txt = "")
+        return ""
+
+    if (!Macro.altarNotifContainer && (InStr(txt, ALTAR_MAX_POWER_PHRASE) || InStr(txt, ALTAR_HOLD_RELIC_PHRASE) || InStr(txt, ALTAR_REFILLED_PHRASE))) {
+        parent := ReadParent(labelAddr)
+        if (parent)
+            Macro.altarNotifContainer := parent
+    }
+
+    if (InStr(txt, ALTAR_MAX_POWER_PHRASE)) {
+        if (initialCapture) {
+            Macro.altarIgnoredNotices[labelAddr] := txt
+            return ""
+        }
+        if (Macro.altarIgnoredNotices.Has(labelAddr) && Macro.altarIgnoredNotices[labelAddr] = txt)
+            return ""
+        return "max_power"
+    }
+
+    if (InStr(txt, ALTAR_HOLD_RELIC_PHRASE)) {
+        if (initialCapture) {
+            Macro.altarHandledNotices[labelAddr] := txt
+            return ""
+        }
+        if (Macro.altarHandledNotices.Has(labelAddr) && Macro.altarHandledNotices[labelAddr] = txt)
+            return ""
+        Macro.altarHandledNotices[labelAddr] := txt
+        return "need_relic"
+    }
+
+    return ""
 }
 
 FindAltarConfirmButton() {
@@ -188,6 +657,8 @@ IsGuiChainVisible(nodeAddr) {
 }
 
 SearchGuiForAltarEnchantButton(rootAddr, maxNodes) {
+    global ALTAR_CONFIRM_PHRASE
+
     queue := [rootAddr]
     idx := 1
     enchantButtons := []

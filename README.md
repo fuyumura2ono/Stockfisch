@@ -20,7 +20,7 @@ Built on top of [OpenMacro XTernal](https://github.com/termx3/OpenMacro-XTernal)
 
 ### 3. Altar Enchant Master Switch
 - Added an **Altar Enchant (Master Switch)** toggle in **More Features** (mutually exclusive with Auto Appraise, just like a master mode switch).
-- When switched on, pressing your start hotkey (`F1`) automatically presses `E` at the Keepers Altar, clicks **Enchant Fishing Rod**, and spams **Enchant** until you toggle it off (handy for refilling Keeperbound power ~5% per enchant).
+- When switched on, pressing your start hotkey (`F1`) automatically equips Enchant Relics (opening inventory with `` ` ``, searching `enchant relic stack>=100` with fallback to `mutation:no enchant relic`, clicking and closing inventory), presses `E` at the Keepers Altar, clicks **Enchant Fishing Rod** / **Enchant**, and stops automatically from memory as soon as `"already at maximum power"` appears.
 
 ### 4. Reliability, Speed & Multi-PC Portability
 - **Cast-hold stall fix:** Automatically detects dropped cast clicks (`1.2s` without the power bar appearing), releases, re-equips your rod, and re-casts instead of hanging in `CASTING`.

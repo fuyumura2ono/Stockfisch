@@ -479,11 +479,11 @@ GetGui() {
     mg.AddText("x48 y244 w270 h20 c" TextColor " BackgroundTrans", "Master Switch").SetFont("s9")
     AltarEnchantHelp := mg.AddText("x340 y244 w40 h20 c" Accent " BackgroundTrans", "What?")
     AltarEnchantHelp.SetFont("underline")
-    AltarEnchantHelp.OnEvent("Click", (*) => InfoPopup.Show("Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " spams the Keepers Altar (E, Enchant Fishing Rod, Enchant) instead of fishing or Black Fairy Macro."))
+    AltarEnchantHelp.OnEvent("Click", (*) => InfoPopup.Show("Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips Enchant Relics via ``, interacts with Keepers Altar, and stops automatically once your rod reaches maximum power."))
 
     global AltarEnchantStatusText := mg.AddText("x22 y271 w356 h20 c" Accent " BackgroundTrans", "Status: Ready.")
     AltarEnchantStatusText.SetFont("s9 bold")
-    mg.AddText("x22 y297 w356 h24 c" SubColor " BackgroundTrans", "Hold an Enchant Relic at the altar and press " HOTKEYS["start_macro"] " to start or stop.").SetFont("s8")
+    mg.AddText("x22 y297 w356 h24 c" SubColor " BackgroundTrans", "Stand at Keepers Altar and press " HOTKEYS["start_macro"] " (auto-picks relics & stops when full).").SetFont("s8")
 
     winPos := ClampWindowPos(400, 630, 1100, 100)
     mg.Show("w400 h630 x" winPos.x " y" winPos.y)
