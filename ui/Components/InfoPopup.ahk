@@ -34,34 +34,33 @@ class InfoPopup {
             return
 
         this.isOpen := true
+        pal := GetMaterialPalette(APPEARANCE)
 
-        Accent      := APPEARANCE["accent_color"]
-        BgColor     := APPEARANCE["bg_color"]
-        TextColor   := APPEARANCE["text_color"]
-        BorderColor := APPEARANCE["border_color"]
-
-        dlg := Gui("AlwaysOnTop +Border")
+        dlg := Gui("AlwaysOnTop")
         dlg.Title := title
-        dlg.BackColor := "0x" BgColor
+        dlg.BackColor := "0x" pal.bg
+        dlg.SetFont(, "Segoe UI")
+        ApplyMaterialWindowChrome(dlg, pal)
 
-        dlg.AddText("x10 y10 w380 h24 c" TextColor, title).SetFont("s11")
-        Border(dlg, 10, 38, 380, 1, BorderColor)
+        MaterialCard(dlg, 12, 12, 376, 158, title, pal)
 
-        info := dlg.AddText("x10 y50 w380 h120 c" TextColor, message)
-        info.SetFont("s10")
+        info := dlg.AddText("x26 y42 w348 h118 c" pal.text " +Background" pal.surface, message)
+        info.SetFont("s9")
 
-        understood := button(dlg, "Close", 290, 185, {
+        understood := button(dlg, "Got it", 288, 180, {
             w: 100,
-            h: 30,
-            fontSize: 12,
-            bg: BgColor
+            h: 32,
+            fontSize: 10,
+            bg: pal.accent,
+            textColor: pal.accentText,
+            parentBg: pal.bg
         })
         understood.OnEvent("Click", (*) => this.Close(dlg))
 
         dlg.OnEvent("Close", (*) => this.Close(dlg))
         dlg.OnEvent("Escape", (*) => this.Close(dlg))
 
-        dlg.Show("w400 h230")
+        dlg.Show("w400 h224")
     }
 
     static Close(dlg) {

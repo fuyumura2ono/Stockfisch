@@ -35,9 +35,11 @@ GetAddMutationDialog()
     TextColor := APPEARANCE["text_color"]
     BorderColor := APPEARANCE["border_color"]
 
-    g := Gui("AlwaysOnTop +Border")
+    g := Gui("AlwaysOnTop")
+    g.Title := "Add Mutation"
     g.BackColor := "0x" BgColor
     g.SetFont(, "Segoe UI")
+    ApplyMaterialWindowChrome(g)
 
     g.AddText("x40 y10 w400 h50 c" TextColor, "Add Mutation to DDL").SetFont("s15")
     g.AddPicture("x10 y12 w23 h23 Icon77", "imageres.dll")

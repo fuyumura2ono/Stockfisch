@@ -1,0 +1,597 @@
+; ============================================================================
+;  OpenMacro XTernal
+;  SPDX-License-Identifier: AGPL-3.0-only
+;  SPDX-FileCopyrightText: (c) 2026 OpenMacro XTernal (@anorexc)
+;
+;  Copyright (c) 2026 (@anorexc).
+;  Licensed under the GNU Affero General Public License, version 3.0 ONLY.
+;  Full terms: see the LICENSE file in the project root, or
+;  https://www.gnu.org/licenses/agpl-3.0.txt
+;
+;  IF NO LICENSE FILE ACCOMPANIES THIS SOURCE, IT WAS REMOVED IN VIOLATION OF
+;  THE LICENSE. Its absence does NOT place this code in the public domain and
+;  does NOT waive any rights. This file remains copyrighted and AGPL-licensed.
+; ============================================================================
+#Requires AutoHotkey v2.0
+
+NormalizeHexColor(hex, fallback := "0F1115") {
+    clean := StrUpper(RegExReplace(Trim(hex), "^(0x|#)", ""))
+    return RegExMatch(clean, "^[0-9A-F]{6}$") ? clean : StrUpper(fallback)
+}
+
+HexToRgb(hex) {
+    clean := NormalizeHexColor(hex)
+    return {
+        r: Integer("0x" SubStr(clean, 1, 2)),
+        g: Integer("0x" SubStr(clean, 3, 2)),
+        b: Integer("0x" SubStr(clean, 5, 2))
+    }
+}
+
+RgbToHex(r, g, b) {
+    cr := Max(0, Min(255, Round(r)))
+    cg := Max(0, Min(255, Round(g)))
+    cb := Max(0, Min(255, Round(b)))
+    return Format("{:02X}{:02X}{:02X}", cr, cg, cb)
+}
+
+MixHex(hexA, hexB, weightB := 0.5) {
+    t := Max(0.0, Min(1.0, weightB + 0.0))
+    a := HexToRgb(hexA)
+    b := HexToRgb(hexB)
+    return RgbToHex(
+        a.r + (b.r - a.r) * t,
+        a.g + (b.g - a.g) * t,
+        a.b + (b.b - a.b) * t
+    )
+}
+
+HexLuminance(hex) {
+    c := HexToRgb(hex)
+    return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255.0
+}
+
+GetContrastTextHex(bgHex) {
+    static DARK_LUM_THRESHOLD := 0.57
+    return (HexLuminance(bgHex) > DARK_LUM_THRESHOLD) ? "0F1115" : "FFFFFF"
+}
+
+HexToColorRef(hex) {
+    c := HexToRgb(hex)
+    return (c.b << 16) | (c.g << 8) | c.r
+}
+
+HexToArgb(hex, alpha := 255) {
+    c := HexToRgb(hex)
+    a := Max(0, Min(255, Round(alpha)))
+    return (a << 24) | (c.r << 16) | (c.g << 8) | c.b
+}
+
+GetMaterialPalette(cfg := "") {
+    global APPEARANCE
+    static DEFAULT_RADIUS := 12
+    static ELEVATED_DARK_TINT := 0.065
+    static ELEVATED_LIGHT_TINT := 0.055
+    static OUTLINED_TINT := 0.028
+    static TONAL_WEIGHT := 0.24
+    static NAV_WEIGHT := 0.09
+    static SUBTEXT_DIM := 0.68
+
+    src := IsObject(cfg) ? cfg : APPEARANCE
+    bg := NormalizeHexColor(src.Has("bg_color") ? src["bg_color"] : "0F1115")
+    accent := NormalizeHexColor(src.Has("accent_color") ? src["accent_color"] : "5AA9FF")
+    text := NormalizeHexColor(src.Has("text_color") ? src["text_color"] : "F5F7FA")
+    border := NormalizeHexColor(src.Has("border_color") ? src["border_color"] : "2A2F3A")
+    radius := src.Has("ui_radius") ? Max(0, Min(16, src["ui_radius"] + 0)) : DEFAULT_RADIUS
+    cardStyle := src.Has("card_style") ? Trim(src["card_style"]) : "Elevated"
+    isDark := (HexLuminance(bg) < 0.5)
+
+    if (cardStyle = "Flat") {
+        surface := bg
+        outline := MixHex(bg, border, 0.45)
+    } else if (cardStyle = "Outlined") {
+        surface := MixHex(bg, text, OUTLINED_TINT)
+        outline := border
+    } else {
+        surface := MixHex(bg, text, isDark ? ELEVATED_DARK_TINT : ELEVATED_LIGHT_TINT)
+        outline := MixHex(bg, border, 0.55)
+    }
+
+    return {
+        bg: bg,
+        surface: surface,
+        surfaceAlt: MixHex(bg, text, NAV_WEIGHT),
+        tonal: MixHex(bg, accent, TONAL_WEIGHT),
+        accent: accent,
+        accentText: GetContrastTextHex(accent),
+        text: text,
+        subText: DimHex(text, SUBTEXT_DIM),
+        border: border,
+        outline: outline,
+        radius: radius,
+        cardStyle: cardStyle,
+        isDark: isDark
+    }
+}
+
+ApplyMaterialWindowChrome(guiObj, pal := "") {
+    global APPEARANCE
+    static DWMWA_USE_IMMERSIVE_DARK_MODE := 20
+    static DWMWA_WINDOW_CORNER_PREFERENCE := 33
+    static DWMWA_BORDER_COLOR := 34
+    static DWMWA_CAPTION_COLOR := 35
+    static DWMWA_TEXT_COLOR := 36
+    static DWMWCP_ROUND := 2
+
+    if (!IsObject(pal))
+        pal := GetMaterialPalette(APPEARANCE)
+
+    hwnd := guiObj.Hwnd
+    darkMode := pal.isDark ? 1 : 0
+    _SetDwmAttrInt(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, darkMode)
+    _SetDwmAttrInt(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)
+    _SetDwmAttrInt(hwnd, DWMWA_CAPTION_COLOR, HexToColorRef(pal.bg))
+    _SetDwmAttrInt(hwnd, DWMWA_TEXT_COLOR, HexToColorRef(pal.text))
+    _SetDwmAttrInt(hwnd, DWMWA_BORDER_COLOR, HexToColorRef(pal.outline))
+}
+
+ApplyGuiOpacity(guiObj, opacityPct) {
+    static MIN_PCT := 70
+    static MAX_PCT := 100
+    pct := Max(MIN_PCT, Min(MAX_PCT, Round(opacityPct + 0)))
+    alpha := (pct >= MAX_PCT) ? "Off" : Round((pct / 100.0) * 255)
+    try WinSetTransparent(alpha, "ahk_id " guiObj.Hwnd)
+}
+
+_SetDwmAttrInt(hwnd, attr, val) {
+    buf := Buffer(4, 0)
+    NumPut("Int", val, buf, 0)
+    try DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", attr, "Ptr", buf.Ptr, "UInt", 4)
+}
+
+ApplyMaterialControlThemes(guiObj, pal := "") {
+    static WM_CTLCOLOREDIT := 0x0133
+    static WM_CTLCOLORSTATIC := 0x0138
+    static styledEdits := Map()
+    static brushes := Map()
+    static hooked := false
+
+    if (!IsObject(pal))
+        pal := GetMaterialPalette()
+
+    inputBg := MixHex(pal.surface, pal.bg, 0.35)
+    if (!brushes.Has(inputBg))
+        brushes[inputBg] := DllCall("gdi32\CreateSolidBrush", "UInt", HexToColorRef(inputBg), "Ptr")
+    bgBrush := brushes[inputBg]
+    textRef := HexToColorRef(pal.text)
+    bgRef := HexToColorRef(inputBg)
+
+    for ctrl in guiObj {
+        if (ctrl is Gui.Edit) {
+            ctrl.SetFont("c" pal.text)
+            styledEdits[ctrl.Hwnd] := { brush: bgBrush, textRef: textRef, bgRef: bgRef }
+            try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "WStr", pal.isDark ? "DarkMode_Explorer" : "Explorer", "Ptr", 0)
+        } else if (ctrl is Gui.DDL) {
+            try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "WStr", pal.isDark ? "DarkMode_CFD" : "Explorer", "Ptr", 0)
+        }
+    }
+
+    if (!hooked) {
+        hooked := true
+        cb := (wParam, lParam, msg, *) => _HandleStyledEditColor(styledEdits, wParam, lParam)
+        OnMessage(WM_CTLCOLOREDIT, cb)
+        OnMessage(WM_CTLCOLORSTATIC, cb)
+    }
+}
+
+_HandleStyledEditColor(styledEdits, hdc, hwndCtrl) {
+    if (!styledEdits.Has(hwndCtrl))
+        return
+    entry := styledEdits[hwndCtrl]
+    DllCall("gdi32\SetTextColor", "Ptr", hdc, "UInt", entry.textRef)
+    DllCall("gdi32\SetBkColor", "Ptr", hdc, "UInt", entry.bgRef)
+    return entry.brush
+}
+
+RegisterHoverTarget(hwnd, onEnter, onLeave) {
+    static WM_MOUSEMOVE := 0x0200
+    static WM_MOUSELEAVE := 0x02A3
+    static targets := Map()
+    static state := { activeHwnd: 0 }
+    static hooked := false
+
+    targets[hwnd] := { onEnter: onEnter, onLeave: onLeave }
+    if (!hooked) {
+        hooked := true
+        OnMessage(WM_MOUSEMOVE, (wParam, lParam, msg, msgHwnd) => _OnHoverMouseMove(targets, state, msgHwnd))
+        OnMessage(WM_MOUSELEAVE, (wParam, lParam, msg, msgHwnd) => _OnHoverMouseLeave(targets, state))
+    }
+}
+
+_OnHoverMouseMove(targets, state, msgHwnd) {
+    static TME_LEAVE := 0x00000002
+    static TME_SIZE := (A_PtrSize = 8) ? 24 : 16
+
+    if (state.activeHwnd = msgHwnd)
+        return
+
+    if (state.activeHwnd && targets.Has(state.activeHwnd)) {
+        prevHwnd := state.activeHwnd
+        state.activeHwnd := 0
+        targets[prevHwnd].onLeave()
+    }
+
+    if (!targets.Has(msgHwnd))
+        return
+
+    state.activeHwnd := msgHwnd
+    tme := Buffer(TME_SIZE, 0)
+    NumPut("UInt", TME_SIZE, tme, 0)
+    NumPut("UInt", TME_LEAVE, tme, 4)
+    NumPut("Ptr", msgHwnd, tme, 8)
+    DllCall("user32\TrackMouseEvent", "Ptr", tme.Ptr)
+    targets[msgHwnd].onEnter()
+}
+
+_OnHoverMouseLeave(targets, state) {
+    if (!state.activeHwnd)
+        return
+    prevHwnd := state.activeHwnd
+    state.activeHwnd := 0
+    if (targets.Has(prevHwnd))
+        targets[prevHwnd].onLeave()
+}
+
+PickHexColorDialog(ownerHwnd, initialHex) {
+    static CC_RGBINIT := 0x00000001
+    static CC_FULLOPEN := 0x00000002
+    static CC_ANYCOLOR := 0x00000100
+    static CUSTOM_COLOR_BYTES := 64
+    static STRUCT_SIZE := (A_PtrSize = 8) ? 72 : 36
+    static custColors := Buffer(CUSTOM_COLOR_BYTES, 0)
+
+    cc := Buffer(STRUCT_SIZE, 0)
+    NumPut("UInt", STRUCT_SIZE, cc, 0)
+    NumPut("Ptr", ownerHwnd, cc, A_PtrSize = 8 ? 8 : 4)
+    NumPut("UInt", HexToColorRef(initialHex), cc, A_PtrSize = 8 ? 24 : 12)
+    NumPut("Ptr", custColors.Ptr, cc, A_PtrSize = 8 ? 32 : 16)
+    NumPut("UInt", CC_RGBINIT | CC_FULLOPEN | CC_ANYCOLOR, cc, A_PtrSize = 8 ? 40 : 20)
+
+    if (!DllCall("comdlg32\ChooseColorW", "Ptr", cc.Ptr, "Int"))
+        return ""
+
+    chosen := NumGet(cc, A_PtrSize = 8 ? 24 : 12, "UInt")
+    r := chosen & 0xFF
+    g := (chosen >> 8) & 0xFF
+    b := (chosen >> 16) & 0xFF
+    return RgbToHex(r, g, b)
+}
+
+EnsureGdipToken() {
+    static tok := 0
+    static exitHooked := false
+
+    if (tok)
+        return tok
+
+    DllCall("LoadLibrary", "Str", "gdiplus", "Ptr")
+    si := Buffer(A_PtrSize = 8 ? 24 : 16, 0)
+    NumPut("UInt", 1, si, 0)
+    DllCall("gdiplus\GdiplusStartup", "Ptr*", &tok, "Ptr", si, "Ptr", 0)
+    if (tok && !exitHooked) {
+        exitHooked := true
+        OnExit(_ShutdownGdipToken)
+    }
+    return tok
+}
+
+_ShutdownGdipToken(*) {
+    tok := EnsureGdipToken()
+    if (tok)
+        DllCall("gdiplus\GdiplusShutdown", "Ptr", tok)
+}
+
+CreateRoundedRectHBitmap(w, h, radius, fillHex, strokeHex := "", strokePx := 1.0, parentBgHex := "") {
+    static GDIP_PIXELFORMAT_ARGB := 0x26200A
+    static GDIP_SMOOTHING_AA := 4
+    static GDIP_PIXELOFFSET_HQ := 2
+
+    EnsureGdipToken()
+    dpi := A_ScreenDPI / 96.0
+    pw := Max(2, Round(w * dpi))
+    ph := Max(2, Round(h * dpi))
+    r := Max(0.0, Min(Min(pw, ph) / 2.0 - 1.0, radius * dpi))
+    sp := (strokeHex != "") ? Max(1.0, strokePx * dpi) : 0.0
+
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", pw, "Int", ph, "Int", 0, "Int", GDIP_PIXELFORMAT_ARGB, "Ptr", 0, "Ptr*", &bmp := 0)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", bmp, "Ptr*", &gfx := 0)
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", gfx, "Int", GDIP_SMOOTHING_AA)
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", gfx, "Int", GDIP_PIXELOFFSET_HQ)
+
+    if (parentBgHex != "")
+        DllCall("gdiplus\GdipGraphicsClear", "Ptr", gfx, "UInt", HexToArgb(parentBgHex, 255))
+
+    inset := sp > 0 ? (sp / 2.0) : 0.5
+    _GdipFillStrokeRounded(gfx, inset, inset, pw - inset * 2 - 0.5, ph - inset * 2 - 0.5, r, fillHex, strokeHex, sp)
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", bmp, "Ptr*", &hbm := 0, "UInt", 0)
+
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gfx)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
+    return hbm
+}
+
+_GdipFillStrokeRounded(gfx, x, y, w, h, r, fillHex, strokeHex, strokePx) {
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &path := 0)
+    if (r <= 0.5) {
+        DllCall("gdiplus\GdipAddPathRectangle", "Ptr", path, "Float", x, "Float", y, "Float", w, "Float", h)
+    } else {
+        d := r * 2.0
+        DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x, "Float", y, "Float", d, "Float", d, "Float", 180.0, "Float", 90.0)
+        DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x + w - d, "Float", y, "Float", d, "Float", d, "Float", 270.0, "Float", 90.0)
+        DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x + w - d, "Float", y + h - d, "Float", d, "Float", d, "Float", 0.0, "Float", 90.0)
+        DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x, "Float", y + h - d, "Float", d, "Float", d, "Float", 90.0, "Float", 90.0)
+        DllCall("gdiplus\GdipClosePathFigure", "Ptr", path)
+    }
+
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", HexToArgb(fillHex, 255), "Ptr*", &brush := 0)
+    DllCall("gdiplus\GdipFillPath", "Ptr", gfx, "Ptr", brush, "Ptr", path)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", brush)
+
+    if (strokeHex != "" && strokePx > 0) {
+        DllCall("gdiplus\GdipCreatePen1", "UInt", HexToArgb(strokeHex, 255), "Float", strokePx, "Int", 2, "Ptr*", &pen := 0)
+        DllCall("gdiplus\GdipDrawPath", "Ptr", gfx, "Ptr", pen, "Ptr", path)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pen)
+    }
+    DllCall("gdiplus\GdipDeletePath", "Ptr", path)
+}
+
+MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1) {
+    if (!IsObject(pal))
+        pal := GetMaterialPalette()
+
+    rad := (radiusOverride >= 0) ? radiusOverride : pal.radius
+    hbm := CreateRoundedRectHBitmap(w, h, rad, pal.surface, pal.outline, 1.0, pal.bg)
+    bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" hbm)
+    DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
+
+    if (title != "") {
+        guiObj.SetFont("s9 bold c" pal.accent, "Segoe UI")
+        guiObj.AddText("x" (x + 14) " y" (y + 10) " w" (w - 28) " h18 +0x80 +Background" pal.surface, title)
+    }
+    guiObj.SetFont("s9 norm cDefault", "Segoe UI")
+    return bgPic
+}
+
+AddHelpBadge(guiObj, x, y, title, message, pal := "") {
+    if (!IsObject(pal))
+        pal := GetMaterialPalette()
+
+    hbm := CreateRoundedRectHBitmap(18, 16, 8, pal.tonal, "", 0, pal.surface)
+    guiObj.AddPicture("x" x " y" y " w18 h16", "HBITMAP:*" hbm)
+    guiObj.SetFont("s8 bold c" pal.accent, "Segoe UI")
+    lbl := guiObj.AddText("x" x " y" y " w18 h16 +0x200 +0x80 Center +BackgroundTrans", "?")
+    guiObj.SetFont("s9 norm cDefault", "Segoe UI")
+    lbl.OnEvent("Click", (*) => InfoPopup.Show(title, message))
+    return lbl
+}
+
+class MaterialSwitch {
+    static SWITCH_W := 36
+    static SWITCH_H := 20
+
+    __New(guiObj, x, y, initialVal := 0, parentBg := "", pal := "") {
+        this.pal := IsObject(pal) ? pal : GetMaterialPalette()
+        this.parentBg := (parentBg != "") ? NormalizeHexColor(parentBg) : this.pal.surface
+        this.val := initialVal ? 1 : 0
+        this.callbacks := []
+
+        hbm := this._RenderBitmap()
+        this.ctrl := guiObj.AddPicture("x" x " y" y " w" MaterialSwitch.SWITCH_W " h" MaterialSwitch.SWITCH_H, "HBITMAP:*" hbm)
+        this.ctrl.OnEvent("Click", (*) => this._HandleClick())
+    }
+
+    Value {
+        get => this.val
+        set {
+            next := Value ? 1 : 0
+            if (next = this.val)
+                return
+            this.val := next
+            this.ctrl.Value := "HBITMAP:*" this._RenderBitmap()
+        }
+    }
+
+    Visible {
+        get => this.ctrl.Visible
+        set => this.ctrl.Visible := Value
+    }
+
+    Enabled {
+        get => this.ctrl.Enabled
+        set => this.ctrl.Enabled := Value
+    }
+
+    OnEvent(eventName, callback) {
+        if (eventName = "Click" || eventName = "Change")
+            this.callbacks.Push(callback)
+    }
+
+    _HandleClick() {
+        this.Value := !this.val
+        for cb in this.callbacks
+            cb(this, "")
+    }
+
+    _RenderBitmap() {
+        static GDIP_PIXELFORMAT_ARGB := 0x26200A
+        static GDIP_SMOOTHING_AA := 4
+
+        EnsureGdipToken()
+        dpi := A_ScreenDPI / 96.0
+        w := Max(2, Round(MaterialSwitch.SWITCH_W * dpi))
+        h := Max(2, Round(MaterialSwitch.SWITCH_H * dpi))
+
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", GDIP_PIXELFORMAT_ARGB, "Ptr", 0, "Ptr*", &bmp := 0)
+        DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", bmp, "Ptr*", &gfx := 0)
+        DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", gfx, "Int", GDIP_SMOOTHING_AA)
+        DllCall("gdiplus\GdipGraphicsClear", "Ptr", gfx, "UInt", HexToArgb(this.parentBg, 255))
+
+        trackFill := this.val ? this.pal.accent : MixHex(this.parentBg, this.pal.text, 0.09)
+        trackStroke := this.val ? "" : this.pal.subText
+        _GdipFillStrokeRounded(gfx, 1.0, 1.0, w - 2.5, h - 2.5, (h - 2.5) / 2.0, trackFill, trackStroke, 1.4 * dpi)
+
+        thumbSize := this.val ? (h * 0.68) : (h * 0.52)
+        thumbX := this.val ? (w - thumbSize - h * 0.16) : (h * 0.24)
+        thumbY := (h - thumbSize) / 2.0
+        thumbColor := this.val ? this.pal.accentText : this.pal.subText
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", HexToArgb(thumbColor, 255), "Ptr*", &tBrush := 0)
+        DllCall("gdiplus\GdipFillEllipse", "Ptr", gfx, "Ptr", tBrush, "Float", thumbX, "Float", thumbY, "Float", thumbSize, "Float", thumbSize)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", tBrush)
+
+        DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", bmp, "Ptr*", &hbm := 0, "UInt", 0)
+        DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gfx)
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
+        return hbm
+    }
+}
+
+class MaterialTabs {
+    __New(guiObj, x, y, w, labels, pal := "", onChange := "") {
+        static BAR_H := 34
+        static TAB_PAD := 4
+
+        this.gui := guiObj
+        this.pal := IsObject(pal) ? pal : GetMaterialPalette()
+        this.labels := labels
+        this.onChange := onChange
+        this._val := 1
+        this.initialized := false
+        this.activeTab := 0
+        this.tabControls := []
+        this.seenHwnds := Map()
+        this.hiddenSet := Map()
+        this.pills := []
+        this.pillStates := []
+
+        barHbm := CreateRoundedRectHBitmap(w, BAR_H, Min(this.pal.radius, 12), this.pal.surfaceAlt, this.pal.outline, 1.0, this.pal.bg)
+        guiObj.AddPicture("x" x " y" y " w" w " h" BAR_H " Disabled", "HBITMAP:*" barHbm)
+
+        count := labels.Length
+        slotW := (w - TAB_PAD * 2) / count
+        Loop count {
+            idx := A_Index
+            tx := Round(x + TAB_PAD + (idx - 1) * slotW)
+            tw := Round(slotW) - 2
+            ty := y + TAB_PAD
+            th := BAR_H - TAB_PAD * 2
+            this.tabControls.Push([])
+
+            pillHbm := CreateRoundedRectHBitmap(tw, th, Min(this.pal.radius, 9), this.pal.surfaceAlt, "", 0, this.pal.surfaceAlt)
+            pic := guiObj.AddPicture("x" tx " y" ty " w" tw " h" th, "HBITMAP:*" pillHbm)
+            guiObj.SetFont("s9 bold c" this.pal.subText, "Segoe UI")
+            txt := guiObj.AddText("x" tx " y" ty " w" tw " h" th " +0x200 +0x80 Center +BackgroundTrans", labels[idx])
+            guiObj.SetFont("s9 norm cDefault", "Segoe UI")
+
+            this.pills.Push({ pic: pic, txt: txt, w: tw, h: th })
+            this.pillStates.Push(false)
+            pic.OnEvent("Click", this._MakeTabClick(idx))
+            txt.OnEvent("Click", this._MakeTabClick(idx))
+            RegisterHoverTarget(txt.Hwnd, this._MakePillHover(idx, true), this._MakePillHover(idx, false))
+        }
+        this._SnapshotExistingControls()
+    }
+
+    Value => this._val
+
+    _MakeTabClick(idx) {
+        return (*) => this.Choose(idx)
+    }
+
+    _MakePillHover(idx, entering) {
+        return (*) => this._OnPillHover(idx, entering)
+    }
+
+    _OnPillHover(idx, entering) {
+        if (this.pillStates[idx])
+            return
+        p := this.pills[idx]
+        fill := entering ? MixHex(this.pal.surfaceAlt, this.pal.text, 0.09) : this.pal.surfaceAlt
+        hbm := CreateRoundedRectHBitmap(p.w, p.h, Min(this.pal.radius, 9), fill, "", 0.0, this.pal.surfaceAlt)
+        p.pic.Value := "HBITMAP:*" hbm
+    }
+
+    _SnapshotExistingControls() {
+        for ctrl in this.gui
+            this.seenHwnds[ctrl.Hwnd] := true
+    }
+
+    UseTab(idx := 0) {
+        if (this.activeTab > 0 && this.activeTab <= this.tabControls.Length) {
+            for ctrl in this.gui {
+                if (!this.seenHwnds.Has(ctrl.Hwnd)) {
+                    this.seenHwnds[ctrl.Hwnd] := true
+                    this.tabControls[this.activeTab].Push(ctrl)
+                }
+            }
+        } else if (idx != 0) {
+            this._SnapshotExistingControls()
+        }
+        this.activeTab := idx
+    }
+
+    Untrack(ctrl) {
+        this.hiddenSet[ctrl.Hwnd] := true
+    }
+
+    Choose(idx, fireCallback := true) {
+        static WM_SETREDRAW := 0x000B
+        static RDW_FLAGS := 0x0585
+
+        if (idx < 1 || idx > this.tabControls.Length)
+            return
+        if (this.initialized && idx = this._val)
+            return
+
+        if (this.activeTab > 0)
+            this.UseTab(0)
+
+        prevDHW := A_DetectHiddenWindows
+        DetectHiddenWindows(true)
+        try SendMessage(WM_SETREDRAW, 0, 0, , "ahk_id " this.gui.Hwnd)
+
+        for tabIdx, ctrls in this.tabControls {
+            showTab := (tabIdx = idx)
+            if (!this.initialized || tabIdx = idx || tabIdx = this._val) {
+                for ctrl in ctrls {
+                    if (showTab && this.hiddenSet.Has(ctrl.Hwnd))
+                        continue
+                    try ctrl.Visible := showTab
+                }
+            }
+            if (!this.initialized || this.pillStates[tabIdx] != showTab) {
+                this._PaintPill(tabIdx, showTab)
+                this.pillStates[tabIdx] := showTab
+            }
+        }
+
+        this.initialized := true
+        this._val := idx
+        if (fireCallback && IsObject(this.onChange))
+            this.onChange(this)
+
+        try SendMessage(WM_SETREDRAW, 1, 0, , "ahk_id " this.gui.Hwnd)
+        try DllCall("RedrawWindow", "Ptr", this.gui.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", RDW_FLAGS)
+        DetectHiddenWindows(prevDHW)
+    }
+
+    _PaintPill(idx, active) {
+        p := this.pills[idx]
+        fill := active ? this.pal.tonal : this.pal.surfaceAlt
+        stroke := active ? this.pal.accent : ""
+        txtCol := active ? this.pal.text : this.pal.subText
+        hbm := CreateRoundedRectHBitmap(p.w, p.h, Min(this.pal.radius, 9), fill, stroke, active ? 1.0 : 0.0, this.pal.surfaceAlt)
+        p.pic.Value := "HBITMAP:*" hbm
+        p.txt.SetFont((active ? "s9 bold c" : "s9 c") txtCol, "Segoe UI")
+        p.txt.Redraw()
+    }
+}

@@ -132,14 +132,15 @@ UpdateBlackFairyStatusUi() {
 }
 
 PollBlackFairyMemory() {
-    global g_BfWatching, g_BfCooldownUntil, g_BfHandledAddr, Macro, ROBLOX_INSTANCE
+    global g_BfWatching, g_BfFastMode, g_BfCooldownUntil, g_BfHandledAddr, Macro, ROBLOX_INSTANCE
 
     if (!g_BfWatching || !IsSet(Macro) || !Macro.cycleEnabled)
         return
-    if (Macro.phase = "OFF" || Macro.phase = "APPRAISE" || Macro.phase = "ALTAR_ENCHANT")
+    if (Macro.phase = "OFF" || Macro.phase = "APPRAISE" || Macro.phase = "ALTAR_ENCHANT" || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
+        if (g_BfFastMode)
+            SetBlackFairyPollRate(false)
         return
-    if (!WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady())
-        return
+    }
 
     try {
         skillcheck := FindBlackFairySkillcheck()

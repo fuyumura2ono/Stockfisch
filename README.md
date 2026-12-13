@@ -20,6 +20,8 @@ Built on top of [OpenMacro XTernal](https://github.com/termx3/OpenMacro-XTernal)
   - Works with all hotbar totems (not just Aurora) and supports picking up to two totems (`Totem 1` + optional `Totem 2`) with `On Expire` or `Interval` mode.
 - **Harpoon Auto-Pull & Spear Auto-Stab** (*More Features* tab)
   - Pure-memory detection for harpoon `PULL!` buttons (supports Standard 1-click and **Crystal Crasher** 2-click mode) and Spear Fishing left/right clicking while Roblox is focused.
+- **Material UI & Customization** (*Settings* tab)
+  - Redesigned dark Material UI with rounded cards, toggle switches, hover highlights, dark-themed inputs, native color picker, corner/surface styles, window opacity, Always on Top toggle, and 6 new themes (`Material Dark`, `Material Rose`, `Material Mint`, `Catppuccin`, `Tokyo Night`, `OLED Black`).
 - **Fixes & Improvements**
   - Auto-recovers if a cast click drops instead of getting stuck casting.
   - Fixes `"You're not in Fisch yet"` when multiple Roblox processes are open, plus checks to prevent rare reel tracking drops.

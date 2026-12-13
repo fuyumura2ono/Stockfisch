@@ -190,14 +190,15 @@ LoadSettings() {
         ; (so every rod config carried the user's webhook URL — switching configs
         ; clobbered it, and sharing a config leaked/replaced it). Move the values
         ; into their own sections BEFORE the prune below scrubs them from `main`.
-        for section in ["webhook", "user"] {
+        for section in ["appearance", "webhook", "user"] {
             if (!settings.Has(section)) {
                 settings[section] := Map()
                 changed := true
             }
             for key, defaultVal in GetDefaultSettings()[section] {
                 if (!settings[section].Has(key)) {
-                    settings[section][key] := settings["main"].Has(key) ? settings["main"][key] : defaultVal
+                    fallbackVal := (section != "appearance" && settings["main"].Has(key)) ? settings["main"][key] : defaultVal
+                    settings[section][key] := fallbackVal
                     changed := true
                 }
             }
@@ -258,7 +259,11 @@ GetDefaultSettings() {
         "accent_color", "5aa9ff",
         "bg_color", "0f1115",
         "border_color", "2a2f3a",
-        "text_color", "f5f7fa"
+        "text_color", "f5f7fa",
+        "ui_radius", 12,
+        "card_style", "Elevated",
+        "window_opacity", 100,
+        "always_on_top", 1
     )
 
     defaults["env"] := "prod"
@@ -505,6 +510,48 @@ GetBuiltInThemes() {
         "bg_color", "1e272e",
         "text_color", "cfd8dc",
         "border_color", "37474f"
+    )
+
+    themes["Material Dark"] := Map(
+        "accent_color", "a8c7fa",
+        "bg_color", "111318",
+        "text_color", "e2e2e9",
+        "border_color", "2e313a"
+    )
+
+    themes["Material Rose"] := Map(
+        "accent_color", "ffb1c8",
+        "bg_color", "1a1114",
+        "text_color", "f0dee2",
+        "border_color", "3c2b30"
+    )
+
+    themes["Material Mint"] := Map(
+        "accent_color", "7bd8b8",
+        "bg_color", "0e1513",
+        "text_color", "dde5e1",
+        "border_color", "263832"
+    )
+
+    themes["Catppuccin"] := Map(
+        "accent_color", "cba6f7",
+        "bg_color", "1e1e2e",
+        "text_color", "cdd6f4",
+        "border_color", "313244"
+    )
+
+    themes["Tokyo Night"] := Map(
+        "accent_color", "7aa2f7",
+        "bg_color", "1a1b26",
+        "text_color", "c0caf5",
+        "border_color", "2f3549"
+    )
+
+    themes["OLED Black"] := Map(
+        "accent_color", "60a5fa",
+        "bg_color", "000000",
+        "text_color", "f3f4f6",
+        "border_color", "1f2937"
     )
 
     return themes

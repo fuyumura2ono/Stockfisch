@@ -21,6 +21,7 @@
 ;  Closed-source, proprietary, or uncredited reuse is NOT permitted.
 ; ============================================================================
 #Requires AutoHotkey v2.0
+#Include Material.ahk
 
 class button {
     static DefaultW           := 150
@@ -29,38 +30,71 @@ class button {
     static DefaultBorderColor := "0x303030"
     static DefaultBorderSize  := 2
     static DefaultTextColor   := "0xFFFFFF"
-    static DefaultFontSize    := 11
+    static DefaultFontSize    := 10
     static DefaultFont        := "Segoe UI"
     static DefaultBorder      := true
 
     __New(gui, text, x, y, options := {}) {
-        w         := options.HasProp("w")         ? options.w         : button.DefaultW
-        h         := options.HasProp("h")         ? options.h         : button.DefaultH
-        bg        := options.HasProp("bg")        ? options.bg        : button.DefaultBg
-        textColor := options.HasProp("textColor") ? options.textColor : button.DefaultTextColor
-        fontSize  := options.HasProp("fontSize")  ? options.fontSize  : button.DefaultFontSize
-        font      := options.HasProp("font")      ? options.font      : button.DefaultFont
-        border    := options.HasProp("border")    ? options.border    : button.DefaultBorder
+        pal      := GetMaterialPalette()
+        w        := options.HasProp("w")         ? options.w         : button.DefaultW
+        h        := options.HasProp("h")         ? options.h         : button.DefaultH
+        variant  := options.HasProp("variant")   ? options.variant   : ""
+        bg       := options.HasProp("bg")        ? options.bg        : (variant = "tonal" ? pal.tonal : variant = "outlined" ? pal.surface : button.DefaultBg)
+        parentBg := options.HasProp("parentBg")  ? options.parentBg  : pal.bg
+        fontSize := options.HasProp("fontSize")  ? options.fontSize  : button.DefaultFontSize
+        font     := options.HasProp("font")      ? options.font      : button.DefaultFont
+        border   := options.HasProp("border")    ? options.border    : button.DefaultBorder
 
-        borderFlag := border ? " +Border" : " -Border"
+        bgHex := NormalizeHexColor(bg)
+        parentHex := NormalizeHexColor(parentBg)
+        strokeHex := (border || variant = "outlined") ? (bgHex = pal.accent ? pal.accent : pal.outline) : ""
+        radius := options.HasProp("radius") ? options.radius : Min(pal.radius, Round(h / 2))
 
-        gui.SetFont("s" fontSize " c" textColor, font)
-        this.ctrl := gui.Add("Text",
-            "x" x " y" y
-            " w" w " h" h
-            " +Background" bg
-            borderFlag
-            " +0x200 Center",
-            text)
-        gui.SetFont()
+        if (options.HasProp("textColor"))
+            textHex := NormalizeHexColor(options.textColor)
+        else if (bgHex = pal.accent)
+            textHex := pal.accentText
+        else
+            textHex := NormalizeHexColor(button.DefaultTextColor)
+
+        this.w := w
+        this.h := h
+        this.radius := radius
+        this.bgHex := bgHex
+        this.hoverHex := MixHex(bgHex, pal.text, bgHex = pal.accent ? 0.16 : 0.10)
+        this.strokeHex := strokeHex
+        this.parentHex := parentHex
+
+        hbm := CreateRoundedRectHBitmap(w, h, radius, bgHex, strokeHex, 1.0, parentHex)
+        this.bgCtrl := gui.AddPicture("x" x " y" y " w" w " h" h, "HBITMAP:*" hbm)
+
+        gui.SetFont("s" fontSize " bold c" textHex, font)
+        this.ctrl := gui.AddText("x" x " y" y " w" w " h" h " +0x200 +0x80 Center +BackgroundTrans", text)
+        gui.SetFont("s9 norm cDefault", font)
+
+        RegisterHoverTarget(this.ctrl.Hwnd, (*) => this._SetHovered(true), (*) => this._SetHovered(false))
+    }
+
+    _SetHovered(hovered) {
+        if (!this.ctrl.Enabled)
+            return
+        fill := hovered ? this.hoverHex : this.bgHex
+        hbm := CreateRoundedRectHBitmap(this.w, this.h, this.radius, fill, this.strokeHex, 1.0, this.parentHex)
+        try this.bgCtrl.Value := "HBITMAP:*" hbm
     }
 
     OnEvent(eventName, callback) {
         this.ctrl.OnEvent(eventName, callback)
+        if (eventName = "Click" && this.HasOwnProp("bgCtrl"))
+            this.bgCtrl.OnEvent(eventName, callback)
     }
 
     Enabled {
         get => this.ctrl.Enabled
-        set => this.ctrl.Enabled := Value
+        set {
+            this.ctrl.Enabled := Value
+            if (this.HasOwnProp("bgCtrl"))
+                this.bgCtrl.Enabled := Value
+        }
     }
 }

@@ -264,6 +264,39 @@ GetAutoTotemState() {
     return Macro.totemState
 }
 
+GetAutoTotemPreviewStatus() {
+    global MAIN, Macro
+
+    if (!IsAutoTotemRuntimeEnabled())
+        return "Status: Disabled"
+
+    queue := GetAutoTotemQueue()
+    label := queue.Length > 0 ? queue[1] : ""
+    if (queue.Length > 1)
+        label .= " -> " queue[2]
+
+    if (!IsMemoryReady())
+        return "Status: Enabled (" label " | Wait Fisch)"
+
+    if (IsPublicServerEnabled() && IsTotemBlocked())
+        return "Status: Blocked (Starfall/Rainbow active)"
+
+    if (IsSet(Macro) && Macro.HasOwnProp("totemState") && Macro.totemState != "IDLE" && Macro.totemState != "")
+        return "Status: Running (" Macro.totemState ")"
+
+    if (MAIN["auto_totem_mode"] = "interval")
+        return "Status: Interval (" MAIN["auto_totem_interval_sec"] "s | " label ")"
+
+    active := []
+    for itemName in queue {
+        if (IsTotemEffectActive(itemName))
+            active.Push(itemName)
+    }
+    if (active.Length = queue.Length && active.Length > 0)
+        return "Status: Effect Active (" active[1] ")"
+    return "Status: Ready (" label ")"
+}
+
 IsAutoTotemDue() {
     global MAIN, Macro
 

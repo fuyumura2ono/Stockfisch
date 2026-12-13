@@ -26,7 +26,8 @@ class Border {
     static DefaultColor := "0xFFFFFF"
 
     __New(gui, x, y, w, h, color := "") {
-        color := (color != "") ? color : Border.DefaultColor
+        pal := GetMaterialPalette()
+        color := (color != "") ? color : pal.outline
 
         this.ctrl := gui.Add("Text",
             "x" x " y" y
