@@ -401,6 +401,8 @@ ConsumePostUpdateVersion() {
 GetUpdaterBlockReason() {
     global ENV
 
+    return "Auto-updater is disabled in this fork (Roblox offsets still auto-update)."
+
     if (ENV = "dev")
         return "Updater is disabled in the dev environment."
 

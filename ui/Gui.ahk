@@ -407,11 +407,11 @@ GetGui() {
 
         changelog := [
             "Added pure-memory Black Fairy Macro in More Features (runs with F1).",
-            "Reads skillcheck Indicator and PC_Shift directly from PlayerGui (works for all skins).",
-            "Fixed rare CASTING stalls when a cast click is missed.",
-            "Added Altar Enchant Master Switch in More Features to refill Keeperbound power.",
-            "Added pure-memory Halibut Harpoon warning and harpoon tracking.",
-            "Optimized UI status updates and background memory polling."
+            "Reads skillcheck directly from PlayerGui (works for all skins).",
+            "Fixed cast stalls, multi-Roblox detection, and tracking drops.",
+            "Added Altar Enchant Master Switch (auto-picks highest relic stack, stops when full).",
+            "Added Halibut Harpoon warning and harpoon tracking.",
+            "Optimized performance, fit GUI to any screen, and disabled auto-update."
         ]
 
         ; The font is set before each control is added so its height fits the wrapped text.

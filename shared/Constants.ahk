@@ -176,16 +176,15 @@ LoadSettings() {
             changed := true
         }
 
-        ; One-time fleet migration: force silent background auto-update on for
-        ; every existing user, exactly once. Gated by `auto_update_forced_on`,
-        ; so a user who later turns it back off is never re-flipped on relaunch.
-        if (!settings.Has("auto_update_forced_on") || !settings["auto_update_forced_on"]) {
-            if (!settings.Has("update"))
-                settings["update"] := GetDefaultSettings()["update"]
-            settings["update"]["auto_update"] := 1
-            settings["auto_update_forced_on"] := true
+        if (!settings.Has("update")) {
+            settings["update"] := GetDefaultSettings()["update"]
             changed := true
         }
+        if (settings["update"].Has("auto_update") && settings["update"]["auto_update"]) {
+            settings["update"]["auto_update"] := 0
+            changed := true
+        }
+        settings["auto_update_forced_on"] := true
 
         ; One-time schema split: webhook + personal keys used to live in `main`
         ; (so every rod config carried the user's webhook URL — switching configs
@@ -340,8 +339,8 @@ GetDefaultSettings() {
     )
 
     defaults["update"] := Map(
-        "auto_update", 1,
-        "show_confirmation", 1
+        "auto_update", 0,
+        "show_confirmation", 0
     )
 
     return defaults

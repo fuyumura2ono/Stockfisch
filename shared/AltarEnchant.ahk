@@ -29,17 +29,18 @@ global ALTAR_POLL_INTERVAL_MS := 45
 global ALTAR_NOTIF_CHECK_MS := 100
 global ALTAR_STEP_TIMEOUT_MS := 3500
 global ALTAR_SEARCH_EMPTY_WAIT_MS := 800
+global ALTAR_SEARCH_SETTLE_MS := 250
 global ALTAR_KEY_GAP_MS := 35
 global ALTAR_MAX_RETRIES := 3
 global ALTAR_SCAN_MAX_NODES := 350
-global ALTAR_NOTIF_MAX_NODES := 250
+global ALTAR_NOTIF_MAX_NODES := 1200
 global ALTAR_INVENTORY_KEY := "{vkC0}"
 global ALTAR_RELIC_NAME := "Enchant Relic"
 global ALTAR_CONFIRM_PHRASE := "would you like to enchant"
 global ALTAR_MAX_POWER_PHRASE := "already at maximum power"
 global ALTAR_HOLD_RELIC_PHRASE := "must hold a relic"
 global ALTAR_REFILLED_PHRASE := "refilled the power level"
-global ALTAR_SEARCH_STACK_QUERY := "enchant relic stack>=100"
+global ALTAR_SEARCH_STACK_QUERY := "enchant relic stack:>=100"
 global ALTAR_SEARCH_FALLBACK_QUERY := "mutation:no enchant relic"
 
 IsAltarEnchantRuntimeEnabled() {
@@ -375,6 +376,7 @@ UpdateAltarRelicTyping() {
 
     if (Macro.altarKeys.Length = 0) {
         Macro.altarSearchTyped := true
+        ReleaseFocusedTextBox()
         SetAltarState("RELIC_PICK")
         return
     }
@@ -390,28 +392,71 @@ UpdateAltarRelicTyping() {
 AreAltarSearchTilesValid(tiles) {
     global ALTAR_RELIC_NAME
 
+    hasNamedTile := false
     for tile in tiles {
-        if (!IsRechargeRelicName(tile.name, ALTAR_RELIC_NAME))
+        if (tile.name = "")
+            continue
+        hasNamedTile := true
+        if (!IsAltarRelicTileName(tile.name, ALTAR_RELIC_NAME))
             return false
     }
-    return true
+    return hasNamedTile || (tiles.Length = 0)
+}
+
+IsAltarRelicTileName(name, relic) {
+    if (IsRechargeRelicName(name, relic))
+        return true
+    return InStr(StrLower(name), StrLower(relic)) ? true : false
+}
+
+ReadInventoryTileStack(tileAddr) {
+    stackLabel := FindChildByName(tileAddr, "Stack")
+    if (!stackLabel || !ReadGuiObjectVisible(stackLabel))
+        return 1
+
+    txt := StrReplace(NormalizeHotbarItemText(ReadGuiText(stackLabel)), ",", "")
+    return RegExMatch(txt, "(\d+)", &m) ? Integer(m[1]) : 1
 }
 
 FindAltarRelicTile(tiles) {
     global ALTAR_RELIC_NAME
 
-    sized := 0
+    bestPlain := 0
+    bestPlainStack := -1
+    bestSized := 0
+    bestSizedStack := -1
+    bestAny := 0
+    bestAnyStack := -1
+
     for tile in tiles {
-        if (tile.name = ALTAR_RELIC_NAME)
-            return tile.addr
-        if (!sized && IsRechargeRelicName(tile.name, ALTAR_RELIC_NAME))
-            sized := tile.addr
+        if (tile.name = "")
+            continue
+
+        stack := ReadInventoryTileStack(tile.addr)
+        if (tile.name = ALTAR_RELIC_NAME) {
+            if (stack > bestPlainStack) {
+                bestPlain := tile.addr
+                bestPlainStack := stack
+            }
+        } else if (IsRechargeRelicName(tile.name, ALTAR_RELIC_NAME)) {
+            if (stack > bestSizedStack) {
+                bestSized := tile.addr
+                bestSizedStack := stack
+            }
+        } else if (IsAltarRelicTileName(tile.name, ALTAR_RELIC_NAME)) {
+            if (stack > bestAnyStack) {
+                bestAny := tile.addr
+                bestAnyStack := stack
+            }
+        }
     }
-    return sized
+
+    return bestPlain ? bestPlain : (bestSized ? bestSized : bestAny)
 }
 
 UpdateAltarRelicPick() {
-    global Macro, ALTAR_SEARCH_EMPTY_WAIT_MS, ALTAR_SEARCH_STACK_QUERY, ALTAR_SEARCH_FALLBACK_QUERY
+    global Macro, ALTAR_SEARCH_SETTLE_MS, ALTAR_SEARCH_EMPTY_WAIT_MS
+    global ALTAR_SEARCH_STACK_QUERY, ALTAR_SEARCH_FALLBACK_QUERY
 
     inv := GetOpenInventory()
     if (!inv) {
@@ -425,27 +470,31 @@ UpdateAltarRelicPick() {
         return
     }
 
+    elapsed := A_TickCount - Macro.altarStateSince
+    if (elapsed < ALTAR_SEARCH_SETTLE_MS)
+        return
+
     tiles := ReadShownInventoryTiles(container)
     valid := AreAltarSearchTilesValid(tiles)
-    tile := valid ? FindAltarRelicTile(tiles) : 0
-    if (tile && ClickInventoryTile(tile, container)) {
+    tile := FindAltarRelicTile(tiles)
+    if ((valid || elapsed >= ALTAR_SEARCH_EMPTY_WAIT_MS) && tile && ClickInventoryTile(tile, container)) {
         Macro.altarTile := tile
         SetAltarState("RELIC_EQUIP")
         SetAltarEnchantStatus("Equipping Enchant Relic...")
         return
     }
 
-    if ((A_TickCount - Macro.altarStateSince) < ALTAR_SEARCH_EMPTY_WAIT_MS)
+    if (elapsed < ALTAR_SEARCH_EMPTY_WAIT_MS)
         return
 
-    if (valid && tiles.Length = 0 && Macro.altarSearchQuery = ALTAR_SEARCH_STACK_QUERY) {
+    if (!tile && Macro.altarSearchQuery = ALTAR_SEARCH_STACK_QUERY) {
         Macro.altarSearchQuery := ALTAR_SEARCH_FALLBACK_QUERY
         Macro.altarSearchTyped := false
         SetAltarState("RELIC_SEARCH")
         return
     }
 
-    if (valid && tiles.Length = 0) {
+    if (!tile) {
         CloseAltarInventoryIfOpen()
         StopAltarEnchantCycle("Stopped: Out of Enchant Relics.")
         return
@@ -481,14 +530,26 @@ CheckAltarNotices(initialCapture := false) {
         return ""
     Macro.altarLastNotifCheckAt := now
 
-    if (IsAltarContainerValid(Macro.altarNotifContainer))
-        return ScanSubtreeForAltarNotice(Macro.altarNotifContainer, ALTAR_NOTIF_MAX_NODES, initialCapture)
-
-    Macro.altarNotifContainer := 0
     playerGui := FindPlayerGui()
     if (!playerGui)
         return ""
 
+    safezone := FindChildPath(playerGui, ["hud", "safezone"])
+    if (safezone && IsScreenGuiOrVisibleObject(safezone)) {
+        for containerName in ["announcements", "bodyannouncements", "topannouncements"] {
+            box := FindChildByName(safezone, containerName)
+            if (box && IsScreenGuiOrVisibleObject(box)) {
+                hit := ScanSubtreeForAltarNotice(box, ALTAR_NOTIF_MAX_NODES, initialCapture)
+                if (hit != "")
+                    return hit
+            }
+        }
+    }
+
+    if (IsAltarContainerValid(Macro.altarNotifContainer))
+        return ScanSubtreeForAltarNotice(Macro.altarNotifContainer, ALTAR_NOTIF_MAX_NODES, initialCapture)
+
+    Macro.altarNotifContainer := 0
     hud := FindChildByName(playerGui, "hud")
     if (hud && IsScreenGuiOrVisibleObject(hud)) {
         hit := ScanSubtreeForAltarNotice(hud, ALTAR_NOTIF_MAX_NODES, initialCapture)
@@ -513,7 +574,7 @@ ScanOtherGuisForAltarNotice(playerGui, initialCapture) {
             continue
 
         nm := StrLower(ReadInstanceName(guiNode))
-        if (nm = "hud" || nm = "backpack" || nm = "hotbar" || nm = "chat" || nm = "reel" || nm = "promptconfirmation")
+        if (nm = "hud" || nm = "backpack" || nm = "hotbar" || nm = "chat" || nm = "reel" || nm = "promptconfirmation" || nm = "over")
             continue
 
         hit := ScanSubtreeForAltarNotice(guiNode, ALTAR_NOTIF_MAX_NODES, initialCapture)
