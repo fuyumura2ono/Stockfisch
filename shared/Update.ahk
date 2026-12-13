@@ -399,17 +399,7 @@ ConsumePostUpdateVersion() {
 }
 
 GetUpdaterBlockReason() {
-    global ENV
-
     return "Auto-updater is disabled in this fork (Roblox offsets still auto-update)."
-
-    if (ENV = "dev")
-        return "Updater is disabled in the dev environment."
-
-    if IsProtectedInstallTree(A_ScriptDir)
-        return "Updater is disabled for git working trees."
-
-    return ""
 }
 
 IsProtectedInstallTree(path) {
