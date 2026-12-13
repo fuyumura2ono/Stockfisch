@@ -70,11 +70,11 @@ HexToArgb(hex, alpha := 255) {
 GetMaterialPalette(cfg := "") {
     global APPEARANCE
     static DEFAULT_RADIUS := 12
-    static ELEVATED_DARK_TINT := 0.065
+    static ELEVATED_DARK_TINT := 0.068
     static ELEVATED_LIGHT_TINT := 0.055
     static OUTLINED_TINT := 0.028
     static TONAL_WEIGHT := 0.24
-    static NAV_WEIGHT := 0.09
+    static NAV_WEIGHT := 0.085
     static SUBTEXT_DIM := 0.68
 
     src := IsObject(cfg) ? cfg : APPEARANCE
@@ -84,25 +84,36 @@ GetMaterialPalette(cfg := "") {
     border := NormalizeHexColor(src.Has("border_color") ? src["border_color"] : "2A2F3A")
     radius := src.Has("ui_radius") ? Max(0, Min(16, src["ui_radius"] + 0)) : DEFAULT_RADIUS
     cardStyle := src.Has("card_style") ? Trim(src["card_style"]) : "Elevated"
+    backdrop := src.Has("backdrop_style") ? Trim(src["backdrop_style"]) : "Accent Glow"
     isDark := (HexLuminance(bg) < 0.5)
+
+    if (backdrop = "Accent Glow")
+        bg := MixHex(bg, accent, isDark ? 0.035 : 0.025)
 
     if (cardStyle = "Flat") {
         surface := bg
+        surfaceBot := bg
         outline := MixHex(bg, border, 0.45)
     } else if (cardStyle = "Outlined") {
         surface := MixHex(bg, text, OUTLINED_TINT)
+        surfaceBot := surface
         outline := border
     } else {
         surface := MixHex(bg, text, isDark ? ELEVATED_DARK_TINT : ELEVATED_LIGHT_TINT)
+        surfaceBot := MixHex(surface, bg, 0.22)
         outline := MixHex(bg, border, 0.55)
     }
 
     return {
         bg: bg,
         surface: surface,
+        surfaceBot: surfaceBot,
         surfaceAlt: MixHex(bg, text, NAV_WEIGHT),
+        inputBg: MixHex(surface, bg, isDark ? 0.45 : 0.20),
         tonal: MixHex(bg, accent, TONAL_WEIGHT),
         accent: accent,
+        accentDark: MixHex(accent, "000000", 0.16),
+        accentLight: MixHex(accent, "FFFFFF", 0.14),
         accentText: GetContrastTextHex(accent),
         text: text,
         subText: DimHex(text, SUBTEXT_DIM),
@@ -110,6 +121,7 @@ GetMaterialPalette(cfg := "") {
         outline: outline,
         radius: radius,
         cardStyle: cardStyle,
+        backdrop: backdrop,
         isDark: isDark
     }
 }
@@ -127,18 +139,25 @@ ApplyMaterialWindowChrome(guiObj, pal := "") {
         pal := GetMaterialPalette(APPEARANCE)
 
     hwnd := guiObj.Hwnd
-    darkMode := pal.isDark ? 1 : 0
-    _SetDwmAttrInt(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, darkMode)
+    isGlow := (pal.backdrop = "Accent Glow")
+    capHex := isGlow ? MixHex(pal.bg, pal.accent, 0.08) : pal.bg
+    borderHex := isGlow ? MixHex(pal.outline, pal.accent, 0.45) : pal.outline
+
+    _SetDwmAttrInt(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, pal.isDark ? 1 : 0)
     _SetDwmAttrInt(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)
-    _SetDwmAttrInt(hwnd, DWMWA_CAPTION_COLOR, HexToColorRef(pal.bg))
+    _SetDwmAttrInt(hwnd, DWMWA_CAPTION_COLOR, HexToColorRef(capHex))
     _SetDwmAttrInt(hwnd, DWMWA_TEXT_COLOR, HexToColorRef(pal.text))
-    _SetDwmAttrInt(hwnd, DWMWA_BORDER_COLOR, HexToColorRef(pal.outline))
+    _SetDwmAttrInt(hwnd, DWMWA_BORDER_COLOR, HexToColorRef(borderHex))
 }
 
-ApplyGuiOpacity(guiObj, opacityPct) {
+ApplyGuiOpacity(guiObj, opacityPct, pal := "") {
     static MIN_PCT := 70
     static MAX_PCT := 100
+    static FROST_PCT := 94
+
     pct := Max(MIN_PCT, Min(MAX_PCT, Round(opacityPct + 0)))
+    if (IsObject(pal) && pal.backdrop = "Soft Frosted (94%)" && pct = MAX_PCT)
+        pct := FROST_PCT
     alpha := (pct >= MAX_PCT) ? "Off" : Round((pct / 100.0) * 255)
     try WinSetTransparent(alpha, "ahk_id " guiObj.Hwnd)
 }
@@ -159,12 +178,11 @@ ApplyMaterialControlThemes(guiObj, pal := "") {
     if (!IsObject(pal))
         pal := GetMaterialPalette()
 
-    inputBg := MixHex(pal.surface, pal.bg, 0.35)
-    if (!brushes.Has(inputBg))
-        brushes[inputBg] := DllCall("gdi32\CreateSolidBrush", "UInt", HexToColorRef(inputBg), "Ptr")
-    bgBrush := brushes[inputBg]
+    if (!brushes.Has(pal.inputBg))
+        brushes[pal.inputBg] := DllCall("gdi32\CreateSolidBrush", "UInt", HexToColorRef(pal.inputBg), "Ptr")
+    bgBrush := brushes[pal.inputBg]
     textRef := HexToColorRef(pal.text)
-    bgRef := HexToColorRef(inputBg)
+    bgRef := HexToColorRef(pal.inputBg)
 
     for ctrl in guiObj {
         if (ctrl is Gui.Edit) {
@@ -261,10 +279,7 @@ PickHexColorDialog(ownerHwnd, initialHex) {
         return ""
 
     chosen := NumGet(cc, A_PtrSize = 8 ? 24 : 12, "UInt")
-    r := chosen & 0xFF
-    g := (chosen >> 8) & 0xFF
-    b := (chosen >> 16) & 0xFF
-    return RgbToHex(r, g, b)
+    return RgbToHex(chosen & 0xFF, (chosen >> 8) & 0xFF, (chosen >> 16) & 0xFF)
 }
 
 EnsureGdipToken() {
@@ -292,6 +307,10 @@ _ShutdownGdipToken(*) {
 }
 
 CreateRoundedRectHBitmap(w, h, radius, fillHex, strokeHex := "", strokePx := 1.0, parentBgHex := "") {
+    return CreateGradientRectHBitmap(w, h, radius, fillHex, fillHex, strokeHex, strokePx, parentBgHex, 0, false)
+}
+
+CreateGradientRectHBitmap(w, h, radius, topHex, botHex, strokeHex := "", strokePx := 1.0, parentBgHex := "", shadowPx := 0, sheen := false, horizontal := false) {
     static GDIP_PIXELFORMAT_ARGB := 0x26200A
     static GDIP_SMOOTHING_AA := 4
     static GDIP_PIXELOFFSET_HQ := 2
@@ -300,7 +319,7 @@ CreateRoundedRectHBitmap(w, h, radius, fillHex, strokeHex := "", strokePx := 1.0
     dpi := A_ScreenDPI / 96.0
     pw := Max(2, Round(w * dpi))
     ph := Max(2, Round(h * dpi))
-    r := Max(0.0, Min(Min(pw, ph) / 2.0 - 1.0, radius * dpi))
+    sh := Max(0.0, shadowPx * dpi)
     sp := (strokeHex != "") ? Max(1.0, strokePx * dpi) : 0.0
 
     DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", pw, "Int", ph, "Int", 0, "Int", GDIP_PIXELFORMAT_ARGB, "Ptr", 0, "Ptr*", &bmp := 0)
@@ -311,16 +330,25 @@ CreateRoundedRectHBitmap(w, h, radius, fillHex, strokeHex := "", strokePx := 1.0
     if (parentBgHex != "")
         DllCall("gdiplus\GdipGraphicsClear", "Ptr", gfx, "UInt", HexToArgb(parentBgHex, 255))
 
-    inset := sp > 0 ? (sp / 2.0) : 0.5
-    _GdipFillStrokeRounded(gfx, inset, inset, pw - inset * 2 - 0.5, ph - inset * 2 - 0.5, r, fillHex, strokeHex, sp)
-    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", bmp, "Ptr*", &hbm := 0, "UInt", 0)
+    ix := (sh > 0) ? (1.0 * dpi) : (sp > 0 ? sp / 2.0 : 0.5)
+    iy := sp > 0 ? (sp / 2.0) : 0.5
+    rw := pw - ix * 2 - 0.5
+    rh := ph - iy - (sh > 0 ? sh : iy) - 0.5
+    r := Max(0.0, Min(Min(rw, rh) / 2.0 - 0.5, radius * dpi))
 
+    if (sh > 0) {
+        _GdipFillRoundedArgb(gfx, ix + 0.5 * dpi, iy + sh, rw, rh, r, 0x36000000)
+        _GdipFillRoundedArgb(gfx, ix + 0.3 * dpi, iy + sh * 0.5, rw, rh, r, 0x22000000)
+    }
+
+    _GdipFillGradStrokeRounded(gfx, ix, iy, rw, rh, r, topHex, botHex, strokeHex, sp, sheen, horizontal)
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", bmp, "Ptr*", &hbm := 0, "UInt", 0)
     DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gfx)
     DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
     return hbm
 }
 
-_GdipFillStrokeRounded(gfx, x, y, w, h, r, fillHex, strokeHex, strokePx) {
+_GdipBuildRoundedPath(x, y, w, h, r) {
     DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &path := 0)
     if (r <= 0.5) {
         DllCall("gdiplus\GdipAddPathRectangle", "Ptr", path, "Float", x, "Float", y, "Float", w, "Float", h)
@@ -332,10 +360,35 @@ _GdipFillStrokeRounded(gfx, x, y, w, h, r, fillHex, strokeHex, strokePx) {
         DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x, "Float", y + h - d, "Float", d, "Float", d, "Float", 90.0, "Float", 90.0)
         DllCall("gdiplus\GdipClosePathFigure", "Ptr", path)
     }
+    return path
+}
 
-    DllCall("gdiplus\GdipCreateSolidFill", "UInt", HexToArgb(fillHex, 255), "Ptr*", &brush := 0)
+_GdipFillRoundedArgb(gfx, x, y, w, h, r, argb) {
+    path := _GdipBuildRoundedPath(x, y, w, h, r)
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", argb, "Ptr*", &brush := 0)
     DllCall("gdiplus\GdipFillPath", "Ptr", gfx, "Ptr", brush, "Ptr", path)
     DllCall("gdiplus\GdipDeleteBrush", "Ptr", brush)
+    DllCall("gdiplus\GdipDeletePath", "Ptr", path)
+}
+
+_GdipFillGradStrokeRounded(gfx, x, y, w, h, r, topHex, botHex, strokeHex, strokePx, sheen := false, horizontal := false) {
+    path := _GdipBuildRoundedPath(x, y, w, h, r)
+    if (StrUpper(topHex) = StrUpper(botHex)) {
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", HexToArgb(topHex, 255), "Ptr*", &brush := 0)
+    } else {
+        rect := Buffer(16, 0)
+        NumPut("Float", x, rect, 0), NumPut("Float", y, rect, 4)
+        NumPut("Float", Max(1.0, w), rect, 8), NumPut("Float", Max(1.0, h), rect, 12)
+        DllCall("gdiplus\GdipCreateLineBrushFromRect", "Ptr", rect.Ptr, "UInt", HexToArgb(topHex, 255), "UInt", HexToArgb(botHex, 255), "Int", horizontal ? 0 : 1, "Int", 3, "Ptr*", &brush := 0)
+    }
+    DllCall("gdiplus\GdipFillPath", "Ptr", gfx, "Ptr", brush, "Ptr", path)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", brush)
+
+    if (sheen && w > 8 && h > 4) {
+        DllCall("gdiplus\GdipCreatePen1", "UInt", 0x26FFFFFF, "Float", 1.0, "Int", 2, "Ptr*", &sPen := 0)
+        DllCall("gdiplus\GdipDrawLine", "Ptr", gfx, "Ptr", sPen, "Float", x + r * 0.65, "Float", y + 1.0, "Float", x + w - r * 0.65, "Float", y + 1.0)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", sPen)
+    }
 
     if (strokeHex != "" && strokePx > 0) {
         DllCall("gdiplus\GdipCreatePen1", "UInt", HexToArgb(strokeHex, 255), "Float", strokePx, "Int", 2, "Ptr*", &pen := 0)
@@ -346,20 +399,43 @@ _GdipFillStrokeRounded(gfx, x, y, w, h, r, fillHex, strokeHex, strokePx) {
 }
 
 MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1) {
+    static CARD_SHADOW_PX := 2.5
     if (!IsObject(pal))
         pal := GetMaterialPalette()
 
     rad := (radiusOverride >= 0) ? radiusOverride : pal.radius
-    hbm := CreateRoundedRectHBitmap(w, h, rad, pal.surface, pal.outline, 1.0, pal.bg)
+    useShadow := (pal.cardStyle = "Elevated") ? CARD_SHADOW_PX : 0
+    useSheen := (pal.cardStyle = "Elevated")
+    hbm := CreateGradientRectHBitmap(w, h, rad, pal.surface, pal.surfaceBot, pal.outline, 1.0, pal.bg, useShadow, useSheen)
     bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" hbm)
     DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
 
     if (title != "") {
+        barHbm := CreateRoundedRectHBitmap(3, 14, 2, pal.accent, "", 0, pal.surface)
+        guiObj.AddPicture("x" (x + 12) " y" (y + 11) " w3 h14 Disabled", "HBITMAP:*" barHbm)
         guiObj.SetFont("s9 bold c" pal.accent, "Segoe UI")
-        guiObj.AddText("x" (x + 14) " y" (y + 10) " w" (w - 28) " h18 +0x80 +Background" pal.surface, title)
+        guiObj.AddText("x" (x + 21) " y" (y + 9) " w" (w - 34) " h18 +0x80 +Background" pal.surface, title)
     }
     guiObj.SetFont("s9 norm cDefault", "Segoe UI")
     return bgPic
+}
+
+AddMaterialEdit(guiObj, x, y, w, h, defaultText := "", extraOpts := "", pal := "", parentBg := "") {
+    static H_PAD := 7
+    static V_PAD := 3
+
+    if (!IsObject(pal))
+        pal := GetMaterialPalette()
+
+    pBg := (parentBg != "") ? NormalizeHexColor(parentBg) : pal.surface
+    rad := Min(pal.radius, 7)
+    boxHbm := CreateRoundedRectHBitmap(w, h, rad, pal.inputBg, pal.outline, 1.0, pBg)
+    guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" boxHbm)
+
+    guiObj.SetFont("s9 norm c" pal.text, "Segoe UI")
+    editCtrl := guiObj.AddEdit("x" (x + H_PAD) " y" (y + V_PAD) " w" (w - H_PAD * 2) " h" (h - V_PAD * 2) " -E0x200 -Border " extraOpts, defaultText)
+    guiObj.SetFont("s9 norm cDefault", "Segoe UI")
+    return editCtrl
 }
 
 AddHelpBadge(guiObj, x, y, title, message, pal := "") {
@@ -373,6 +449,113 @@ AddHelpBadge(guiObj, x, y, title, message, pal := "") {
     guiObj.SetFont("s9 norm cDefault", "Segoe UI")
     lbl.OnEvent("Click", (*) => InfoPopup.Show(title, message))
     return lbl
+}
+
+class MaterialHeader {
+    __New(guiObj, x, y, w, title, versionText, pal := "") {
+        static HDR_H := 38
+        static ICON_SIZE := 20
+        static PILL_W := 152
+        static PILL_H := 24
+
+        this.pal := IsObject(pal) ? pal : GetMaterialPalette()
+        this.lastText := ""
+        this.lastColor := ""
+
+        topHex := MixHex(this.pal.surface, this.pal.accent, this.pal.backdrop = "Accent Glow" ? 0.14 : 0.04)
+        hbm := CreateGradientRectHBitmap(w, HDR_H, Min(this.pal.radius, 12), topHex, this.pal.surface, this.pal.outline, 1.0, this.pal.bg, 2.0, true)
+        bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" HDR_H " Disabled", "HBITMAP:*" hbm)
+        DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
+
+        iconPath := A_ScriptDir (this.pal.isDark ? "\images\OpenMacro.png" : "\images\OpenMacroBlack.png")
+        if FileExist(iconPath)
+            guiObj.AddPicture("x" (x + 12) " y" (y + 9) " w" ICON_SIZE " h" ICON_SIZE " +Background" topHex, "HBITMAP:*" LoadHQBitmap(iconPath, ICON_SIZE, ICON_SIZE))
+
+        guiObj.SetFont("s10 bold c" this.pal.text, "Segoe UI")
+        guiObj.AddText("x" (x + 38) " y" (y + 8) " w116 h20 +0x80 +BackgroundTrans", title)
+
+        verHbm := CreateRoundedRectHBitmap(52, 18, 9, this.pal.tonal, "", 0, topHex)
+        guiObj.AddPicture("x" (x + 156) " y" (y + 10) " w52 h18 Disabled", "HBITMAP:*" verHbm)
+        guiObj.SetFont("s8 bold c" this.pal.accent, "Segoe UI")
+        guiObj.AddText("x" (x + 156) " y" (y + 10) " w52 h18 +0x200 Center +BackgroundTrans", versionText)
+
+        pillX := x + w - PILL_W - 10
+        pillY := y + 7
+        this.pillW := PILL_W
+        this.pillH := PILL_H
+        this.pillBg := MixHex(topHex, this.pal.surface, 0.5)
+        pHbm := CreateRoundedRectHBitmap(PILL_W, PILL_H, 12, this.pal.inputBg, this.pal.outline, 1.0, this.pillBg)
+        this.pillPic := guiObj.AddPicture("x" pillX " y" pillY " w" PILL_W " h" PILL_H " Disabled", "HBITMAP:*" pHbm)
+        guiObj.SetFont("s8 bold c" this.pal.subText, "Segoe UI")
+        this.pillTxt := guiObj.AddText("x" (pillX + 6) " y" pillY " w" (PILL_W - 12) " h" PILL_H " +0x200 +0x80 Center +BackgroundTrans", "Waiting...")
+        guiObj.SetFont("s9 norm cDefault", "Segoe UI")
+    }
+
+    SetStatus(text, stateKind := "wait") {
+        static COLOR_OK := "3DDFA0"
+        static COLOR_WARN := "FFB347"
+
+        col := (stateKind = "ok") ? COLOR_OK : (stateKind = "joining" ? this.pal.accent : COLOR_WARN)
+        badgeText := "● " text
+        if (badgeText = this.lastText && col = this.lastColor)
+            return
+
+        this.lastText := badgeText
+        this.lastColor := col
+        stroke := (stateKind = "ok") ? MixHex(col, this.pal.outline, 0.45) : this.pal.outline
+        pHbm := CreateRoundedRectHBitmap(this.pillW, this.pillH, 12, this.pal.inputBg, stroke, 1.0, this.pillBg)
+        this.pillPic.Value := "HBITMAP:*" pHbm
+        this.pillTxt.SetFont("s8 bold c" col, "Segoe UI")
+        this.pillTxt.Value := badgeText
+    }
+}
+
+class MaterialProgressBar {
+    __New(guiObj, x, y, w, h := 8, parentBg := "", pal := "") {
+        this.pal := IsObject(pal) ? pal : GetMaterialPalette()
+        this.parentBg := (parentBg != "") ? NormalizeHexColor(parentBg) : this.pal.surface
+        this.w := w
+        this.h := h
+        this.lastStep := -1
+
+        this.pic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" this._Render(0))
+    }
+
+    SetPercent(pct) {
+        clamped := IsNumber(pct) ? Max(0, Min(100, Round(pct + 0.0))) : 0
+        step := (clamped = 0 || clamped = 100) ? clamped : (Round(clamped / 2) * 2)
+        if (step = this.lastStep)
+            return
+        this.lastStep := step
+        this.pic.Value := "HBITMAP:*" this._Render(step)
+    }
+
+    _Render(pct) {
+        static GDIP_PIXELFORMAT_ARGB := 0x26200A
+        static GDIP_SMOOTHING_AA := 4
+
+        EnsureGdipToken()
+        dpi := A_ScreenDPI / 96.0
+        pw := Max(4, Round(this.w * dpi))
+        ph := Max(4, Round(this.h * dpi))
+        r := (ph - 1.0) / 2.0
+
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", pw, "Int", ph, "Int", 0, "Int", GDIP_PIXELFORMAT_ARGB, "Ptr", 0, "Ptr*", &bmp := 0)
+        DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", bmp, "Ptr*", &gfx := 0)
+        DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", gfx, "Int", GDIP_SMOOTHING_AA)
+        DllCall("gdiplus\GdipGraphicsClear", "Ptr", gfx, "UInt", HexToArgb(this.parentBg, 255))
+
+        _GdipFillGradStrokeRounded(gfx, 0.5, 0.5, pw - 1.5, ph - 1.5, r, this.pal.inputBg, this.pal.inputBg, this.pal.outline, 1.0 * dpi)
+        if (pct > 0) {
+            fillW := Max(ph, Round(((pw - 2.0) * pct) / 100.0))
+            _GdipFillGradStrokeRounded(gfx, 1.0, 1.0, fillW, ph - 2.5, (ph - 2.5) / 2.0, this.pal.accent, this.pal.accentLight, "", 0, false, true)
+        }
+
+        DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", bmp, "Ptr*", &hbm := 0, "UInt", 0)
+        DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gfx)
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
+        return hbm
+    }
 }
 
 class MaterialSwitch {
@@ -438,7 +621,7 @@ class MaterialSwitch {
 
         trackFill := this.val ? this.pal.accent : MixHex(this.parentBg, this.pal.text, 0.09)
         trackStroke := this.val ? "" : this.pal.subText
-        _GdipFillStrokeRounded(gfx, 1.0, 1.0, w - 2.5, h - 2.5, (h - 2.5) / 2.0, trackFill, trackStroke, 1.4 * dpi)
+        _GdipFillGradStrokeRounded(gfx, 1.0, 1.0, w - 2.5, h - 2.5, (h - 2.5) / 2.0, trackFill, this.val ? this.pal.accentDark : trackFill, trackStroke, 1.4 * dpi)
 
         thumbSize := this.val ? (h * 0.68) : (h * 0.52)
         thumbX := this.val ? (w - thumbSize - h * 0.16) : (h * 0.24)
@@ -473,7 +656,7 @@ class MaterialTabs {
         this.pills := []
         this.pillStates := []
 
-        barHbm := CreateRoundedRectHBitmap(w, BAR_H, Min(this.pal.radius, 12), this.pal.surfaceAlt, this.pal.outline, 1.0, this.pal.bg)
+        barHbm := CreateGradientRectHBitmap(w, BAR_H, Min(this.pal.radius, 12), this.pal.surfaceAlt, this.pal.surfaceBot, this.pal.outline, 1.0, this.pal.bg, 1.5, true)
         guiObj.AddPicture("x" x " y" y " w" w " h" BAR_H " Disabled", "HBITMAP:*" barHbm)
 
         count := labels.Length
@@ -503,13 +686,8 @@ class MaterialTabs {
 
     Value => this._val
 
-    _MakeTabClick(idx) {
-        return (*) => this.Choose(idx)
-    }
-
-    _MakePillHover(idx, entering) {
-        return (*) => this._OnPillHover(idx, entering)
-    }
+    _MakeTabClick(idx) => (*) => this.Choose(idx)
+    _MakePillHover(idx, entering) => (*) => this._OnPillHover(idx, entering)
 
     _OnPillHover(idx, entering) {
         if (this.pillStates[idx])
@@ -551,7 +729,6 @@ class MaterialTabs {
             return
         if (this.initialized && idx = this._val)
             return
-
         if (this.activeTab > 0)
             this.UseTab(0)
 
@@ -586,12 +763,38 @@ class MaterialTabs {
 
     _PaintPill(idx, active) {
         p := this.pills[idx]
-        fill := active ? this.pal.tonal : this.pal.surfaceAlt
-        stroke := active ? this.pal.accent : ""
-        txtCol := active ? this.pal.text : this.pal.subText
-        hbm := CreateRoundedRectHBitmap(p.w, p.h, Min(this.pal.radius, 9), fill, stroke, active ? 1.0 : 0.0, this.pal.surfaceAlt)
+        if (active) {
+            hbm := _RenderActiveTabPill(p.w, p.h, Min(this.pal.radius, 9), this.pal)
+        } else {
+            hbm := CreateRoundedRectHBitmap(p.w, p.h, Min(this.pal.radius, 9), this.pal.surfaceAlt, "", 0.0, this.pal.surfaceAlt)
+        }
         p.pic.Value := "HBITMAP:*" hbm
-        p.txt.SetFont((active ? "s9 bold c" : "s9 c") txtCol, "Segoe UI")
+        p.txt.SetFont((active ? "s9 bold c" : "s9 c") (active ? this.pal.text : this.pal.subText), "Segoe UI")
         p.txt.Redraw()
     }
+}
+
+_RenderActiveTabPill(w, h, r, pal) {
+    static GDIP_PIXELFORMAT_ARGB := 0x26200A
+    static GDIP_SMOOTHING_AA := 4
+
+    EnsureGdipToken()
+    dpi := A_ScreenDPI / 96.0
+    pw := Max(2, Round(w * dpi))
+    ph := Max(2, Round(h * dpi))
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", pw, "Int", ph, "Int", 0, "Int", GDIP_PIXELFORMAT_ARGB, "Ptr", 0, "Ptr*", &bmp := 0)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", bmp, "Ptr*", &gfx := 0)
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", gfx, "Int", GDIP_SMOOTHING_AA)
+    DllCall("gdiplus\GdipGraphicsClear", "Ptr", gfx, "UInt", HexToArgb(pal.surfaceAlt, 255))
+
+    topCol := MixHex(pal.tonal, pal.accent, 0.16)
+    _GdipFillGradStrokeRounded(gfx, 0.5, 0.5, pw - 1.5, ph - 1.5, r * dpi, topCol, pal.tonal, pal.accent, 1.0 * dpi, true)
+    barW := Round(pw * 0.42)
+    barH := Max(2.0, 2.2 * dpi)
+    _GdipFillRoundedArgb(gfx, (pw - barW) / 2.0, ph - barH - 2.0 * dpi, barW, barH, barH / 2.0, HexToArgb(pal.accent, 255))
+
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", bmp, "Ptr*", &hbm := 0, "UInt", 0)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gfx)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
+    return hbm
 }

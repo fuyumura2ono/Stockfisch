@@ -61,11 +61,15 @@ class button {
         this.h := h
         this.radius := radius
         this.bgHex := bgHex
-        this.hoverHex := MixHex(bgHex, pal.text, bgHex = pal.accent ? 0.16 : 0.10)
+        this.isFilled := (bgHex = pal.accent)
+        this.topHex := this.isFilled ? pal.accentLight : MixHex(bgHex, pal.text, 0.04)
+        this.botHex := this.isFilled ? pal.accentDark : bgHex
+        this.hoverTopHex := MixHex(this.topHex, pal.text, this.isFilled ? 0.18 : 0.12)
+        this.hoverBotHex := MixHex(this.botHex, pal.text, this.isFilled ? 0.12 : 0.08)
         this.strokeHex := strokeHex
         this.parentHex := parentHex
 
-        hbm := CreateRoundedRectHBitmap(w, h, radius, bgHex, strokeHex, 1.0, parentHex)
+        hbm := CreateGradientRectHBitmap(w, h, radius, this.topHex, this.botHex, strokeHex, 1.0, parentHex, 0, this.isFilled)
         this.bgCtrl := gui.AddPicture("x" x " y" y " w" w " h" h, "HBITMAP:*" hbm)
 
         gui.SetFont("s" fontSize " bold c" textHex, font)
@@ -78,8 +82,9 @@ class button {
     _SetHovered(hovered) {
         if (!this.ctrl.Enabled)
             return
-        fill := hovered ? this.hoverHex : this.bgHex
-        hbm := CreateRoundedRectHBitmap(this.w, this.h, this.radius, fill, this.strokeHex, 1.0, this.parentHex)
+        tHex := hovered ? this.hoverTopHex : this.topHex
+        bHex := hovered ? this.hoverBotHex : this.botHex
+        hbm := CreateGradientRectHBitmap(this.w, this.h, this.radius, tHex, bHex, this.strokeHex, 1.0, this.parentHex, 0, this.isFilled)
         try this.bgCtrl.Value := "HBITMAP:*" hbm
     }
 

@@ -262,6 +262,7 @@ GetDefaultSettings() {
         "text_color", "f5f7fa",
         "ui_radius", 12,
         "card_style", "Elevated",
+        "backdrop_style", "Accent Glow",
         "window_opacity", 100,
         "always_on_top", 1
     )
@@ -552,6 +553,27 @@ GetBuiltInThemes() {
         "bg_color", "000000",
         "text_color", "f3f4f6",
         "border_color", "1f2937"
+    )
+
+    themes["Cyberpunk"] := Map(
+        "accent_color", "00e5ff",
+        "bg_color", "0c0b16",
+        "text_color", "eef6ff",
+        "border_color", "2b244d"
+    )
+
+    themes["Aurora"] := Map(
+        "accent_color", "2ee6a6",
+        "bg_color", "081312",
+        "text_color", "e4f7f2",
+        "border_color", "183834"
+    )
+
+    themes["Sakura"] := Map(
+        "accent_color", "ff7eb6",
+        "bg_color", "160d14",
+        "text_color", "fceaf2",
+        "border_color", "3d2236"
     )
 
     return themes

@@ -21,7 +21,7 @@
 #Include Dialogs\ConfigDialogs.ahk
 
 GetGui() {
-    global FULL_VER, APPEARANCE, SETTINGS
+    global FULL_VER, APPEARANCE, SETTINGS, HeaderBar
 
     pal := GetMaterialPalette(APPEARANCE)
     Border.DefaultColor := "0x" pal.outline
@@ -38,9 +38,10 @@ GetGui() {
     SetGuiIcons(mg, pal)
     ApplyMaterialWindowChrome(mg, pal)
 
+    HeaderBar := MaterialHeader(mg, 12, 8, 400, "XTernal Better", FULL_VER, pal)
     state := { mg: mg, ytCtrls: [], tabs: "" }
     resizeFn := (ctrl, *) => ResizeMaterialGuiTab(state, ctrl)
-    MainTab := MaterialTabs(mg, 12, 8, 400, ["Home", "Appraise", "More", "Settings", "Changes", "Credits"], pal, resizeFn)
+    MainTab := MaterialTabs(mg, 12, 52, 400, ["Home", "Appraise", "More", "Settings", "Changes", "Credits"], pal, resizeFn)
     state.tabs := MainTab
 
     BuildHomeTab(mg, pal, MainTab, state)
@@ -52,10 +53,10 @@ GetGui() {
 
     MainTab.UseTab(0)
     ApplyMaterialControlThemes(mg, pal)
-    startH := state.ytCtrls.Length ? 648 : 582
-    winPos := ClampWindowPos(424, startH, 1080, 90)
-    mg.Show("w424 h" startH " x" winPos.x " y" winPos.y)
-    ApplyGuiOpacity(mg, opacityPct)
+    startH := state.ytCtrls.Length ? 680 : 618
+    winPos := ClampWindowPos(424, startH, 1080, 70)
+    mg.Show("NoActivate w424 h" startH " x" winPos.x " y" winPos.y)
+    ApplyGuiOpacity(mg, opacityPct, pal)
     UpdateRobloxUiState()
     UpdateMacroStatus("OFF", "---", "---")
 
@@ -65,8 +66,17 @@ GetGui() {
         SaveSettingsFile()
         MainTab.Choose(5)
     }
+    ClearInputFocus(mg)
 
     mg.OnEvent("Close", (*) => ExitApp())
+}
+
+ClearInputFocus(guiObj) {
+    try DllCall("SetFocus", "Ptr", guiObj.Hwnd)
+    for ctrl in guiObj {
+        if (ctrl is Gui.Edit)
+            try SendMessage(0x00B1, -1, 0, , "ahk_id " ctrl.Hwnd)
+    }
 }
 
 SetGuiIcons(mg, pal := "") {
@@ -85,68 +95,72 @@ SetGuiIcons(mg, pal := "") {
 ResizeMaterialGuiTab(state, ctrl) {
     static TAB_WIDTH := 424
     switch ctrl.Value {
-        case 1: h := state.ytCtrls.Length ? 648 : 582
-        case 2: h := 338
-        case 3: h := 590
-        case 4: h := 614
-        case 5: h := 446
-        case 6: h := 472
-        default: h := 582
+        case 1: h := state.ytCtrls.Length ? 680 : 618
+        case 2: h := 380
+        case 3: h := 616
+        case 4: h := 652
+        case 5: h := 490
+        case 6: h := 512
+        default: h := 618
     }
     state.mg.Show("w" TAB_WIDTH " h" h)
+    ClearInputFocus(state.mg)
 }
 
 BuildHomeTab(mg, pal, MainTab, state) {
     global MAIN, HOTKEYS, SETTINGS, USERPREFS, CONFIGS_DIR
-    global RodEquipped, StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText
+    global RodEquipped, StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, LiveProgressBar
 
     MainTab.UseTab(1)
-    MaterialCard(mg, 12, 50, 400, 222, "Tuning Adjustments", pal)
+    MaterialCard(mg, 12, 94, 400, 212, "Tuning Adjustments", pal)
 
     tuningRows := [
-        { key: "update_rate",         label: "Update rate",        fmt: "{:d}",   min: 1,    max: 35,   isInt: true,  dec: 0, range: "1 - 35",     title: "Update Rate",         tip: "Controls how often the macro updates its balancing decisions in milliseconds. Lower values react faster but can click too often." },
-        { key: "prediction_strength", label: "Prediction strength", fmt: "{:.1f}", min: 1.0,  max: 20.0, isInt: false, dec: 1, range: "1.0 - 20.0", title: "Prediction Strength", tip: "Controls how far ahead the macro predicts the player bar's movement. Higher values react earlier." },
-        { key: "neutral_duty_cycle",  label: "Neutral duty cycle",  fmt: "{:.1f}", min: 0.20, max: 0.60, isInt: false, dec: 2, range: "0.20 - 0.60",title: "Neutral duty cycle",  tip: "Sets the base hold-versus-release bias while balancing. Higher values hold more often." },
-        { key: "close_threshold",     label: "Close threshold",     fmt: "{:.2f}", min: 0.01, max: 0.10, isInt: false, dec: 2, range: "0.01 - 0.10",title: "Close Threshold",     tip: "How close the fish and player bar positions must be before fine balancing begins." },
-        { key: "velocity_damping",    label: "Velocity damping",    fmt: "{:d}",   min: 10.0, max: 60.0, isInt: true,  dec: 0, range: "10 - 60",    title: "Velocity Damping",    tip: "How fast the player bar can move before fine balancing switches back to stronger correction." },
+        { key: "update_rate",         label: "Update rate",         fmt: "{:d}",   min: 1,    max: 35,   isInt: true,  dec: 0, range: "1 - 35",     title: "Update Rate",         tip: "Controls how often the macro updates balancing decisions (ms)." },
+        { key: "prediction_strength", label: "Prediction strength", fmt: "{:.1f}", min: 1.0,  max: 20.0, isInt: false, dec: 1, range: "1.0 - 20.0", title: "Prediction Strength", tip: "How far ahead the macro predicts bar movement." },
+        { key: "neutral_duty_cycle",  label: "Neutral duty cycle",  fmt: "{:.1f}", min: 0.20, max: 0.60, isInt: false, dec: 2, range: "0.20 - 0.60",title: "Neutral duty cycle",  tip: "Base hold-versus-release bias while balancing." },
+        { key: "close_threshold",     label: "Close threshold",     fmt: "{:.2f}", min: 0.01, max: 0.10, isInt: false, dec: 2, range: "0.01 - 0.10",title: "Close Threshold",     tip: "Distance threshold where fine balancing starts." },
+        { key: "velocity_damping",    label: "Velocity damping",    fmt: "{:d}",   min: 10.0, max: 60.0, isInt: true,  dec: 0, range: "10 - 60",    title: "Velocity Damping",    tip: "Velocity limit before switching back to stronger correction." },
         { key: "proportional_gain",   label: "Proportional gain",   fmt: "{:.2f}", min: 0.10, max: 1.50, isInt: false, dec: 2, range: "0.10 - 1.50",title: "Proportional Gain",   tip: "How strongly the macro reacts to position error." },
-        { key: "derivative_gain",     label: "Derivative gain",     fmt: "{:.2f}", min: 0.00, max: 1.00, isInt: false, dec: 2, range: "0.00 - 1.00",title: "Derivative Gain",     tip: "How strongly the macro reacts to movement speed to damp swaying." },
-        { key: "edge_boundary",       label: "Edge boundary",       fmt: "{:.2f}", min: 0.02, max: 0.30, isInt: false, dec: 2, range: "0.02 - 0.30",title: "Edge Boundary",       tip: "How close the bar can get to either edge before forcing recovery." }
+        { key: "derivative_gain",     label: "Derivative gain",     fmt: "{:.2f}", min: 0.00, max: 1.00, isInt: false, dec: 2, range: "0.00 - 1.00",title: "Derivative Gain",     tip: "How strongly the macro damps bar speed to stop swaying." },
+        { key: "edge_boundary",       label: "Edge boundary",       fmt: "{:.2f}", min: 0.02, max: 0.30, isInt: false, dec: 2, range: "0.02 - 0.30",title: "Edge Boundary",       tip: "Edge margin before forcing recovery." }
     ]
 
     for idx, row in tuningRows {
-        ry := 78 + (idx - 1) * 23
-        mg.AddText("x26 y" ry " w138 h19 c" pal.text " +Background" pal.surface, row.label).SetFont("s9")
+        ry := 121 + (idx - 1) * 22
+        mg.AddText("x26 y" ry " w138 h18 c" pal.text " +Background" pal.surface, row.label).SetFont("s9")
         AddHelpBadge(mg, 170, ry + 1, row.title, row.tip, pal)
-        editCtrl := mg.AddEdit("x216 y" (ry - 1) " w56 h20", Format(row.fmt, MAIN[row.key]))
-        mg.AddText("x282 y" ry " w116 h19 c" pal.subText " +Background" pal.surface, row.range).SetFont("s9")
+        editCtrl := AddMaterialEdit(mg, 214, ry - 2, 58, 20, Format(row.fmt, MAIN[row.key]), "", pal, pal.surface)
+        mg.AddText("x282 y" ry " w116 h18 c" pal.subText " +Background" pal.surface, row.range).SetFont("s9")
         BindTuningField(editCtrl, row)
     }
 
-    MaterialCard(mg, 12, 280, 400, 116, "Live Session", pal)
-    mg.AddText("x26 y306 w94 h19 c" pal.subText " +Background" pal.surface, "Rod Equipped:").SetFont("s9")
-    RodEquipped := mg.AddText("x122 y306 w276 h19 c" pal.accent " +Background" pal.surface, GetRodDisplayText())
+    MaterialCard(mg, 12, 312, 400, 134, "Live Session", pal)
+    mg.AddText("x26 y338 w88 h18 c" pal.subText " +Background" pal.surface, "Rod Equipped:").SetFont("s9")
+    RodEquipped := mg.AddText("x116 y338 w282 h18 +0x80 c" pal.accent " +Background" pal.surface, GetRodDisplayText())
     RodEquipped.SetFont("s9 bold")
 
-    StatusText      := mg.AddText("x26 y330 w210 h19 c" pal.text " +Background" pal.surface, "Status: ---")
-    PowerText       := mg.AddText("x26 y350 w210 h19 c" pal.text " +Background" pal.surface, "Power: ---")
-    ProgressText    := mg.AddText("x26 y370 w210 h19 c" pal.text " +Background" pal.surface, "Progress: ---")
-    CaughtText      := mg.AddText("x244 y330 w154 h19 c" pal.text " +Background" pal.surface, "Caught: 0")
-    LostText        := mg.AddText("x244 y350 w154 h19 c" pal.text " +Background" pal.surface, "Lost: 0")
-    SuccessRateText := mg.AddText("x244 y370 w154 h19 c" pal.text " +Background" pal.surface, "Success Rate: 0.0%")
-    for lbl in [StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText]
+    StatusText   := mg.AddText("x26 y358 w184 h18 +0x80 c" pal.text " +Background" pal.surface, "Status: ---")
+    PowerText    := mg.AddText("x214 y358 w90 h18 c" pal.subText " +Background" pal.surface, "Power: ---")
+    ProgressText := mg.AddText("x308 y358 w90 h18 Right c" pal.subText " +Background" pal.surface, "Prog: ---")
+    for lbl in [StatusText, PowerText, ProgressText]
         lbl.SetFont("s9")
 
-    MaterialCard(mg, 12, 404, 400, 70, "Quick Hotkeys", pal)
+    LiveProgressBar := MaterialProgressBar(mg, 26, 379, 372, 8, pal.surface, pal)
+
+    CaughtText      := AddStatTile(mg, 24,  394, 118, 42, "CAUGHT",   "0",    pal)
+    LostText        := AddStatTile(mg, 152, 394, 118, 42, "LOST",     "0",    pal)
+    SuccessRateText := AddStatTile(mg, 280, 394, 118, 42, "CATCH RATE", "0.0%", pal)
+
+    MaterialCard(mg, 12, 452, 400, 64, "Quick Hotkeys", pal)
     hkSummary := "Start: " HOTKEYS["start_macro"] "   |   Fix: " HOTKEYS["fix_roblox"] "   |   Reload: " HOTKEYS["reload"]
-    mg.AddText("x26 y434 w272 h20 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
-    editHkBtn := button(mg, "Edit Keys", 312, 430, {w: 86, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    mg.AddText("x26 y481 w272 h19 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
+    editHkBtn := button(mg, "Edit Keys", 312, 477, {w: 86, h: 25, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     editHkBtn.OnEvent("Click", (*) => MainTab.Choose(4))
 
-    MaterialCard(mg, 12, 482, 400, 88, "Profiles & Config", pal)
+    MaterialCard(mg, 12, 522, 400, 84, "Profiles & Config", pal)
     configList := ListConfigs()
     ddlItems := configList.Length > 0 ? configList : ["No configs"]
-    ConfigDDL := mg.AddDDL("x26 y509 w164 h200", ddlItems)
+    ConfigDDL := mg.AddDDL("x26 y548 w164 h200", ddlItems)
     lastConfig := SETTINGS.Has("last_config") ? SETTINGS["last_config"] : ""
     if (lastConfig != "" && configList.Length > 0) {
         try ControlChooseString(lastConfig, ConfigDDL)
@@ -156,45 +170,56 @@ BuildHomeTab(mg, pal, MainTab, state) {
         ConfigDDL.Choose(1)
     }
 
-    LoadConfigBtn   := button(mg, "Load", 198, 508, {w: 45, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    SaveConfigBtn   := button(mg, "Save", 247, 508, {w: 45, h: 24, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-    NewConfigBtn    := button(mg, "New",  296, 508, {w: 45, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    DeleteConfigBtn := button(mg, "Del",  345, 508, {w: 50, h: 24, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    LoadConfigBtn   := button(mg, "Load", 198, 547, {w: 45, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    SaveConfigBtn   := button(mg, "Save", 247, 547, {w: 45, h: 24, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    NewConfigBtn    := button(mg, "New",  296, 547, {w: 45, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    DeleteConfigBtn := button(mg, "Del",  345, 547, {w: 50, h: 24, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
 
     LoadConfigBtn.OnEvent("Click", (*) => OnLoadConfig(ConfigDDL))
     SaveConfigBtn.OnEvent("Click", (*) => OnSaveConfig(ConfigDDL))
     NewConfigBtn.OnEvent("Click", (*) => OnNewConfig(ConfigDDL))
     DeleteConfigBtn.OnEvent("Click", (*) => OnDeleteConfig(ConfigDDL))
 
-    OpenConfigsBtn := mg.AddText("x26 y542 w104 h18 c" pal.accent " +Background" pal.surface, "Configs folder")
+    OpenConfigsBtn := mg.AddText("x26 y580 w104 h18 c" pal.accent " +Background" pal.surface, "Configs folder")
     OpenConfigsBtn.SetFont("s9 underline")
     OpenConfigsBtn.OnEvent("Click", (*) => Run("explorer.exe `"" CONFIGS_DIR "`""))
 
-    ImportConfigsBtn := mg.AddText("x136 y542 w48 h18 c" pal.accent " +Background" pal.surface, "Import")
+    ImportConfigsBtn := mg.AddText("x136 y580 w48 h18 c" pal.accent " +Background" pal.surface, "Import")
     ImportConfigsBtn.SetFont("s9 underline")
     ImportConfigsBtn.OnEvent("Click", (*) => OnImportConfigs(ConfigDDL))
 
-    ExportConfigBtn := mg.AddText("x190 y542 w48 h18 c" pal.accent " +Background" pal.surface, "Export")
+    ExportConfigBtn := mg.AddText("x190 y580 w48 h18 c" pal.accent " +Background" pal.surface, "Export")
     ExportConfigBtn.SetFont("s9 underline")
     ExportConfigBtn.OnEvent("Click", (*) => OnExportConfig(ConfigDDL))
 
-    OpenAdvSettingsBtn := mg.AddText("x284 y542 w112 h18 Right c" pal.accent " +Background" pal.surface, "Adv. Settings")
+    OpenAdvSettingsBtn := mg.AddText("x284 y580 w112 h18 Right c" pal.accent " +Background" pal.surface, "Adv. Settings")
     OpenAdvSettingsBtn.SetFont("s9 bold underline")
     OpenAdvSettingsBtn.OnEvent("Click", (*) => GetAdvSettingsGui())
 
     if (IsYouTubePromptDue(USERPREFS)) {
-        ytCard := MaterialCard(mg, 12, 578, 400, 60, "", pal)
-        ytTitle := mg.AddText("x26 y588 w190 h18 c" pal.text " +Background" pal.surface, "OpenMacro on YouTube")
+        ytCard := MaterialCard(mg, 12, 612, 400, 58, "", pal)
+        ytTitle := mg.AddText("x26 y621 w190 h18 c" pal.text " +Background" pal.surface, "OpenMacro on YouTube")
         ytTitle.SetFont("s10 bold")
-        ytBody := mg.AddText("x26 y609 w190 h18 c" pal.subText " +Background" pal.surface, "Guides and updates for XTernal.")
+        ytBody := mg.AddText("x26 y641 w190 h18 c" pal.subText " +Background" pal.surface, "Guides and updates for XTernal.")
         ytBody.SetFont("s8")
-        ytLater := button(mg, "Later", 224, 594, {w: 80, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-        ytSub := button(mg, "Subscribe", 312, 594, {w: 86, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+        ytLater := button(mg, "Later", 224, 627, {w: 80, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+        ytSub := button(mg, "Subscribe", 312, 627, {w: 86, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
         ytLater.OnEvent("Click", (*) => HideYtBanner(state))
         ytSub.OnEvent("Click", (*) => (HideYtBanner(state), SubscribeToYouTube(USERPREFS)))
         state.ytCtrls := [ytCard, ytTitle, ytBody, ytLater.bgCtrl, ytLater.ctrl, ytSub.bgCtrl, ytSub.ctrl]
         RecordYouTubePromptShown(USERPREFS)
     }
+}
+
+AddStatTile(mg, x, y, w, h, label, valueText, pal) {
+    tileHbm := CreateRoundedRectHBitmap(w, h, Min(pal.radius, 8), pal.inputBg, pal.outline, 1.0, pal.surface)
+    mg.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" tileHbm)
+    mg.SetFont("s7 bold c" pal.subText, "Segoe UI")
+    mg.AddText("x" x " y" (y + 4) " w" w " h12 Center +BackgroundTrans", label)
+    mg.SetFont("s11 bold c" pal.text, "Segoe UI")
+    valCtrl := mg.AddText("x" x " y" (y + 17) " w" w " h20 Center +Background" pal.inputBg, valueText)
+    mg.SetFont("s9 norm cDefault", "Segoe UI")
+    return valCtrl
 }
 
 BindTuningField(editCtrl, row) {
@@ -211,39 +236,39 @@ HideYtBanner(state) {
 }
 
 BuildAppraiseTab(mg, pal, MainTab) {
-    global MAIN, HOTKEYS, AutoAppraise, AltarEnchantToggle, AppraiseStatusText
+    global MAIN, HOTKEYS, AutoAppraise, AppraiseStatusText
 
     MainTab.UseTab(2)
-    MaterialCard(mg, 12, 50, 400, 134, "Appraise Settings", pal)
+    MaterialCard(mg, 12, 94, 400, 134, "Appraise Settings", pal)
 
-    AutoAppraise := MaterialSwitch(mg, 26, 80, MAIN["auto_appraise_enabled"], pal.surface, pal)
-    mg.AddText("x72 y81 w260 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] " runs Appraise)").SetFont("s9")
-    AddHelpBadge(mg, 378, 82, "Master Switch", "When on, starting the macro appraises instead of fishing.", pal)
+    AutoAppraise := MaterialSwitch(mg, 26, 124, MAIN["auto_appraise_enabled"], pal.surface, pal)
+    mg.AddText("x72 y125 w260 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] " runs Appraise)").SetFont("s9")
+    AddHelpBadge(mg, 378, 126, "Master Switch", "When on, starting the macro appraises instead of fishing.", pal)
 
-    Border(mg, 26, 109, 372, 1, pal.outline)
+    Border(mg, 26, 153, 372, 1, pal.outline)
 
-    mg.AddText("x26 y122 w106 h19 c" pal.text " +Background" pal.surface, "Target Mutation").SetFont("s9")
-    AddHelpBadge(mg, 136, 123, "Mutation", "Pick your desired mutation for Auto Appraise.", pal)
+    mg.AddText("x26 y166 w106 h19 c" pal.text " +Background" pal.surface, "Target Mutation").SetFont("s9")
+    AddHelpBadge(mg, 136, 167, "Mutation", "Pick your desired mutation for Auto Appraise.", pal)
 
     mutationItems := ["Mythical", "Abyssal", "Glossy", "Electric", "Negative", "Amber", "Fossilized", "Silver", "Darkened", "Scorched", "Albino", "Lunar", "Mosaic", "Translucent", "Shiny", "Big", "Midas", "Hexed", "Frozen", "Sparkling"]
     savedMutation := Trim(MAIN["auto_appraise_mutation"])
     if (savedMutation != "" && !HasArrayValue(mutationItems, savedMutation))
         mutationItems.Push(savedMutation)
 
-    addBtn := button(mg, "+", 226, 119, {w: 24, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 10})
-    AutoAppraiseMutation := mg.AddDDL("x256 y119 w140 h140", mutationItems)
+    addBtn := button(mg, "+", 226, 163, {w: 24, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 10})
+    AutoAppraiseMutation := mg.AddDDL("x256 y163 w140 h140", mutationItems)
     try ControlChooseString(savedMutation, AutoAppraiseMutation)
     catch
         AutoAppraiseMutation.Choose(1)
 
-    AppraiseStatusText := mg.AddText("x26 y153 w370 h22 c" pal.accent " +Background" pal.surface, "Status: Ready.")
+    AppraiseStatusText := mg.AddText("x26 y197 w370 h22 c" pal.accent " +Background" pal.surface, "Status: Ready.")
     AppraiseStatusText.SetFont("s9 bold")
 
     AutoAppraise.OnEvent("Click", SaveAutoAppraiseEnabled)
     AutoAppraiseMutation.OnEvent("Change", SaveAutoAppraiseMutation)
     addBtn.OnEvent("Click", (*) => OnAddMutationClicked(AutoAppraiseMutation))
 
-    MaterialCard(mg, 12, 194, 400, 132, "How to Use", pal)
+    MaterialCard(mg, 12, 236, 400, 132, "How to Use", pal)
     guideLines := [
         "• Hold the fish you want appraised before starting.",
         "• Stand right next to the Appraiser NPC.",
@@ -251,7 +276,7 @@ BuildAppraiseTab(mg, pal, MainTab) {
         "• Webhook alerts when your target mutation lands."
     ]
     for idx, line in guideLines
-        mg.AddText("x26 y" (222 + (idx - 1) * 23) " w370 h19 c" pal.subText " +Background" pal.surface, line).SetFont("s9")
+        mg.AddText("x26 y" (264 + (idx - 1) * 23) " w370 h19 c" pal.subText " +Background" pal.surface, line).SetFont("s9")
 }
 
 HasArrayValue(arr, target) {
@@ -271,11 +296,85 @@ OnAddMutationClicked(ddl) {
     SaveAutoAppraiseMutation(ddl)
 }
 
+BuildMoreFeaturesTab(mg, pal, MainTab) {
+    global MAIN, HOTKEYS, AltarEnchantToggle, BlackFairyStatusText, AltarEnchantStatusText, HarpoonSpearStatusText
+    global MainTotem1Ddl, MainTotem2Ddl, MainTotemModeDdl, MainTotemIntervalEdit, MainTotemEnableCb, MainTotemPublicCb, MainTotemSaveBtn, MainTotemStatusText
+
+    MainTab.UseTab(3)
+
+    MaterialCard(mg, 12, 94, 400, 88, "Black Fairy", pal)
+    bfSw := MaterialSwitch(mg, 26, 121, IsBlackFairyEnabled(), pal.surface, pal)
+    bfSw.OnEvent("Click", (ctrl, *) => SetBlackFairyEnabled(ctrl.Value))
+    mg.AddText("x72 y122 w320 h19 c" pal.text " +Background" pal.surface, "Enable Black Fairy Macro (runs with " HOTKEYS["start_macro"] ")").SetFont("s9")
+    BlackFairyStatusText := mg.AddText("x26 y146 w370 h18 c" pal.accent " +Background" pal.surface, "")
+    BlackFairyStatusText.SetFont("s9 bold")
+    UpdateBlackFairyStatusUi()
+    mg.AddText("x26 y164 w370 h16 c" pal.subText " +Background" pal.surface, "Pure-memory skillcheck reader (works with all rod skins).").SetFont("s8")
+
+    MaterialCard(mg, 12, 188, 400, 90, "Altar Enchant (Master Switch)", pal)
+    AltarEnchantToggle := MaterialSwitch(mg, 26, 215, MAIN["altar_enchant_enabled"], pal.surface, pal)
+    AltarEnchantToggle.OnEvent("Click", SaveAltarEnchantEnabled)
+    mg.AddText("x72 y216 w260 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] " enchants at Altar)").SetFont("s9")
+    AddHelpBadge(mg, 378, 217, "Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips Enchant Relics via ``, enchants at Keepers Altar, and stops at maximum power.", pal)
+    AltarEnchantStatusText := mg.AddText("x26 y240 w370 h18 c" pal.accent " +Background" pal.surface, "Status: Ready.")
+    AltarEnchantStatusText.SetFont("s9 bold")
+    mg.AddText("x26 y258 w370 h16 +0x80 c" pal.subText " +Background" pal.surface, "Stand at Keepers Altar, press " HOTKEYS["start_macro"] " (auto-picks & stops full).").SetFont("s8")
+
+    MaterialCard(mg, 12, 284, 400, 184, "Auto Totem (Multi-Totem)", pal)
+    mg.AddText("x26 y312 w56 h18 c" pal.text " +Background" pal.surface, "Totem 1").SetFont("s9")
+    MainTotem1Ddl := mg.AddDDL("x86 y309 w196 h180")
+    scanBtn := button(mg, "Scan", 290, 309, {w: 106, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    scanBtn.OnEvent("Click", (*) => RefreshMainTotemDdls(true))
+
+    mg.AddText("x26 y340 w56 h18 c" pal.text " +Background" pal.surface, "Totem 2").SetFont("s9")
+    MainTotem2Ddl := mg.AddDDL("x86 y337 w196 h180")
+    AddHelpBadge(mg, 290, 340, "Multi-Totem", "Pick Totem 1 and optional Totem 2. On Expire checks live weather/cycle; Interval pops every N seconds.", pal)
+
+    mg.AddText("x26 y368 w56 h18 c" pal.text " +Background" pal.surface, "Mode").SetFont("s9")
+    MainTotemModeDdl := mg.AddDDL("x86 y365 w110 h100", ["On Expire", "Interval"])
+    mg.AddText("x204 y368 w58 h18 c" pal.text " +Background" pal.surface, "Every (s)").SetFont("s9")
+    MainTotemIntervalEdit := AddMaterialEdit(mg, 266, 365, 62, 21, MAIN["auto_totem_interval_sec"], "", pal, pal.surface)
+
+    MainTotemEnableCb := MaterialSwitch(mg, 26, 396, MAIN["auto_totem_enabled"], pal.surface, pal)
+    mg.AddText("x68 y397 w46 h18 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
+    MainTotemPublicCb := MaterialSwitch(mg, 122, 396, MAIN["public_server_enabled"], pal.surface, pal)
+    mg.AddText("x164 y397 w86 h18 c" pal.text " +Background" pal.surface, "Public Server").SetFont("s9")
+    MainTotemSaveBtn := button(mg, "Save", 290, 393, {w: 106, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    MainTotemSaveBtn.OnEvent("Click", SaveMainTotemSettings)
+    MainTotem1Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
+    MainTotem2Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
+    MainTotemModeDdl.OnEvent("Change", AutoSaveMainTotemSelection)
+    MainTotemEnableCb.OnEvent("Click", AutoSaveMainTotemSelection)
+    MainTotemPublicCb.OnEvent("Click", AutoSaveMainTotemSelection)
+    MainTotemStatusText := mg.AddText("x26 y426 w370 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
+    MainTotemStatusText.SetFont("s9 bold")
+    mg.AddText("x26 y445 w370 h16 +0x80 c" pal.subText " +Background" pal.surface, "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
+    RefreshMainTotemDdls(false)
+
+    MaterialCard(mg, 12, 474, 400, 130, "Harpoon & Spear", pal)
+    hpSw := MaterialSwitch(mg, 26, 502, IsHarpoonPullEnabled(), pal.surface, pal)
+    hpSw.OnEvent("Click", (ctrl, *) => SetHarpoonPullEnabled(ctrl.Value))
+    mg.AddText("x68 y503 w116 h18 c" pal.text " +Background" pal.surface, "Harpoon Auto-Pull").SetFont("s9")
+
+    crySw := MaterialSwitch(mg, 196, 502, IsHarpoonCrystalMode(), pal.surface, pal)
+    crySw.OnEvent("Click", (ctrl, *) => SetHarpoonCrystalMode(ctrl.Value))
+    mg.AddText("x238 y503 w158 h18 c" pal.text " +Background" pal.surface, "Crystal Crasher (2x)").SetFont("s9")
+
+    spSw := MaterialSwitch(mg, 26, 530, IsSpearStabEnabled(), pal.surface, pal)
+    spSw.OnEvent("Click", (ctrl, *) => SetSpearStabEnabled(ctrl.Value))
+    mg.AddText("x68 y531 w280 h18 c" pal.text " +Background" pal.surface, "Spear Auto-Stab (LMB / RMB)").SetFont("s9")
+
+    HarpoonSpearStatusText := mg.AddText("x26 y559 w370 h18 c" pal.accent " +Background" pal.surface, "")
+    HarpoonSpearStatusText.SetFont("s9 bold")
+    UpdateHarpoonSpearStatusUi()
+    mg.AddText("x26 y579 w370 h16 c" pal.subText " +Background" pal.surface, "Auto-clicks PULL! and spear LMB/RMB while Roblox is focused.").SetFont("s8")
+}
+
 BuildSettingsTab(mg, pal, MainTab) {
     global SETTINGS, APPEARANCE, APPDATA_DIR
 
     MainTab.UseTab(4)
-    MaterialCard(mg, 12, 50, 400, 136, "Hotkeys", pal)
+    MaterialCard(mg, 12, 94, 400, 128, "Hotkeys", pal)
 
     hkRows := [
         { key: "start_macro",   label: "Start Macro",     def: "F1", tip: "" },
@@ -284,53 +383,60 @@ BuildSettingsTab(mg, pal, MainTab) {
         { key: "reload",        label: "Reload Macro",    def: "F4", tip: "" }
     ]
     for idx, row in hkRows {
-        ry := 78 + (idx - 1) * 25
-        mg.AddText("x26 y" ry " w120 h19 c" pal.text " +Background" pal.surface, row.label).SetFont("s9")
+        ry := 121 + (idx - 1) * 23
+        mg.AddText("x26 y" ry " w120 h18 c" pal.text " +Background" pal.surface, row.label).SetFont("s9")
         if (row.tip != "")
             AddHelpBadge(mg, 148, ry + 1, row.label, row.tip, pal)
         val := SETTINGS["hotkeys"].Has(row.key) ? SETTINGS["hotkeys"][row.key] : row.def
-        hkCtrl := mg.AddHotkey("x294 y" (ry - 1) " w102 h21", val)
+        hkCtrl := mg.AddHotkey("x294 y" (ry - 1) " w102 h20", val)
         BindHotkeyControl(hkCtrl, row.key)
     }
 
-    MaterialCard(mg, 12, 194, 400, 406, "Appearance & Material UI", pal)
+    MaterialCard(mg, 12, 228, 400, 412, "Appearance & Material UI", pal)
     builtInThemes := GetBuiltInThemes()
     themeNames := []
     for name, _ in builtInThemes
         themeNames.Push(name)
     themeNames.Push("Custom")
 
-    mg.AddText("x26 y222 w130 h19 c" pal.text " +Background" pal.surface, "Theme Preset").SetFont("s9")
-    ThemeDDL := mg.AddDDL("x236 y220 w160 h220", themeNames)
+    mg.AddText("x26 y255 w130 h18 c" pal.text " +Background" pal.surface, "Theme Preset").SetFont("s9")
+    ThemeDDL := mg.AddDDL("x236 y252 w160 h240", themeNames)
     lastTheme := SETTINGS.Has("last_theme") ? SETTINGS["last_theme"] : "Custom"
     try ControlChooseString(lastTheme != "" ? lastTheme : "Custom", ThemeDDL)
     catch
         ThemeDDL.Choose(themeNames.Length)
 
-    mg.AddText("x26 y252 w130 h19 c" pal.text " +Background" pal.surface, "Corner Style").SetFont("s9")
-    RadiusDDL := mg.AddDDL("x236 y250 w160 h120", ["Material (12px)", "Soft (6px)", "Sharp (0px)"])
+    mg.AddText("x26 y283 w130 h18 c" pal.text " +Background" pal.surface, "Corner Style").SetFont("s9")
+    RadiusDDL := mg.AddDDL("x236 y280 w160 h120", ["Material (12px)", "Soft (6px)", "Sharp (0px)"])
     curRad := APPEARANCE.Has("ui_radius") ? (APPEARANCE["ui_radius"] + 0) : 12
     RadiusDDL.Choose(curRad >= 10 ? 1 : (curRad >= 4 ? 2 : 3))
 
-    mg.AddText("x26 y282 w130 h19 c" pal.text " +Background" pal.surface, "Card Surface").SetFont("s9")
-    CardStyleDDL := mg.AddDDL("x236 y280 w160 h120", ["Elevated", "Outlined", "Flat"])
+    mg.AddText("x26 y311 w130 h18 c" pal.text " +Background" pal.surface, "Card Surface").SetFont("s9")
+    CardStyleDDL := mg.AddDDL("x236 y308 w160 h120", ["Elevated", "Outlined", "Flat"])
     curStyle := APPEARANCE.Has("card_style") ? APPEARANCE["card_style"] : "Elevated"
     try ControlChooseString(curStyle, CardStyleDDL)
     catch
         CardStyleDDL.Choose(1)
 
-    mg.AddText("x26 y312 w130 h19 c" pal.text " +Background" pal.surface, "Window Opacity").SetFont("s9")
-    OpacityDDL := mg.AddDDL("x236 y310 w160 h140", ["100%", "95%", "90%", "85%", "80%", "75%"])
+    mg.AddText("x26 y339 w130 h18 c" pal.text " +Background" pal.surface, "Backdrop Style").SetFont("s9")
+    BackdropDDL := mg.AddDDL("x236 y336 w160 h120", ["Accent Glow", "Solid", "Soft Frosted (94%)"])
+    curBackdrop := APPEARANCE.Has("backdrop_style") ? APPEARANCE["backdrop_style"] : "Accent Glow"
+    try ControlChooseString(curBackdrop, BackdropDDL)
+    catch
+        BackdropDDL.Choose(1)
+
+    mg.AddText("x26 y367 w130 h18 c" pal.text " +Background" pal.surface, "Window Opacity").SetFont("s9")
+    OpacityDDL := mg.AddDDL("x236 y364 w160 h140", ["100%", "95%", "90%", "85%", "80%", "75%"])
     curOpacity := APPEARANCE.Has("window_opacity") ? (APPEARANCE["window_opacity"] + 0) : 100
     try ControlChooseString(curOpacity "%", OpacityDDL)
     catch
         OpacityDDL.Choose(1)
 
-    mg.AddText("x26 y343 w160 h19 c" pal.text " +Background" pal.surface, "Always on Top").SetFont("s9")
+    mg.AddText("x26 y395 w160 h18 c" pal.text " +Background" pal.surface, "Always on Top").SetFont("s9")
     curOnTop := APPEARANCE.Has("always_on_top") ? APPEARANCE["always_on_top"] : 1
-    AlwaysOnTopSw := MaterialSwitch(mg, 360, 342, curOnTop, pal.surface, pal)
+    AlwaysOnTopSw := MaterialSwitch(mg, 360, 394, curOnTop, pal.surface, pal)
 
-    Border(mg, 26, 372, 372, 1, pal.outline)
+    Border(mg, 26, 421, 372, 1, pal.outline)
 
     colorSpecs := [
         { key: "accent_color", label: "Accent Color" },
@@ -340,31 +446,31 @@ BuildSettingsTab(mg, pal, MainTab) {
     ]
     appearanceFields := []
     for idx, spec in colorSpecs {
-        cy := 384 + (idx - 1) * 28
+        cy := 431 + (idx - 1) * 27
         hexVal := NormalizeHexColor(APPEARANCE[spec.key])
-        mg.AddText("x26 y" cy " w150 h19 c" pal.text " +Background" pal.surface, spec.label).SetFont("s9")
-        hexEdit := mg.AddEdit("x266 y" (cy - 1) " w82 h21 Limit6", hexVal)
+        mg.AddText("x26 y" cy " w150 h18 c" pal.text " +Background" pal.surface, spec.label).SetFont("s9")
+        hexEdit := AddMaterialEdit(mg, 266, cy - 2, 82, 21, hexVal, "Limit6", pal, pal.surface)
         swHbm := CreateRoundedRectHBitmap(38, 21, Min(pal.radius, 6), hexVal, pal.outline, 1.0, pal.surface)
-        swatch := mg.AddPicture("x356 y" (cy - 1) " w38 h21", "HBITMAP:*" swHbm)
+        swatch := mg.AddPicture("x356 y" (cy - 2) " w38 h21", "HBITMAP:*" swHbm)
         field := { key: spec.key, ctrl: hexEdit, swatch: swatch, label: spec.label }
         appearanceFields.Push(field)
         BindColorFieldEvents(mg, field, ThemeDDL, pal)
     }
 
-    mg.AddText("x26 y498 w370 h18 c" pal.subText " +Background" pal.surface, "Click any swatch to pick a color. Press Apply to reload UI.").SetFont("s8")
+    mg.AddText("x26 y541 w370 h16 c" pal.subText " +Background" pal.surface, "Click any swatch to pick a color. Press Apply to reload UI.").SetFont("s8")
 
-    openDataBtn := button(mg, "Data Folder", 26, 522, {w: 96, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    resetThemeBtn := button(mg, "Defaults", 206, 522, {w: 84, h: 28, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    applyThemeBtn := button(mg, "Apply", 298, 522, {w: 98, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    openDataBtn   := button(mg, "Data Folder", 26,  564, {w: 96, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    resetThemeBtn := button(mg, "Defaults",    206, 564, {w: 84, h: 28, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    applyThemeBtn := button(mg, "Apply",       298, 564, {w: 98, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
-    mg.AddText("x26 y562 w370 h18 c" pal.subText " +Background" pal.surface, "App auto-update disabled (Roblox offsets auto-update).").SetFont("s8")
+    mg.AddText("x26 y602 w370 h18 c" pal.subText " +Background" pal.surface, "App auto-update disabled (Roblox offsets auto-update).").SetFont("s8")
 
     ThemeDDL.OnEvent("Change", (*) => ApplyThemePreset(ThemeDDL, builtInThemes, appearanceFields, pal))
     OpacityDDL.OnEvent("Change", (ctrl, *) => ApplyLiveOpacity(mg, ctrl))
     AlwaysOnTopSw.OnEvent("Click", (ctrl, *) => ApplyLiveAlwaysOnTop(mg, ctrl))
     openDataBtn.OnEvent("Click", (*) => Run("explorer.exe `"" APPDATA_DIR "`""))
     resetThemeBtn.OnEvent("Click", (*) => ResetAppearanceToDefaults())
-    applyThemeBtn.OnEvent("Click", (*) => ApplyAppearanceChanges(appearanceFields, RadiusDDL, CardStyleDDL, ThemeDDL))
+    applyThemeBtn.OnEvent("Click", (*) => ApplyAppearanceChanges(appearanceFields, RadiusDDL, CardStyleDDL, BackdropDDL, ThemeDDL))
 }
 
 BindHotkeyControl(ctrl, key) {
@@ -432,130 +538,56 @@ BuildChangelogTab(mg, pal, MainTab) {
     global FULL_VER
 
     MainTab.UseTab(5)
-    MaterialCard(mg, 12, 50, 400, 384, "Version " FULL_VER "  |  Dec 2026", pal)
+    MaterialCard(mg, 12, 94, 400, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Added Material Design 3 UI with dark inputs, hover highlights, and color picker.",
-        "Added Corner Style, Card Surface, Window Opacity, Always on Top, and 6 new themes.",
+        "Added Material 3 eye-candy UI: header status pill, progress bar, stat tiles, and rounded inputs.",
+        "Added Backdrop Style, Corner Style, Card Surface, Opacity, Always on Top, and 9 new themes.",
         "Added pure-memory Black Fairy Macro (all skins, F1 integration, FPS-adaptive).",
         "Added Altar Enchant Master Switch (auto relic search, highest stack, auto-stop).",
-        "Added Multi-Totem support (all hotbar totems, up to 2 totems, live world checks).",
+        "Added Multi-Totem support (all hotbar totems, up to 2 totems, live world status).",
         "Added Harpoon Auto-Pull (Standard & Crystal Crasher) and Spear Auto-Stab.",
         "Added Halibut Harpoon tracking, cast recovery, multi-Roblox support, and DPI clamp."
     ]
 
-    y := 82
+    y := 126
     mg.SetFont("s9 norm", "Segoe UI")
     for note in changelog {
         mg.AddText("x26 y" y " w12 h18 c" pal.accent " +Background" pal.surface, "•")
         lbl := mg.AddText("x42 y" y " w354 +0x80 c" pal.text " +Background" pal.surface, note)
         lbl.GetPos(, , , &height)
-        y += height + 10
+        y += height + 9
     }
     mg.SetFont()
 }
 
 BuildCreditsTab(mg, pal, MainTab) {
     MainTab.UseTab(6)
-    MaterialCard(mg, 12, 50, 400, 102, "", pal)
+    MaterialCard(mg, 12, 94, 400, 102, "", pal)
     omLogoPath := A_ScriptDir (pal.isDark ? "\images\OpenMacro.png" : "\images\OpenMacroBlack.png")
     if FileExist(omLogoPath)
-        mg.AddPicture("x26 y72 w44 h38 +Background" pal.surface, "HBITMAP:*" LoadHQBitmap(omLogoPath, 44, 38))
-    mg.AddText("x82 y63 w310 h26 c" pal.text " +Background" pal.surface, "OpenMacro XTernal").SetFont("s14 bold")
-    mg.AddText("x82 y91 w310 h19 +0x80 c" pal.accent " +Background" pal.surface, "Fork & Mods by feedyjk").SetFont("s9 bold")
-    mg.AddText("x82 y112 w310 h19 c" pal.subText " +Background" pal.surface, "Original by Misery  |  Maintained by Shinkting").SetFont("s8")
+        mg.AddPicture("x26 y116 w44 h38 +Background" pal.surface, "HBITMAP:*" LoadHQBitmap(omLogoPath, 44, 38))
+    mg.AddText("x82 y107 w310 h26 c" pal.text " +Background" pal.surface, "OpenMacro XTernal").SetFont("s14 bold")
+    mg.AddText("x82 y135 w310 h19 +0x80 c" pal.accent " +Background" pal.surface, "Fork & Mods by feedyjk").SetFont("s9 bold")
+    mg.AddText("x82 y156 w310 h19 c" pal.subText " +Background" pal.surface, "Original by Misery  |  Maintained by Shinkting").SetFont("s8")
 
-    MaterialCard(mg, 12, 160, 400, 266, "License & Legal Notice", pal)
+    MaterialCard(mg, 12, 204, 400, 266, "License & Legal Notice", pal)
     legalNotice := "Copyright (c) 2026 (@anorexc)`n`n"
         . "Licensed under the GNU Affero General Public License, version 3.0 only (AGPL-3.0-only). See LICENSE and NOTICE in the project root.`n`n"
         . "This program comes with ABSOLUTELY NO WARRANTY. Redistribution or network use requires making the full corresponding source available under AGPL-3.0.`n`n"
         . "Third-party libraries under library/ keep their respective licenses."
-    mg.AddText("x26 y190 w370 h188 c" pal.subText " +Background" pal.surface, legalNotice).SetFont("s8")
+    mg.AddText("x26 y234 w370 h188 c" pal.subText " +Background" pal.surface, legalNotice).SetFont("s8")
 
-    licLink := mg.AddText("x26 y394 w140 h18 c" pal.accent " +Background" pal.surface, "View AGPL-3.0 License")
-    webLink := mg.AddText("x190 y394 w95 h18 c" pal.accent " +Background" pal.surface, "openmacro.net")
-    dcLink  := mg.AddText("x296 y394 w100 h18 Right c" pal.accent " +Background" pal.surface, "Discord Server")
+    licLink := mg.AddText("x26 y438 w140 h18 c" pal.accent " +Background" pal.surface, "View AGPL-3.0 License")
+    webLink := mg.AddText("x190 y438 w95 h18 c" pal.accent " +Background" pal.surface, "openmacro.net")
+    dcLink  := mg.AddText("x296 y438 w100 h18 Right c" pal.accent " +Background" pal.surface, "Discord Server")
     for link in [licLink, webLink, dcLink]
         link.SetFont("s9 underline")
     licLink.OnEvent("Click", (*) => Run(A_ScriptDir "\LICENSE"))
     webLink.OnEvent("Click", (*) => Run("https://openmacro.net"))
     dcLink.OnEvent("Click", (*) => Run("https://discord.gg/openmacro"))
 
-    mg.AddText("x14 y438 w396 h18 Center c" pal.subText " +Background" pal.bg, "AGPL-3.0-only  |  100% Read-Only Memory").SetFont("s8")
-}
-
-BuildMoreFeaturesTab(mg, pal, MainTab) {
-    global MAIN, HOTKEYS, AltarEnchantToggle, BlackFairyStatusText, AltarEnchantStatusText, HarpoonSpearStatusText
-    global MainTotem1Ddl, MainTotem2Ddl, MainTotemModeDdl, MainTotemIntervalEdit, MainTotemEnableCb, MainTotemPublicCb, MainTotemSaveBtn, MainTotemStatusText
-
-    MainTab.UseTab(3)
-
-    MaterialCard(mg, 12, 50, 400, 90, "Black Fairy", pal)
-    bfSw := MaterialSwitch(mg, 26, 78, IsBlackFairyEnabled(), pal.surface, pal)
-    bfSw.OnEvent("Click", (ctrl, *) => SetBlackFairyEnabled(ctrl.Value))
-    mg.AddText("x72 y79 w320 h19 c" pal.text " +Background" pal.surface, "Enable Black Fairy Macro (runs with " HOTKEYS["start_macro"] ")").SetFont("s9")
-    BlackFairyStatusText := mg.AddText("x26 y104 w370 h19 c" pal.accent " +Background" pal.surface, "")
-    BlackFairyStatusText.SetFont("s9 bold")
-    UpdateBlackFairyStatusUi()
-    mg.AddText("x26 y122 w370 h16 c" pal.subText " +Background" pal.surface, "Pure-memory skillcheck reader (works with all rod skins).").SetFont("s8")
-
-    MaterialCard(mg, 12, 148, 400, 92, "Altar Enchant (Master Switch)", pal)
-    AltarEnchantToggle := MaterialSwitch(mg, 26, 176, MAIN["altar_enchant_enabled"], pal.surface, pal)
-    AltarEnchantToggle.OnEvent("Click", SaveAltarEnchantEnabled)
-    mg.AddText("x72 y177 w260 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] " enchants at Altar)").SetFont("s9")
-    AddHelpBadge(mg, 378, 178, "Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips Enchant Relics via ``, enchants at Keepers Altar, and stops at maximum power.", pal)
-    AltarEnchantStatusText := mg.AddText("x26 y202 w370 h19 c" pal.accent " +Background" pal.surface, "Status: Ready.")
-    AltarEnchantStatusText.SetFont("s9 bold")
-    mg.AddText("x26 y221 w370 h18 +0x80 c" pal.subText " +Background" pal.surface, "Stand at Keepers Altar, press " HOTKEYS["start_macro"] " (auto-picks & stops full).").SetFont("s8")
-
-    MaterialCard(mg, 12, 248, 400, 188, "Auto Totem (Multi-Totem)", pal)
-    mg.AddText("x26 y277 w56 h19 c" pal.text " +Background" pal.surface, "Totem 1").SetFont("s9")
-    MainTotem1Ddl := mg.AddDDL("x86 y274 w196 h180")
-    scanBtn := button(mg, "Scan", 290, 274, {w: 106, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    scanBtn.OnEvent("Click", (*) => RefreshMainTotemDdls(true))
-
-    mg.AddText("x26 y305 w56 h19 c" pal.text " +Background" pal.surface, "Totem 2").SetFont("s9")
-    MainTotem2Ddl := mg.AddDDL("x86 y302 w196 h180")
-    AddHelpBadge(mg, 290, 305, "Multi-Totem", "Pick Totem 1 and optional Totem 2. On Expire checks live weather/cycle; Interval pops every N seconds.", pal)
-
-    mg.AddText("x26 y333 w56 h19 c" pal.text " +Background" pal.surface, "Mode").SetFont("s9")
-    MainTotemModeDdl := mg.AddDDL("x86 y330 w110 h100", ["On Expire", "Interval"])
-    mg.AddText("x204 y333 w58 h19 c" pal.text " +Background" pal.surface, "Every (s)").SetFont("s9")
-    MainTotemIntervalEdit := mg.AddEdit("x266 y330 w60 h21", MAIN["auto_totem_interval_sec"])
-
-    MainTotemEnableCb := MaterialSwitch(mg, 26, 363, MAIN["auto_totem_enabled"], pal.surface, pal)
-    mg.AddText("x68 y364 w46 h19 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
-    MainTotemPublicCb := MaterialSwitch(mg, 122, 363, MAIN["public_server_enabled"], pal.surface, pal)
-    mg.AddText("x164 y364 w86 h19 c" pal.text " +Background" pal.surface, "Public Server").SetFont("s9")
-    MainTotemSaveBtn := button(mg, "Save", 290, 360, {w: 106, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-    MainTotemSaveBtn.OnEvent("Click", SaveMainTotemSettings)
-    MainTotem1Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
-    MainTotem2Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
-    MainTotemModeDdl.OnEvent("Change", AutoSaveMainTotemSelection)
-    MainTotemEnableCb.OnEvent("Click", AutoSaveMainTotemSelection)
-    MainTotemPublicCb.OnEvent("Click", AutoSaveMainTotemSelection)
-    MainTotemStatusText := mg.AddText("x26 y393 w370 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
-    MainTotemStatusText.SetFont("s9 bold")
-    mg.AddText("x26 y413 w370 h16 +0x80 c" pal.subText " +Background" pal.surface, "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
-    RefreshMainTotemDdls(false)
-
-    MaterialCard(mg, 12, 444, 400, 132, "Harpoon & Spear", pal)
-    hpSw := MaterialSwitch(mg, 26, 473, IsHarpoonPullEnabled(), pal.surface, pal)
-    hpSw.OnEvent("Click", (ctrl, *) => SetHarpoonPullEnabled(ctrl.Value))
-    mg.AddText("x68 y474 w116 h19 c" pal.text " +Background" pal.surface, "Harpoon Auto-Pull").SetFont("s9")
-
-    crySw := MaterialSwitch(mg, 196, 473, IsHarpoonCrystalMode(), pal.surface, pal)
-    crySw.OnEvent("Click", (ctrl, *) => SetHarpoonCrystalMode(ctrl.Value))
-    mg.AddText("x238 y474 w158 h19 c" pal.text " +Background" pal.surface, "Crystal Crasher (2x)").SetFont("s9")
-
-    spSw := MaterialSwitch(mg, 26, 502, IsSpearStabEnabled(), pal.surface, pal)
-    spSw.OnEvent("Click", (ctrl, *) => SetSpearStabEnabled(ctrl.Value))
-    mg.AddText("x68 y503 w280 h19 c" pal.text " +Background" pal.surface, "Spear Auto-Stab (LMB / RMB)").SetFont("s9")
-
-    HarpoonSpearStatusText := mg.AddText("x26 y531 w370 h19 c" pal.accent " +Background" pal.surface, "")
-    HarpoonSpearStatusText.SetFont("s9 bold")
-    UpdateHarpoonSpearStatusUi()
-    mg.AddText("x26 y551 w370 h16 c" pal.subText " +Background" pal.surface, "Auto-clicks PULL! and spear LMB/RMB while Roblox is focused.").SetFont("s8")
+    mg.AddText("x14 y480 w396 h18 Center c" pal.subText " +Background" pal.bg, "AGPL-3.0-only  |  100% Read-Only Memory").SetFont("s8")
 }
 
 SaveAutoAppraiseEnabled(ctrl, *) {
@@ -611,9 +643,20 @@ GetAttachStatusText() {
 }
 
 UpdateRobloxUiState() {
-    global RodEquipped
+    global RodEquipped, HeaderBar, ROD
     if IsSet(RodEquipped) && RodEquipped
         RodEquipped.Text := GetRodDisplayText()
+
+    if IsSet(HeaderBar) && HeaderBar {
+        if (ROD != "")
+            HeaderBar.SetStatus("Fisch Attached", "ok")
+        else if (IsMemoryReady() && IsInFischGame())
+            HeaderBar.SetStatus("Joining...", "joining")
+        else if (GetRobloxPID())
+            HeaderBar.SetStatus("Join Fisch", "wait")
+        else
+            HeaderBar.SetStatus("Waiting...", "wait")
+    }
     UpdateMainTotemStatusUi()
 }
 
@@ -703,7 +746,7 @@ LoadHQIcon(path, size) {
     return hicon
 }
 
-ApplyAppearanceChanges(appearanceFields, radiusDDL, cardStyleDDL, themeDDL := "") {
+ApplyAppearanceChanges(appearanceFields, radiusDDL, cardStyleDDL, backdropDDL, themeDDL := "") {
     global SETTINGS, APPEARANCE
 
     pendingColors := Map()
@@ -724,9 +767,11 @@ ApplyAppearanceChanges(appearanceFields, radiusDDL, cardStyleDDL, themeDDL := ""
 
     newRadius := (radiusDDL.Value = 1) ? 12 : (radiusDDL.Value = 2 ? 6 : 0)
     newCardStyle := cardStyleDDL.Text
+    newBackdrop := backdropDDL.Text
     curRad := APPEARANCE.Has("ui_radius") ? (APPEARANCE["ui_radius"] + 0) : 12
     curStyle := APPEARANCE.Has("card_style") ? APPEARANCE["card_style"] : "Elevated"
-    hasChanges := hasChanges || (newRadius != curRad) || (newCardStyle != curStyle)
+    curBack := APPEARANCE.Has("backdrop_style") ? APPEARANCE["backdrop_style"] : "Accent Glow"
+    hasChanges := hasChanges || (newRadius != curRad) || (newCardStyle != curStyle) || (newBackdrop != curBack)
 
     for field in appearanceFields {
         color := pendingColors[field.key]
@@ -743,8 +788,10 @@ ApplyAppearanceChanges(appearanceFields, radiusDDL, cardStyleDDL, themeDDL := ""
     }
     APPEARANCE["ui_radius"] := newRadius
     APPEARANCE["card_style"] := newCardStyle
+    APPEARANCE["backdrop_style"] := newBackdrop
     SETTINGS["appearance"]["ui_radius"] := newRadius
     SETTINGS["appearance"]["card_style"] := newCardStyle
+    SETTINGS["appearance"]["backdrop_style"] := newBackdrop
 
     if (themeDDL != "") {
         SETTINGS["last_theme"] := themeDDL.Text
@@ -759,7 +806,7 @@ ApplyAppearanceChanges(appearanceFields, radiusDDL, cardStyleDDL, themeDDL := ""
 }
 
 UpdateMacroStatus(status := "", power := "", progress := "") {
-    global StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, Macro
+    global StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, LiveProgressBar, Macro
     static lastStatus := "", lastPower := "", lastProgress := "", lastCaught := -1, lastLost := -1
 
     nextStatus := "Status: " (status = "" ? "---" : status)
@@ -774,10 +821,14 @@ UpdateMacroStatus(status := "", power := "", progress := "") {
         lastPower := nextPower
     }
 
-    nextProgress := "Progress: " (progress = "" ? "---" : progress)
+    nextProgress := "Prog: " (progress = "" ? "---" : progress)
     if (nextProgress != lastProgress && IsSet(ProgressText) && ProgressText) {
         ProgressText.Value := nextProgress
         lastProgress := nextProgress
+        if (IsSet(LiveProgressBar) && LiveProgressBar) {
+            pctVal := RegExReplace(progress, "[^0-9.]", "")
+            LiveProgressBar.SetPercent(pctVal != "" ? pctVal : 0)
+        }
     }
 
     if IsSet(Macro) {
@@ -790,11 +841,11 @@ UpdateMacroStatus(status := "", power := "", progress := "") {
             successRate := total > 0 ? (caught / total) * 100.0 : 0.0
 
             if IsSet(CaughtText) && CaughtText
-                CaughtText.Value := "Caught: " caught
+                CaughtText.Value := caught
             if IsSet(LostText) && LostText
-                LostText.Value := "Lost: " lost
+                LostText.Value := lost
             if IsSet(SuccessRateText) && SuccessRateText
-                SuccessRateText.Value := "Success Rate: " Format("{:.1f}", successRate) "%"
+                SuccessRateText.Value := Format("{:.1f}%", successRate)
         }
     }
 }

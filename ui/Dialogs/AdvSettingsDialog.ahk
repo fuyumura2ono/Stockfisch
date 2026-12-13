@@ -50,19 +50,19 @@ GetAdvSettingsGui() {
 
     mg.AddText("x26 y105 w150 h19 c" pal.text " +Background" pal.surface, "Cast Power Threshold").SetFont("s9")
     AddHelpBadge(mg, 196, 106, "Cast Power Threshold", "Used only in Custom cast mode. Releases once cast bar reaches this percent.", pal)
-    CastPowerThreshold := mg.AddEdit("x284 y103 w112 h20")
+    CastPowerThreshold := AddMaterialEdit(mg, 284, 102, 112, 21, "", "", pal, pal.surface)
 
     mg.AddText("x26 y132 w150 h19 c" pal.text " +Background" pal.surface, "Cast Timeout (s)").SetFont("s9")
     AddHelpBadge(mg, 196, 133, "Cast Timeout", "Minimum 5 seconds before giving up waiting for cast bar or bite.", pal)
-    CastTimeout := mg.AddEdit("x284 y130 w112 h20")
+    CastTimeout := AddMaterialEdit(mg, 284, 129, 112, 21, "", "", pal, pal.surface)
 
     mg.AddText("x26 y159 w150 h19 c" pal.text " +Background" pal.surface, "Cycle Start Delay").SetFont("s9")
     AddHelpBadge(mg, 196, 160, "Cycle Start Delay", "Extra wait at the start of each cycle before casting or popping totems.", pal)
-    PreCastDelay := mg.AddEdit("x284 y157 w112 h20")
+    PreCastDelay := AddMaterialEdit(mg, 284, 156, 112, 21, "", "", pal, pal.surface)
 
     mg.AddText("x26 y186 w150 h19 c" pal.text " +Background" pal.surface, "Post-Cast Delay").SetFont("s9")
     AddHelpBadge(mg, 196, 187, "Post-Cast Delay", "Wait after cast release before starting the shake phase.", pal)
-    PostCastDelay := mg.AddEdit("x284 y184 w112 h20")
+    PostCastDelay := AddMaterialEdit(mg, 284, 183, 112, 21, "", "", pal, pal.surface)
 
     Border(mg, 26, 212, 370, 1, pal.outline)
     CastOnTimeout := MaterialSwitch(mg, 26, 223, MAIN["cast_on_timeout"], pal.surface, pal)
@@ -73,15 +73,15 @@ GetAdvSettingsGui() {
 
     mg.AddText("x26 y290 w150 h19 c" pal.text " +Background" pal.surface, "Fishing Action Delay").SetFont("s9")
     AddHelpBadge(mg, 196, 291, "Fishing Action Delay", "Minimum time between hold and release state changes during the reel minigame.", pal)
-    FishingActionDelay := mg.AddEdit("x284 y288 w112 h20")
+    FishingActionDelay := AddMaterialEdit(mg, 284, 287, 112, 21, "", "", pal, pal.surface)
 
     mg.AddText("x26 y317 w150 h19 c" pal.text " +Background" pal.surface, "Completion Threshold").SetFont("s9")
     AddHelpBadge(mg, 196, 318, "Completion Threshold", "Progress percentage considered caught to exit the reel phase.", pal)
-    CompletionThreshold := mg.AddEdit("x284 y315 w112 h20")
+    CompletionThreshold := AddMaterialEdit(mg, 284, 314, 112, 21, "", "", pal, pal.surface)
 
     mg.AddText("x26 y344 w150 h19 c" pal.text " +Background" pal.surface, "Shake Interval").SetFont("s9")
     AddHelpBadge(mg, 196, 345, "Shake Interval", "Milliseconds between shake inputs while waiting for a bite.", pal)
-    ShakeInterval := mg.AddEdit("x284 y342 w112 h20")
+    ShakeInterval := AddMaterialEdit(mg, 284, 341, 112, 21, "", "", pal, pal.surface)
 
     mg.AddText("x26 y371 w150 h19 c" pal.text " +Background" pal.surface, "Lullaby Mode").SetFont("s9")
     LullabyMode := mg.AddDDL("x284 y369 w112 h100", ["Prismatic/Serenity", "Quickening", "Strenghtening", "Resistant", "Fortuitous"])
@@ -102,7 +102,7 @@ GetAdvSettingsGui() {
 
     mg.AddText("x26 y134 w110 h19 c" pal.text " +Background" pal.surface, "Interval (sec)").SetFont("s9")
     AddHelpBadge(mg, 216, 135, "Interval (sec)", "Cooldown between totem pops in Interval mode.", pal)
-    TotemInterval := mg.AddEdit("x284 y132 w112 h20", "15")
+    TotemInterval := AddMaterialEdit(mg, 284, 131, 112, 21, "15", "", pal, pal.surface)
 
     Border(mg, 26, 162, 370, 1, pal.outline)
     AutoTotemEnabled := MaterialSwitch(mg, 26, 177, MAIN["auto_totem_enabled"], pal.surface, pal)
@@ -114,13 +114,13 @@ GetAdvSettingsGui() {
 
     MainTab.UseTab(3)
     MaterialCard(mg, 12, 50, 400, 92, "Webhook Endpoint", pal)
-    WebhookUrlEdit := mg.AddEdit("x26 y76 w272 h21")
+    WebhookUrlEdit := AddMaterialEdit(mg, 26, 75, 272, 22, "", "", pal, pal.surface)
     TestWebhookBtn := button(mg, "Test", 308, 75, {w: 88, h: 23, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
 
     WebhookEnabled := MaterialSwitch(mg, 26, 108, WEBHOOK["webhook_enabled"], pal.surface, pal)
     mg.AddText("x68 y109 w50 h19 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
     mg.AddText("x130 y109 w88 h19 c" pal.text " +Background" pal.surface, "Interval (min)").SetFont("s9")
-    WebhookInterval := mg.AddEdit("x222 y107 w76 h21")
+    WebhookInterval := AddMaterialEdit(mg, 222, 106, 76, 22, "", "", pal, pal.surface)
     SaveWebhookBtn := button(mg, "Save", 308, 106, {w: 88, h: 23, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
     MaterialCard(mg, 12, 150, 400, 148, "Summary Fields", pal)
@@ -154,11 +154,11 @@ GetAdvSettingsGui() {
 
     mg.AddText("x26 y106 w150 h19 c" pal.text " +Background" pal.surface, "Recharge Below (%)").SetFont("s9")
     AddHelpBadge(mg, 240, 107, "Recharge Below", "Recharging begins between casts at or below this power percent.", pal)
-    RechargeMin := mg.AddEdit("x268 y104 w128 h20")
+    RechargeMin := AddMaterialEdit(mg, 268, 103, 128, 21, "", "", pal, pal.surface)
 
     mg.AddText("x26 y134 w150 h19 c" pal.text " +Background" pal.surface, "Recharge Up To (%)").SetFont("s9")
     AddHelpBadge(mg, 240, 135, "Recharge Up To", "Uses relics one at a time until power reaches this percentage.", pal)
-    RechargeMax := mg.AddEdit("x268 y132 w128 h20")
+    RechargeMax := AddMaterialEdit(mg, 268, 131, 128, 21, "", "", pal, pal.surface)
 
     Border(mg, 26, 162, 370, 1, pal.outline)
     RechargeEnabled := MaterialSwitch(mg, 26, 177, MAIN["sovereign_recharge_enabled"], pal.surface, pal)
@@ -492,7 +492,7 @@ GetAdvSettingsGui() {
 
     ApplyMaterialControlThemes(mg, pal)
     mg.Show(GuiShowOpts)
-    ApplyGuiOpacity(mg, opacityPct)
+    ApplyGuiOpacity(mg, opacityPct, pal)
     MainTab.Choose(1)
     hwnd := mg.Hwnd
 }
