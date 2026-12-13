@@ -147,11 +147,7 @@ GetAdvSettingsGui() {
 
     SaveTotemBtn := button(mg, "Save", 270, 138, {w: 100, h: 23, bg: BgColor, fontSize: 10})
 
-    ; ── Swift upsell: XTernal auto-totem is Aurora-only; Swift auto-uses them all ──
-    mg.AddText("x20 y190 w360 h18 c" TextColor, "Auto Totem here is limited to the Aurora Totem.").SetFont("s9")
-    SwiftTotemPitch := mg.AddText("x20 y210 w360 h18 c" Accent, "Swift supports every totem. — Get Swift →")
-    SwiftTotemPitch.SetFont("s9 bold underline")
-    SwiftTotemPitch.OnEvent("Click", (*) => Run("https://openmacro.net/products"))
+    mg.AddText("x20 y190 w360 h18 c" TextColor, "Supports all Fisch totems (also editable in More Features).").SetFont("s9")
 
     MainTab.UseTab(3)
     mg.AddGroupBox("x10 y25 w380 h75 c" TextColor, "Settings").SetFont("s9 bold")
@@ -322,35 +318,26 @@ GetAdvSettingsGui() {
     }
 
     LoadFallbackTotemDdl(preferredName := "") {
-        fallbackName := preferredName != "" ? preferredName : MAIN["auto_totem_name"]
-        if (fallbackName = "")
-            fallbackName := "Aurora Totem"
+        fallbackName := preferredName != "" ? preferredName : GetPrimaryAutoTotemName()
+        totems := GetAvailableAutoTotemList(false)
 
         try TotemDdl.Delete()
-        TotemDdl.Add([fallbackName])
-        TotemDdl.Choose(1)
+        TotemDdl.Add(totems)
+        try ControlChooseString(fallbackName, TotemDdl)
+        catch
+            TotemDdl.Choose(1)
     }
 
     RefreshTotemDdl(preferredName := "", interactive := false) {
         currentName := preferredName != "" ? preferredName : TotemDdl.Text
         if (currentName = "No Totems found" || currentName = "")
-            currentName := ""
+            currentName := GetPrimaryAutoTotemName()
 
-        if !EnsureRobloxReady(interactive, true) {
-            LoadFallbackTotemDdl(currentName)
-            return
-        }
+        if (interactive)
+            EnsureRobloxReady(true, true)
 
-        totems := GetHotbarTotems()
-
+        totems := GetAvailableAutoTotemList(false)
         try TotemDdl.Delete()
-
-        if (totems.Length = 0) {
-            TotemDdl.Add(["No Totems found"])
-            TotemDdl.Choose(1)
-            return
-        }
-
         TotemDdl.Add(totems)
 
         if (currentName != "") {
@@ -372,7 +359,7 @@ GetAdvSettingsGui() {
             return
         }
 
-        selectedTotem := (TotemDdl.Text = "Aurora Totem") ? "Aurora Totem" : ""
+        selectedTotem := (TotemDdl.Text = "" || TotemDdl.Text = "No Totems found") ? "Aurora Totem" : TotemDdl.Text
         selectedMode := (UseModeDdl.Value = 2) ? "interval" : "expire"
         intervalSec := rawInterval + 0
 
@@ -394,6 +381,7 @@ GetAdvSettingsGui() {
         PersistMainSettings()
 
         RefreshTotemDdl(selectedTotem)
+        SyncMainTotemUi()
         SaveTotemBtn.ctrl.Value := "Saved!"
         SetTimer(RevertTotemBtn, -1500)
     }

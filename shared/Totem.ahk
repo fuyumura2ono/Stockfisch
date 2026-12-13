@@ -66,8 +66,9 @@ SelectHotbarSlot(slotKey) {
     if (slotKey = "")
         return false
 
+    normalizedKey := (slotKey = "10") ? "0" : slotKey
     ReleaseFocusedTextBox()
-    SendInput("{" slotKey "}")
+    SendInput("{" normalizedKey "}")
     Sleep(75)
     return true
 }
@@ -106,7 +107,146 @@ CreateAutoTotemTask() {
 
 IsAutoTotemRuntimeEnabled() {
     global MAIN
-    return MAIN["auto_totem_enabled"] && (MAIN["auto_totem_name"] = "Aurora Totem")
+    return MAIN["auto_totem_enabled"] && (GetPrimaryAutoTotemName() != "")
+}
+
+GetKnownTotemNames() {
+    static totems := [
+        "Aurora Totem",
+        "Sundial Totem",
+        "Tempest Totem",
+        "Windset Totem",
+        "Smokescreen Totem",
+        "Blizzard Totem",
+        "Avalanche Totem",
+        "Eclipse Totem",
+        "Meteor Totem",
+        "Starfall Totem",
+        "Rainbow Totem",
+        "Zeus Storm Totem",
+        "Poseidon Wrath Totem",
+        "Cursed Storm Totem",
+        "Blue Moon Totem"
+    ]
+    return totems
+}
+
+GetAvailableAutoTotemList(includeNone := false) {
+    items := []
+    seen := Map()
+    if (includeNone) {
+        items.Push("None")
+        seen["None"] := true
+    }
+
+    if (IsMemoryReady()) {
+        try {
+            for t in GetHotbarTotems() {
+                if (!seen.Has(t)) {
+                    seen[t] := true
+                    items.Push(t)
+                }
+            }
+        } catch {
+        }
+    }
+
+    for t in GetKnownTotemNames() {
+        if (!seen.Has(t)) {
+            seen[t] := true
+            items.Push(t)
+        }
+    }
+    return items
+}
+
+GetPrimaryAutoTotemName() {
+    global MAIN
+    name := MAIN.Has("auto_totem_name") ? Trim(MAIN["auto_totem_name"]) : ""
+    return (name = "" || name = "None" || name = "No Totems found") ? "Aurora Totem" : name
+}
+
+GetSecondaryAutoTotemName() {
+    global MAIN
+    name := MAIN.Has("auto_totem_secondary") ? Trim(MAIN["auto_totem_secondary"]) : ""
+    return (name = "" || name = "None" || name = "No Totems found") ? "" : name
+}
+
+GetAutoTotemQueue() {
+    queue := []
+    primary := GetPrimaryAutoTotemName()
+    if (primary != "")
+        queue.Push(primary)
+    secondary := GetSecondaryAutoTotemName()
+    if (secondary != "" && secondary != primary)
+        queue.Push(secondary)
+    return queue
+}
+
+GetTotemWeatherKeyword(totemName) {
+    static kwMap := Map(
+        "aurora totem", "aurora",
+        "tempest totem", "rain",
+        "windset totem", "wind",
+        "smokescreen totem", "fog",
+        "blizzard totem", "blizzard",
+        "avalanche totem", "avalanche",
+        "meteor totem", "meteor",
+        "rainbow totem", "rainbow",
+        "starfall totem", "starfall",
+        "eclipse totem", "eclipse",
+        "cursed storm totem", "cursed",
+        "zeus storm totem", "zeus",
+        "poseidon wrath totem", "poseidon",
+        "blue moon totem", "blue moon"
+    )
+    key := StrLower(Trim(totemName))
+    return kwMap.Has(key) ? kwMap[key] : ""
+}
+
+ReadWorldBoolValue(childName) {
+    global OFFSETS
+
+    world := GetWorldConfig()
+    if (!world)
+        return false
+
+    inst := FindChildByName(world, childName)
+    if (!inst)
+        return false
+
+    valueOffset := OFFSETS.Has("Value") ? (OFFSETS["Value"] + 0) : 0xd0
+    return ReadByte(inst + valueOffset) ? true : false
+}
+
+GetCombinedWorldWeatherText() {
+    weather := StrLower(GetCurrentWeather())
+    met := StrLower(GetCurrentMeteorological())
+    sov := StrLower(GetCurrentWeatherSubLayer("sovereign"))
+    squall := StrLower(GetCurrentWeatherSubLayer("squall"))
+    astral := StrLower(GetCurrentWeatherSubLayer("astral"))
+    evt := StrLower(GetCurrentWorldEvent())
+    return weather "|" met "|" sov "|" squall "|" astral "|" evt
+}
+
+IsTotemEffectActive(totemName) {
+    key := StrLower(Trim(totemName))
+    if (key = "aurora totem")
+        return IsAuroraActive()
+    if (key = "meteor totem" && ReadWorldBoolValue("meteor_active"))
+        return true
+    if ((key = "blizzard totem" || key = "avalanche totem") && ReadWorldBoolValue("blizzard_active"))
+        return true
+
+    kw := GetTotemWeatherKeyword(totemName)
+    if (kw = "")
+        return false
+
+    if (InStr(GetCombinedWorldWeatherText(), kw))
+        return true
+    if (kw = "avalanche" && InStr(GetCombinedWorldWeatherText(), "blizzard"))
+        return true
+    return ((kw = "blue moon" || kw = "eclipse") && InStr(StrLower(GetCurrentCycle()), kw)) ? true : false
 }
 
 IsPublicServerEnabled() {
@@ -138,7 +278,8 @@ IsAutoTotemDue() {
         return (!referenceAt || (A_TickCount - referenceAt) >= GetAutoTotemIntervalMs())
     }
 
-    if (Macro.totemNightCovered) {
+    queue := GetAutoTotemQueue()
+    if (queue.Length = 1 && queue[1] = "Aurora Totem" && Macro.totemNightCovered) {
         cycleText := StrLower(GetCurrentCycle())
         if (cycleText = "" || InStr(cycleText, "night"))
             return false
@@ -146,7 +287,20 @@ IsAutoTotemDue() {
         Macro.totemNightCovered := false
     }
 
-    return true
+    hasWeather := false
+    for itemName in queue {
+        if (GetTotemWeatherKeyword(itemName) != "") {
+            hasWeather := true
+            if (!IsTotemEffectActive(itemName))
+                return true
+        }
+    }
+
+    if (hasWeather)
+        return false
+
+    referenceAt := Max(Macro.lastTotemSuccessAt, Macro.lastTotemAttemptAt)
+    return (!referenceAt || (A_TickCount - referenceAt) >= GetAutoTotemIntervalMs())
 }
 
 BeginAutoTotemWorkflow() {
@@ -154,6 +308,8 @@ BeginAutoTotemWorkflow() {
 
     Macro.totemRetryCount := 0
     Macro.totemWaitStartedAt := 0
+    Macro.totemQueue := GetAutoTotemQueue()
+    Macro.totemCurrentItem := ""
     Macro.lastTotemAttemptAt := A_TickCount
     Macro.totemState := "TOTEM_START"
 }
@@ -167,28 +323,79 @@ UpdateAutoTotemWorkflow() {
         return false
     }
 
-    if (IsAuroraActive()) {
-        SucceedAutoTotem()
-        return false
-    }
-
     switch Macro.totemState {
         case "TOTEM_START":
-            return StartAutoTotemItems()
+            return AdvanceAutoTotemQueue()
         case "TOTEM_WAIT_NIGHT":
             return UpdateAutoTotemWaitNight()
         case "TOTEM_WAIT_AURORA":
             return UpdateAutoTotemWaitAurora()
+        case "TOTEM_WAIT_EFFECT":
+            return UpdateAutoTotemWaitEffect()
     }
 
     return false
 }
 
-StartAutoTotemItems() {
-    if (IsNightCycle())
-        return UseAutoTotemAndWait("Aurora Totem", "TOTEM_WAIT_AURORA")
+QueueHasTotem(queue, targetName) {
+    for item in queue {
+        if (StrLower(Trim(item)) = StrLower(Trim(targetName)))
+            return true
+    }
+    return false
+}
 
-    return UseAutoTotemAndWait("Sundial Totem", "TOTEM_WAIT_NIGHT")
+AdvanceAutoTotemQueue() {
+    global Macro
+    static ITEM_POP_GAP_MS := 150
+
+    if (!Macro.HasOwnProp("totemQueue") || !(Macro.totemQueue is Array) || Macro.totemQueue.Length = 0) {
+        SucceedAutoTotem()
+        return false
+    }
+
+    while (Macro.totemQueue.Length > 0) {
+        itemName := Macro.totemQueue[1]
+        Macro.totemCurrentItem := itemName
+        Macro.totemRetryCount := 0
+
+        if (itemName = "Aurora Totem") {
+            if (IsAuroraActive()) {
+                Macro.totemQueue.RemoveAt(1)
+                continue
+            }
+            if (IsNightCycle())
+                return UseAutoTotemAndWait("Aurora Totem", "TOTEM_WAIT_AURORA")
+            if (!HasHotbarTotem("Sundial Totem")) {
+                Macro.totemQueue.RemoveAt(1)
+                continue
+            }
+            return UseAutoTotemAndWait("Sundial Totem", "TOTEM_WAIT_NIGHT")
+        }
+
+        if (GetTotemWeatherKeyword(itemName) != "") {
+            if (IsTotemEffectActive(itemName)) {
+                Macro.totemQueue.RemoveAt(1)
+                continue
+            }
+            return UseAutoTotemAndWait(itemName, "TOTEM_WAIT_EFFECT")
+        }
+
+        if (!TryUseAutoTotemItem(itemName)) {
+            FailAutoTotem()
+            return false
+        }
+        Macro.totemQueue.RemoveAt(1)
+        if (itemName = "Sundial Totem" && QueueHasTotem(Macro.totemQueue, "Aurora Totem") && !IsNightCycle()) {
+            Macro.totemState := "TOTEM_WAIT_NIGHT"
+            Macro.totemWaitStartedAt := A_TickCount
+            return true
+        }
+        Sleep(ITEM_POP_GAP_MS)
+    }
+
+    SucceedAutoTotem()
+    return false
 }
 
 UpdateAutoTotemWaitNight() {
@@ -208,10 +415,34 @@ UpdateAutoTotemWaitNight() {
 UpdateAutoTotemWaitAurora() {
     global Macro
 
+    if (IsAuroraActive()) {
+        if (Macro.totemQueue.Length > 0 && Macro.totemQueue[1] = "Aurora Totem")
+            Macro.totemQueue.RemoveAt(1)
+        Macro.totemState := "TOTEM_START"
+        return AdvanceAutoTotemQueue()
+    }
+
     if ((A_TickCount - Macro.totemWaitStartedAt) < GetAutoTotemWaitMs())
         return true
 
     return RetryAutoTotemItem("Aurora Totem")
+}
+
+UpdateAutoTotemWaitEffect() {
+    global Macro
+
+    itemName := Macro.HasOwnProp("totemCurrentItem") ? Macro.totemCurrentItem : ""
+    if (itemName = "" || IsTotemEffectActive(itemName)) {
+        if (Macro.totemQueue.Length > 0 && Macro.totemQueue[1] = itemName)
+            Macro.totemQueue.RemoveAt(1)
+        Macro.totemState := "TOTEM_START"
+        return AdvanceAutoTotemQueue()
+    }
+
+    if ((A_TickCount - Macro.totemWaitStartedAt) < GetAutoTotemWaitMs())
+        return true
+
+    return RetryAutoTotemItem(itemName)
 }
 
 UseAutoTotemAndWait(itemName, nextState) {
@@ -284,6 +515,8 @@ ResetAutoTotemControl() {
     Macro.totemState := "IDLE"
     Macro.totemRetryCount := 0
     Macro.totemWaitStartedAt := 0
+    Macro.totemQueue := []
+    Macro.totemCurrentItem := ""
     Macro.totemBlockedUntilCatchEnd := false
 }
 
@@ -356,30 +589,61 @@ EnsureRodEquipped() {
     return SelectHotbarSlot("1")
 }
 
+DoesToolMatchHotbarName(equippedName, itemName) {
+    eq := StrLower(Trim(equippedName))
+    target := StrLower(Trim(itemName))
+    if (eq = "" || target = "")
+        return false
+
+    if (eq = target)
+        return true
+    return (InStr(target, eq) || InStr(eq, target)) ? true : false
+}
+
+WaitForHotbarItemEquip(itemName) {
+    static EQUIP_POLL_STEP_MS := 35
+    static EQUIP_WAIT_TIMEOUT_MS := 350
+
+    startTick := A_TickCount
+    while ((A_TickCount - startTick) < EQUIP_WAIT_TIMEOUT_MS) {
+        equipped := GetEquippedToolName()
+        if (DoesToolMatchHotbarName(equipped, itemName))
+            return equipped
+        Sleep(EQUIP_POLL_STEP_MS)
+    }
+    return GetEquippedToolName()
+}
+
 TryUseHotbarItem(itemName) {
+    static USE_SETTLE_MS := 120
+    static RETRY_GAP_MS := 125
+    static MAX_USE_ATTEMPTS := 2
+
     slotKey := GetHotbarItemSlotKey(itemName)
     if (slotKey = "")
         return false
 
-    Loop 2 {
+    Loop MAX_USE_ATTEMPTS {
+        EnsureRobloxForegroundCursor()
         equippedBefore := GetEquippedToolName()
+        equippedMid := equippedBefore
 
-        if (equippedBefore != itemName) {
-            if !SelectHotbarSlot(slotKey)
+        if (!DoesToolMatchHotbarName(equippedBefore, itemName)) {
+            if (!SelectHotbarSlot(slotKey))
                 return false
-
-            Sleep(175)
+            equippedMid := WaitForHotbarItemEquip(itemName)
         }
 
         Click()
-        Sleep(100)
-
+        Sleep(USE_SETTLE_MS)
         equippedAfter := GetEquippedToolName()
 
-        if (equippedAfter = itemName || equippedBefore = itemName)
+        if (DoesToolMatchHotbarName(equippedMid, itemName)
+            || DoesToolMatchHotbarName(equippedAfter, itemName)
+            || DoesToolMatchHotbarName(equippedBefore, itemName))
             return true
 
-        Sleep(125)
+        Sleep(RETRY_GAP_MS)
     }
 
     return false
@@ -448,12 +712,24 @@ GetCurrentWeather() {
 }
 
 
-GetCurrentMeteorological() {
+GetCurrentWeatherSubLayer(layerName) {
     weatherInst := GetWorldWeatherInstance()
     if (!weatherInst)
         return ""
 
-    return NormalizeWorldNone(ReadWorldStringValue(FindChildByName(weatherInst, "meteorological")))
+    return NormalizeWorldNone(ReadWorldStringValue(FindChildByName(weatherInst, layerName)))
+}
+
+GetCurrentMeteorological() {
+    return GetCurrentWeatherSubLayer("meteorological")
+}
+
+GetCurrentWorldEvent() {
+    world := GetWorldConfig()
+    if (!world)
+        return ""
+
+    return NormalizeWorldNone(ReadWorldStringValue(FindChildByName(world, "event")))
 }
 
 GetCurrentCycle() {
@@ -492,15 +768,21 @@ FindHotbarItemByName(itemName) {
     if !hotbar
         return 0
 
+    target := StrLower(Trim(itemName))
+    partialMatch := 0
+
     for itemAddr in ReadChildren(hotbar) {
         if (ReadClassName(itemAddr) != "ImageButton" || ReadInstanceName(itemAddr) != "ItemTemplate")
             continue
 
-        if (ReadHotbarItemName(itemAddr) = itemName)
+        slotName := ReadHotbarItemName(itemAddr)
+        if (slotName = itemName || StrLower(slotName) = target)
             return itemAddr
+        if (!partialMatch && target != "" && InStr(StrLower(slotName), target))
+            partialMatch := itemAddr
     }
 
-    return 0
+    return partialMatch
 }
 
 ReadHotbarItemName(itemAddr) {
@@ -531,7 +813,7 @@ NormalizeHotbarItemText(text) {
 }
 
 IsSupportedAutoTotem(toolName) {
-    return (toolName = "Aurora Totem")
+    return InStr(StrLower(Trim(toolName)), "totem") ? true : false
 }
 
 FindDescendantByNameAndClass(rootAddr, targetName, targetClass := "") {

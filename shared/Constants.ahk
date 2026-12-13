@@ -293,6 +293,7 @@ GetDefaultSettings() {
         "auto_totem_enabled", 0,
 		"public_server_enabled", 0,
         "auto_totem_name", "Aurora Totem",
+        "auto_totem_secondary", "None",
         "auto_totem_mode", "expire",
         "auto_totem_interval_sec", 900,
         "sovereign_recharge_enabled", 0,
@@ -325,7 +326,10 @@ GetDefaultSettings() {
         "lullaby_mode", "Prismatic",
         "youtube_subscribed", 0,
         "youtube_prompt_shown_at", "",
-        "black_fairy_enabled", 0
+        "black_fairy_enabled", 0,
+        "harpoon_pull_enabled", 0,
+        "harpoon_crystal_mode", 0,
+        "spear_stab_enabled", 0
     )
 
     defaults["last_config"] := ""

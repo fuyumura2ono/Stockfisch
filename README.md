@@ -16,6 +16,10 @@ Built on top of [OpenMacro XTernal](https://github.com/termx3/OpenMacro-XTernal)
 - **Altar Enchant (Master Switch)** (*More Features* tab)
   - Switch this on instead of fishing when standing at Keepers Altar and press `F1`.
   - Automatically opens your bag (`` ` ``), searches `enchant relic stack:>=100` (with fallback if you have smaller stacks), equips the highest-stacked Enchant Relic, enchants at the altar, and stops by itself once your rod is at maximum power.
+- **Multi-Totem Support** (*More Features* & *Advanced Settings*)
+  - Works with all hotbar totems (not just Aurora) and supports picking up to two totems (`Totem 1` + optional `Totem 2`) with `On Expire` or `Interval` mode.
+- **Harpoon Auto-Pull & Spear Auto-Stab** (*More Features* tab)
+  - Pure-memory detection for harpoon `PULL!` buttons (supports Standard 1-click and **Crystal Crasher** 2-click mode) and Spear Fishing left/right clicking while Roblox is focused.
 - **Fixes & Improvements**
   - Auto-recovers if a cast click drops instead of getting stuck casting.
   - Fixes `"You're not in Fisch yet"` when multiple Roblox processes are open, plus checks to prevent rare reel tracking drops.

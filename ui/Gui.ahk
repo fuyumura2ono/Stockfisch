@@ -411,6 +411,7 @@ GetGui() {
             "Fixed cast stalls, multi-Roblox detection, and tracking drops.",
             "Added Altar Enchant Master Switch (auto-picks highest relic stack, stops when full).",
             "Added Halibut Harpoon warning and harpoon tracking.",
+            "Added Multi-Totem, Harpoon Auto-Pull, and Spear Auto-Stab in More Features.",
             "Optimized performance, fit GUI to any screen, and disabled auto-update."
         ]
 
@@ -455,35 +456,88 @@ GetGui() {
 
     mg.AddText("x10 y578 w380 h20 c" SubColor, "© 2026 (@anorexc) · OpenMacro XTernal · Licensed under AGPL-3.0-only").SetFont("s8")
 
-    ; ── Tab 6: Black Fairy Macro (see ResizeGuiTab case 6 for this tab's size) ───
+    ; ── Tab 6: More Features (see ResizeGuiTab case 6 for this tab's size) ───
     MainTab.UseTab(6)
-    mg.AddText("x15 y28 w370 h34 c" Accent " BackgroundTrans", "Black Fairy Macro").SetFont("s18 bold")
-    mg.AddText("x15 y64 w370 h20 c" SubColor " BackgroundTrans", "Reads PlayerGui memory directly and presses Shift on target.").SetFont("s9")
+    mg.AddText("x15 y26 w370 h28 c" Accent " BackgroundTrans", "More Features").SetFont("s16 bold")
+    mg.AddText("x15 y54 w370 h18 c" SubColor " BackgroundTrans", "Pure-memory addons & Multi-Totem controls.").SetFont("s9")
 
-    mg.AddGroupBox("x10 y95 w380 h115 c" TextColor, "Black Fairy").SetFont("s9 bold")
-    BlackFairyToggle := mg.AddCheckbox("x22 y120 w20 h20")
+    mg.AddGroupBox("x10 y76 w380 h94 c" TextColor, "Black Fairy").SetFont("s9 bold")
+    BlackFairyToggle := mg.AddCheckbox("x22 y98 w20 h20")
     BlackFairyToggle.Value := IsBlackFairyEnabled()
     BlackFairyToggle.OnEvent("Click", (ctrl, *) => SetBlackFairyEnabled(ctrl.Value))
-    mg.AddText("x48 y121 w320 h20 c" TextColor " BackgroundTrans", "Enable Black Fairy Macro").SetFont("s10")
+    mg.AddText("x48 y99 w320 h20 c" TextColor " BackgroundTrans", "Enable Black Fairy Macro (runs with " HOTKEYS["start_macro"] ")").SetFont("s9")
 
-    global BlackFairyStatusText := mg.AddText("x22 y148 w350 h20 c" Accent " BackgroundTrans", "")
+    global BlackFairyStatusText := mg.AddText("x22 y124 w350 h20 c" Accent " BackgroundTrans", "")
     BlackFairyStatusText.SetFont("s9 bold")
     UpdateBlackFairyStatusUi()
+    mg.AddText("x22 y146 w350 h18 c" SubColor " BackgroundTrans", "Reads skillcheck memory directly (works on all skins).").SetFont("s8")
 
-    mg.AddText("x22 y174 w350 h20 c" SubColor " BackgroundTrans", "Runs and stops automatically with your Start Macro hotkey (" HOTKEYS["start_macro"] ").").SetFont("s8")
-
-    mg.AddGroupBox("x10 y220 w380 h110 c" TextColor, "Altar Enchant (Master Switch)").SetFont("s9 bold")
-    AltarEnchantToggle := mg.AddCheckbox("x22 y243 w20 h20")
+    mg.AddGroupBox("x10 y176 w380 h96 c" TextColor, "Altar Enchant (Master Switch)").SetFont("s9 bold")
+    AltarEnchantToggle := mg.AddCheckbox("x22 y197 w20 h20")
     AltarEnchantToggle.Value := MAIN["altar_enchant_enabled"]
     AltarEnchantToggle.OnEvent("Click", SaveAltarEnchantEnabled)
-    mg.AddText("x48 y244 w270 h20 c" TextColor " BackgroundTrans", "Master Switch").SetFont("s9")
-    AltarEnchantHelp := mg.AddText("x340 y244 w40 h20 c" Accent " BackgroundTrans", "What?")
+    mg.AddText("x48 y198 w270 h20 c" TextColor " BackgroundTrans", "Master Switch").SetFont("s9")
+    AltarEnchantHelp := mg.AddText("x340 y198 w40 h20 c" Accent " BackgroundTrans", "What?")
     AltarEnchantHelp.SetFont("underline")
     AltarEnchantHelp.OnEvent("Click", (*) => InfoPopup.Show("Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips Enchant Relics via ``, interacts with Keepers Altar, and stops automatically once your rod reaches maximum power."))
 
-    global AltarEnchantStatusText := mg.AddText("x22 y271 w356 h20 c" Accent " BackgroundTrans", "Status: Ready.")
+    global AltarEnchantStatusText := mg.AddText("x22 y223 w356 h20 c" Accent " BackgroundTrans", "Status: Ready.")
     AltarEnchantStatusText.SetFont("s9 bold")
-    mg.AddText("x22 y297 w356 h24 c" SubColor " BackgroundTrans", "Stand at Keepers Altar and press " HOTKEYS["start_macro"] " (auto-picks relics & stops when full).").SetFont("s8")
+    mg.AddText("x22 y246 w356 h20 c" SubColor " BackgroundTrans", "Stand at Keepers Altar and press " HOTKEYS["start_macro"] " (auto-picks relics & stops full).").SetFont("s8")
+
+    mg.AddGroupBox("x10 y278 w380 h166 c" TextColor, "Auto Totem (Multi-Totem)").SetFont("s9 bold")
+    mg.AddText("x22 y300 w58 h20 c" TextColor " BackgroundTrans", "Totem 1:").SetFont("s9")
+    global MainTotem1Ddl := mg.AddDDL("x82 y297 w195 h180")
+    MainTotemCheckBtn := mg.AddText("x286 y300 w90 h20 c" Accent " BackgroundTrans", "Scan Hotbar")
+    MainTotemCheckBtn.SetFont("s9 underline")
+    MainTotemCheckBtn.OnEvent("Click", (*) => RefreshMainTotemDdls(true))
+
+    mg.AddText("x22 y327 w58 h20 c" TextColor " BackgroundTrans", "Totem 2:").SetFont("s9")
+    global MainTotem2Ddl := mg.AddDDL("x82 y324 w195 h180")
+    MainTotemHelp := mg.AddText("x286 y327 w45 h20 c" Accent " BackgroundTrans", "What?")
+    MainTotemHelp.SetFont("s9 underline")
+    MainTotemHelp.OnEvent("Click", (*) => InfoPopup.Show("Multi-Totem", "Select Totem 1 (and optional Totem 2). On Expire checks live weather/cycle; Interval pops every N seconds between catches."))
+
+    mg.AddText("x22 y354 w58 h20 c" TextColor " BackgroundTrans", "Mode:").SetFont("s9")
+    global MainTotemModeDdl := mg.AddDDL("x82 y351 w105 h100", ["On Expire", "Interval"])
+    mg.AddText("x196 y354 w66 h20 c" TextColor " BackgroundTrans", "Every (s):").SetFont("s9")
+    global MainTotemIntervalEdit := mg.AddEdit("x262 y351 w55 h21", MAIN["auto_totem_interval_sec"])
+
+    global MainTotemEnableCb := mg.AddCheckbox("x22 y382 w18 h20")
+    mg.AddText("x42 y383 w55 h20 c" TextColor " BackgroundTrans", "Enable").SetFont("s9")
+    global MainTotemPublicCb := mg.AddCheckbox("x106 y382 w18 h20")
+    mg.AddText("x126 y383 w90 h20 c" TextColor " BackgroundTrans", "Public Server").SetFont("s9")
+    global MainTotemSaveBtn := button(mg, "Save", 262, 379, {w: 112, h: 24, bg: BgColor, textColor: TextColor, fontSize: 9})
+    MainTotemSaveBtn.OnEvent("Click", SaveMainTotemSettings)
+    MainTotem1Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
+    MainTotem2Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
+    MainTotemModeDdl.OnEvent("Change", AutoSaveMainTotemSelection)
+    MainTotemEnableCb.OnEvent("Click", AutoSaveMainTotemSelection)
+    MainTotemPublicCb.OnEvent("Click", AutoSaveMainTotemSelection)
+    mg.AddText("x22 y414 w356 h20 c" SubColor " BackgroundTrans", "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
+
+    RefreshMainTotemDdls(false)
+
+    mg.AddGroupBox("x10 y450 w380 h122 c" TextColor, "Harpoon & Spear").SetFont("s9 bold")
+    HarpoonPullToggle := mg.AddCheckbox("x22 y472 w18 h20")
+    HarpoonPullToggle.Value := IsHarpoonPullEnabled()
+    HarpoonPullToggle.OnEvent("Click", (ctrl, *) => SetHarpoonPullEnabled(ctrl.Value))
+    mg.AddText("x44 y473 w130 h20 c" TextColor " BackgroundTrans", "Harpoon Auto-Pull").SetFont("s9")
+
+    HarpoonCrystalToggle := mg.AddCheckbox("x182 y472 w18 h20")
+    HarpoonCrystalToggle.Value := IsHarpoonCrystalMode()
+    HarpoonCrystalToggle.OnEvent("Click", (ctrl, *) => SetHarpoonCrystalMode(ctrl.Value))
+    mg.AddText("x204 y473 w172 h20 c" TextColor " BackgroundTrans", "Crystal Crasher (2-Click)").SetFont("s9")
+
+    SpearStabToggle := mg.AddCheckbox("x22 y496 w18 h20")
+    SpearStabToggle.Value := IsSpearStabEnabled()
+    SpearStabToggle.OnEvent("Click", (ctrl, *) => SetSpearStabEnabled(ctrl.Value))
+    mg.AddText("x44 y497 w320 h20 c" TextColor " BackgroundTrans", "Spear Auto-Stab (LMB / RMB)").SetFont("s9")
+
+    global HarpoonSpearStatusText := mg.AddText("x22 y522 w356 h20 c" Accent " BackgroundTrans", "")
+    HarpoonSpearStatusText.SetFont("s9 bold")
+    UpdateHarpoonSpearStatusUi()
+    mg.AddText("x22 y545 w356 h20 c" SubColor " BackgroundTrans", "Auto-clicks PULL! buttons and spear LMB/RMB while Roblox is focused.").SetFont("s8")
 
     winPos := ClampWindowPos(400, 630, 1100, 100)
     mg.Show("w400 h630 x" winPos.x " y" winPos.y)
@@ -560,7 +614,7 @@ GetGui() {
 			case 5: ; Credits
 				w := 400, h := 620
 			case 6: ; More Features
-				w := 400, h := 360
+				w := 400, h := 586
 		}
 		MainTab.Move(0, 0, w, h)
 		mg.Show("w" w " h" h)
@@ -982,6 +1036,124 @@ DimHex(hex, factor) {
     g := Round(Integer("0x" SubStr(hex, 3, 2)) * factor)
     b := Round(Integer("0x" SubStr(hex, 5, 2)) * factor)
     return Format("{:02X}{:02X}{:02X}", r, g, b)
+}
+
+RefreshMainTotemDdls(interactive := false) {
+    global MAIN, MainTotem1Ddl, MainTotem2Ddl, MainTotemModeDdl, MainTotemIntervalEdit, MainTotemEnableCb, MainTotemPublicCb
+
+    if (interactive)
+        EnsureRobloxReady(true, true)
+
+    list1 := GetAvailableAutoTotemList(false)
+    list2 := GetAvailableAutoTotemList(true)
+    try MainTotem1Ddl.Delete()
+    try MainTotem2Ddl.Delete()
+    MainTotem1Ddl.Add(list1)
+    MainTotem2Ddl.Add(list2)
+
+    try ControlChooseString(GetPrimaryAutoTotemName(), MainTotem1Ddl)
+    catch
+        MainTotem1Ddl.Choose(1)
+
+    sec := GetSecondaryAutoTotemName()
+    try ControlChooseString(sec != "" ? sec : "None", MainTotem2Ddl)
+    catch
+        MainTotem2Ddl.Choose(1)
+
+    MainTotemModeDdl.Choose(MAIN["auto_totem_mode"] = "interval" ? 2 : 1)
+    MainTotemIntervalEdit.Value := MAIN["auto_totem_interval_sec"]
+    MainTotemEnableCb.Value := MAIN["auto_totem_enabled"] ? 1 : 0
+    MainTotemPublicCb.Value := MAIN["public_server_enabled"] ? 1 : 0
+}
+
+SyncMainTotemUi() {
+    global MainTotem1Ddl
+    if (IsSet(MainTotem1Ddl) && MainTotem1Ddl)
+        RefreshMainTotemDdls(false)
+}
+
+SaveMainTotemSettings(*) {
+    global MAIN, SETTINGS, CONFIGS_DIR
+    global MainTotem1Ddl, MainTotem2Ddl, MainTotemModeDdl, MainTotemIntervalEdit, MainTotemEnableCb, MainTotemPublicCb
+
+    rawInterval := Trim(MainTotemIntervalEdit.Value)
+    if !RegExMatch(rawInterval, "^\d+$") || (rawInterval + 0) < 1 {
+        MainTotemIntervalEdit.Value := MAIN["auto_totem_interval_sec"]
+        MsgBox("Interval must be a whole number greater than 0.", "Invalid Value")
+        return
+    }
+
+    t1 := (MainTotem1Ddl.Text != "") ? MainTotem1Ddl.Text : "Aurora Totem"
+    t2 := (MainTotem2Ddl.Text != "") ? MainTotem2Ddl.Text : "None"
+    mode := (MainTotemModeDdl.Value = 2) ? "interval" : "expire"
+    sec := rawInterval + 0
+
+    PersistMainTotemFields(
+        MainTotemEnableCb.Value ? 1 : 0,
+        MainTotemPublicCb.Value ? 1 : 0,
+        t1,
+        t2,
+        mode,
+        sec
+    )
+    RefreshMainTotemDdls(false)
+    FlashMainTotemSavedBtn()
+}
+
+AutoSaveMainTotemSelection(*) {
+    global MAIN, SETTINGS, CONFIGS_DIR
+    global MainTotem1Ddl, MainTotem2Ddl, MainTotemModeDdl, MainTotemIntervalEdit, MainTotemEnableCb, MainTotemPublicCb
+
+    rawInterval := Trim(MainTotemIntervalEdit.Value)
+    sec := (RegExMatch(rawInterval, "^\d+$") && (rawInterval + 0) > 0)
+        ? (rawInterval + 0)
+        : MAIN["auto_totem_interval_sec"]
+
+    PersistMainTotemFields(
+        MainTotemEnableCb.Value ? 1 : 0,
+        MainTotemPublicCb.Value ? 1 : 0,
+        (MainTotem1Ddl.Text != "") ? MainTotem1Ddl.Text : "Aurora Totem",
+        (MainTotem2Ddl.Text != "") ? MainTotem2Ddl.Text : "None",
+        (MainTotemModeDdl.Value = 2) ? "interval" : "expire",
+        sec
+    )
+}
+
+PersistMainTotemFields(enabled, publicSrv, t1, t2, mode, sec) {
+    global MAIN, SETTINGS, CONFIGS_DIR
+
+    for key, val in Map(
+        "auto_totem_enabled", enabled,
+        "public_server_enabled", publicSrv,
+        "auto_totem_name", t1,
+        "auto_totem_secondary", t2,
+        "auto_totem_mode", mode,
+        "auto_totem_interval_sec", sec
+    ) {
+        MAIN[key] := val
+        SETTINGS["main"][key] := val
+    }
+
+    SaveSettingsFile()
+    if (SETTINGS["last_config"] != "" && FileExist(CONFIGS_DIR "\" SETTINGS["last_config"] ".json"))
+        SaveConfig(SETTINGS["last_config"])
+}
+
+FlashMainTotemSavedBtn() {
+    global MainTotemSaveBtn
+    static REVERT_MS := 1500
+
+    if (!IsSet(MainTotemSaveBtn) || !MainTotemSaveBtn)
+        return
+    try MainTotemSaveBtn.ctrl.Value := "Saved!"
+    SetTimer(RevertMainTotemSavedBtn, -REVERT_MS)
+}
+
+RevertMainTotemSavedBtn(*) {
+    global MainTotemSaveBtn
+    if (!IsSet(MainTotemSaveBtn) || !MainTotemSaveBtn)
+        return
+    try MainTotemSaveBtn.ctrl.Value := "Save"
 }
 
 ClampWindowPos(w, h, prefX, prefY) {

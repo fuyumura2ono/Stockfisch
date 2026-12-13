@@ -42,6 +42,7 @@
 #Include shared\Appraise.ahk
 #Include shared\Hotkeys.ahk
 #Include shared\BlackFairy.ahk
+#Include shared\HarpoonSpear.ahk
 #Include shared\Fish.ahk
 #Include shared\FishingTasks.ahk
 #Include shared\Recharge.ahk
@@ -89,6 +90,7 @@ HandleUnhandledError(err, mode) {
 ReleaseInputsOnExit(reason, code) {
     try ReleaseAllFishingMouse(true)
     try StopBlackFairyMacro()
+    try StopHarpoonSpearWatcher()
 }
 
 HandleSingleInstance()
@@ -184,6 +186,7 @@ Initialize() {
     SetTimer(MacroLoop, MAIN["update_rate"])
     SetTimer(RobloxAttachWatcher, ATTACH_WATCHER_INTERVAL_MS)
     SetTimer(RodWatcher, ROD_WATCH_INTERVAL_MS)
+    SyncHarpoonSpearWatcher()
 }
 
 ; Keeps the "Rod Equipped" label live after the initial rod has been committed: re-reads
