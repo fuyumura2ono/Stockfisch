@@ -840,12 +840,18 @@ UpdateMacroStatus(status := "", power := "", progress := "") {
             total := caught + lost
             successRate := total > 0 ? (caught / total) * 100.0 : 0.0
 
-            if IsSet(CaughtText) && CaughtText
+            if IsSet(CaughtText) && CaughtText {
                 CaughtText.Value := caught
-            if IsSet(LostText) && LostText
+                CaughtText.Redraw()
+            }
+            if IsSet(LostText) && LostText {
                 LostText.Value := lost
-            if IsSet(SuccessRateText) && SuccessRateText
+                LostText.Redraw()
+            }
+            if IsSet(SuccessRateText) && SuccessRateText {
                 SuccessRateText.Value := Format("{:.1f}%", successRate)
+                SuccessRateText.Redraw()
+            }
         }
     }
 }

@@ -50,7 +50,7 @@ CreateFishingMacro() {
         bellonaRightCompletionReached: false,
         castThreshold: 96.0,
         castWaitTimeoutMs: 15000,
-        fishingEndGraceMs: 100,
+        fishingEndGraceMs: 50,
         castStartedAt: 0,
         castReleasedAt: 0,
         castBarSeen: false,
@@ -156,7 +156,7 @@ InitializeCastCycle() {
     Macro.powerBarAddr := 0
     Macro.castThreshold := ResolveCastThreshold()
     Macro.castWaitTimeoutMs := Max(GetMinCastTimeoutMs(), MAIN["cast_timeout_ms"] + 0)
-    Macro.fishingEndGraceMs := 100
+    Macro.fishingEndGraceMs := 50
     Macro.shakingIntervalMs := MAIN["shake_interval_ms"]
     Macro.phase := "CASTING"
 
@@ -652,6 +652,7 @@ UpdateFishingPhase() {
     }
 
     if (Macro.completionReached) {
+        ResolveFishingOutcome()
         ReleaseMouse(true)
         Controller.Reset()
 
@@ -680,13 +681,7 @@ UpdateFishingPhase() {
         Macro.fishingLostAt := A_TickCount
 
     if ((A_TickCount - Macro.fishingLostAt) >= Macro.fishingEndGraceMs) {
-        if (!Macro.outcomeResolved) {
-            Macro.outcomeResolved := true
-            if (Macro.completionReached)
-                Macro.fishCaughtCount += 1
-            else
-                Macro.fishLostCount += 1
-        }
+        ResolveFishingOutcome()
         StopMacroCycle("DONE")
     }
 }
@@ -789,6 +784,7 @@ UpdateLullabyPhase() {
         Macro.completionReached := true
 
     if (Macro.completionReached) {
+        ResolveFishingOutcome()
         Controller.Reset()
         if (metronomeActive) {
             Macro.fishingLostAt := 0
@@ -806,15 +802,21 @@ UpdateLullabyPhase() {
         Macro.fishingLostAt := A_TickCount
 
     if ((A_TickCount - Macro.fishingLostAt) >= Macro.fishingEndGraceMs) {
-        if (!Macro.outcomeResolved) {
-            Macro.outcomeResolved := true
-            if (Macro.completionReached)
-                Macro.fishCaughtCount += 1
-            else
-                Macro.fishLostCount += 1
-        }
+        ResolveFishingOutcome()
         StopMacroCycle("DONE")
     }
+}
+
+ResolveFishingOutcome() {
+    global Macro
+
+    if (Macro.outcomeResolved)
+        return
+    Macro.outcomeResolved := true
+    if (Macro.completionReached)
+        Macro.fishCaughtCount += 1
+    else
+        Macro.fishLostCount += 1
 }
 
 ; The action delay the macro actually enforces this tick. Normally this is the
