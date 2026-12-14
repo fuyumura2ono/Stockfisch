@@ -31,19 +31,11 @@ global BOSS_FALLBACK_GRID_STEPS := 20
 global BOSS_FALLBACK_FISH_TIEBREAK := 0.05
 
 IsBossDodgeEnabled() {
-    global USERPREFS
-    if (!USERPREFS.Has("boss_dodge_enabled"))
-        return true
-    return USERPREFS["boss_dodge_enabled"] ? true : false
+    return IsHuntBossQuirksEnabled()
 }
 
 SetBossDodgeEnabled(enabled) {
-    global USERPREFS, SETTINGS
-
-    val := enabled ? 1 : 0
-    USERPREFS["boss_dodge_enabled"] := val
-    SETTINGS["user"]["boss_dodge_enabled"] := val
-    SaveSettingsFile()
+    SetHuntBossQuirksEnabled(enabled)
 }
 
 IsHuntBossQuirksEnabled() {
@@ -58,7 +50,9 @@ SetHuntBossQuirksEnabled(enabled) {
 
     val := enabled ? 1 : 0
     USERPREFS["hunt_boss_quirks_enabled"] := val
+    USERPREFS["boss_dodge_enabled"] := val
     SETTINGS["user"]["hunt_boss_quirks_enabled"] := val
+    SETTINGS["user"]["boss_dodge_enabled"] := val
     SaveSettingsFile()
 }
 
