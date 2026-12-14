@@ -46,18 +46,12 @@
 
 ---
 
-## Contributors
-
-- **feedyjk** — Creator, lead developer & tester
-- **Antigravity** — AI co-developer (Auto Terminus, Boss Dodge, Adaptive Rod, UI & debugging)
-- **[@anorexc](https://github.com/anorexc) & [@Invermatic1](https://github.com/Invermatic1)** — Upstream OpenMacro XTernal
-
 ## License & Copyright
 
 **Sorles** is a modified fork of **OpenMacro XTernal**.
 
 - Upstream Copyright © 2026 (`@anorexc`).
-- Modifications and new modules by `feedyjk` & `Antigravity`.
+- Modifications and new modules by `feedyjk`.
 
 Licensed under the **GNU Affero General Public License, version 3.0 only (AGPL-3.0-only)** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
