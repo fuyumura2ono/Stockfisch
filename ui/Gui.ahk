@@ -611,8 +611,8 @@ BuildCreditsTab(mg, pal, MainTab) {
     if FileExist(omLogoPath)
         mg.AddPicture("x26 y116 w42 h42 +Background" pal.surface, "HBITMAP:*" LoadHQBitmap(omLogoPath, 42, 42))
     mg.AddText("x82 y107 w310 h26 c" pal.text " +Background" pal.surface, "Sorles").SetFont("s14 bold")
-    mg.AddText("x82 y135 w310 h19 +0x80 c" pal.accent " +Background" pal.surface, "By feedyjk  |  Based on OpenMacro XTernal").SetFont("s9 bold")
-    mg.AddText("x82 y156 w310 h19 c" pal.subText " +Background" pal.surface, "Upstream by Misery & Shinkting (@anorexc)").SetFont("s8")
+    mg.AddText("x82 y135 w310 h19 +0x80 c" pal.accent " +Background" pal.surface, "By feedyjk  |  Co-developed with Antigravity").SetFont("s9 bold")
+    mg.AddText("x82 y156 w310 h19 c" pal.subText " +Background" pal.surface, "Based on OpenMacro XTernal (Misery & Shinkting)").SetFont("s8")
 
     MaterialCard(mg, 12, 204, 400, 266, "License & Legal Notice", pal)
     legalNotice := "Copyright (c) 2026 (@anorexc)`n`n"
