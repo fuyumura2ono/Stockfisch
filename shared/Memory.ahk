@@ -179,7 +179,7 @@ RunningRobloxBuild(pid) {
         return GetRunningRobloxVersionHash(pid)
     } catch as err {
         if (InStr(err.Message, "Version hash not found"))
-            _FlagBuildUnsupported("This Roblox install doesn't expose a build version (Microsoft Store Roblox?). Install Roblox from roblox.com to use XTernal.")
+            _FlagBuildUnsupported("This Roblox install doesn't expose a build version (Microsoft Store Roblox?). Install Roblox from roblox.com to use Sorles.")
         throw err
     }
 }

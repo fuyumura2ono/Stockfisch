@@ -83,7 +83,7 @@ BuildSummaryPayload() {
 
     runtimeMs := WebhookSession.startedAt ? (A_TickCount - WebhookSession.startedAt) : 0
 
-    headerText := "## XTernal Summary"
+    headerText := "## Sorles Summary"
     if (WEBHOOK["webhook_summary_session_time"])
         headerText .= "`n**Session runtime:** " FormatSessionRuntime(runtimeMs)
 

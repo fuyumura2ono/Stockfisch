@@ -468,7 +468,7 @@ class MaterialHeader {
         bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" HDR_H " Disabled", "HBITMAP:*" hbm)
         DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
 
-        iconPath := A_ScriptDir (this.pal.isDark ? "\images\OpenMacro.png" : "\images\OpenMacroBlack.png")
+        iconPath := A_ScriptDir "\images\Sorles.png"
         if FileExist(iconPath)
             guiObj.AddPicture("x" (x + 12) " y" (y + 9) " w" ICON_SIZE " h" ICON_SIZE " +Background" topHex, "HBITMAP:*" LoadHQBitmap(iconPath, ICON_SIZE, ICON_SIZE))
 

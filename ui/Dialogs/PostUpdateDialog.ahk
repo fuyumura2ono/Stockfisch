@@ -44,7 +44,7 @@ GetPostUpdateDialog(updatedVersion := "") {
     g.AddPicture("x10 y12 w23 h23 Icon234", "imageres.dll")
     Border(g, 10, 45, 380, 1, BorderColor)
 
-    g.AddText("x10 y60 w380 h20 c" TextColor, "XTernal has been updated and is ready to use.").SetFont("s10")
+    g.AddText("x10 y60 w380 h20 c" TextColor, "Sorles has been updated and is ready to use.").SetFont("s10")
     g.AddText("x10 y80 w380 h40 c" TextColor, "The macro restarted successfully after installing the new version.").SetFont("s10")
 
     CloseBtn := button(g, "Close", 10, 135, {

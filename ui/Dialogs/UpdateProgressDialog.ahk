@@ -46,7 +46,7 @@ UpdateProgress_Show(version) {
     BorderColor := APPEARANCE["border_color"]
 
     dlg := Gui("AlwaysOnTop +Border -SysMenu")
-    dlg.Title := "OpenMacro XTernal"
+    dlg.Title := "Sorles"
     dlg.BackColor := "0x" BgColor
     dlg.SetFont(, "Segoe UI")
 

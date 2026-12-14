@@ -123,8 +123,8 @@ HandleSingleInstance() {
 
     if IsUpdateInProgressElsewhere() {
         MsgBox(
-            "XTernal is updating right now and will open by itself in a moment.",
-            "OpenMacro XTernal",
+            "Sorles is updating right now and will open by itself in a moment.",
+            "Sorles",
             "T6 Iconi 0x40000"   ; auto-dismiss after 6s, info icon, always on top
         )
         ExitApp()
@@ -185,8 +185,8 @@ TryAutoStartTerminus() {
     }
     MAIN["terminus_mode_enabled"] := 1
     USERPREFS["terminus_auto_spam_enabled"] := 1
-    try WinMove(20, 20, , , "OpenMacro XTernal")
-    try WinMinimize("OpenMacro XTernal")
+    try WinMove(20, 20, , , "Sorles")
+    try WinMinimize("Sorles")
     EnsureRobloxForegroundCursor()
     MoveCursorToGameCentre()
     Macro.cycleEnabled := true
@@ -340,8 +340,8 @@ HandleStartupUpdate() {
                 "Auto-update suppressed after " rollbacks " rollbacks.")
             TrayTip("Updating to " remoteVersion " was rolled back " rollbacks
                 . " times, so automatic updates are paused for this version."
-                . " Please reinstall XTernal manually from openmacro.net.",
-                "OpenMacro XTernal")
+                . " Please reinstall Sorles manually from GitHub.",
+                "Sorles")
             return false
         }
         return StartUpdateWithProgress(remoteVersion, (msg) => StartApp())
