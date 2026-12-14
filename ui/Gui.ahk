@@ -115,10 +115,10 @@ BuildHomeTab(mg, pal, MainTab, state) {
 
     MainTab.UseTab(1)
     MaterialCard(mg, 12, 94, 400, 234, "Tuning Adjustments", pal, -1, 146)
-    autoAdaptSw := MaterialSwitch(mg, 252, 99, IsAutoAdaptEnabled(), pal.surface, pal)
+    autoAdaptSw := MaterialSwitch(mg, 260, 98, IsAutoAdaptEnabled(), pal.surface, pal)
     autoAdaptSw.OnEvent("Click", (ctrl, *) => SetAutoAdaptEnabled(ctrl.Value))
-    mg.AddText("x294 y100 w84 h18 c" pal.text " +Background" pal.surface, "Auto-Adapt").SetFont("s9 bold")
-    AddHelpBadge(mg, 382, 100, "Auto-Adapt", "Live-scales tracking from each rod's bar width, fish speed, and overshoots (learns across catches). Turn off for fixed manual sliders only.", pal)
+    mg.AddText("x302 y99 w78 h18 c" pal.text " +Background" pal.surface, "Auto-Adapt").SetFont("s9 bold")
+    AddHelpBadge(mg, 384, 99, "Auto-Adapt", "Live-scales tracking from each rod's bar width, fish speed, and overshoots (learns across catches). Turn off for fixed manual sliders only.", pal)
 
     tuningRows := [
         { key: "update_rate",         label: "Update rate",         fmt: "{:d}",   min: 1,    max: 35,   isInt: true,  dec: 0, range: "1 - 35",     title: "Update Rate",         tip: "Controls how often the macro updates balancing decisions (ms)." },
@@ -628,7 +628,7 @@ BuildCreditsTab(mg, pal, MainTab) {
         link.SetFont("s9 underline")
     licLink.OnEvent("Click", (*) => Run(A_ScriptDir "\LICENSE"))
     webLink.OnEvent("Click", (*) => Run("https://openmacro.net"))
-    dcLink.OnEvent("Click", (*) => Run("https://discord.gg/openmacro"))
+    dcLink.OnEvent("Click", (*) => Run("https://discord.gg/Ja5sH97tuK"))
 
     mg.AddText("x14 y480 w396 h18 Center c" pal.subText " +Background" pal.bg, "AGPL-3.0-only  |  100% Read-Only Memory").SetFont("s8")
 }

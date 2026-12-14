@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Forked from <a href="https://github.com/termx3/OpenMacro-XTernal">OpenMacro XTernal</a> (by <a href="https://github.com/anorexc">@anorexc</a> &amp; <a href="https://github.com/Invermatic1">@Invermatic1</a>).
+  Forked from <a href="https://github.com/termx3/OpenMacro-XTernal">OpenMacro XTernal</a> (by <a href="https://github.com/anorexc">@anorexc</a> &amp; <a href="https://github.com/Invermatic1">@Invermatic1</a>) · <a href="https://discord.gg/Ja5sH97tuK">Join Discord</a>
 </p>
 
 ---

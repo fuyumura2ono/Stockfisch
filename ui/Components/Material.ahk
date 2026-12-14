@@ -473,12 +473,14 @@ class MaterialHeader {
             guiObj.AddPicture("x" (x + 12) " y" (y + 9) " w" ICON_SIZE " h" ICON_SIZE " +Background" topHex, "HBITMAP:*" LoadHQBitmap(iconPath, ICON_SIZE, ICON_SIZE))
 
         guiObj.SetFont("s10 bold c" this.pal.text, "Segoe UI")
-        guiObj.AddText("x" (x + 38) " y" (y + 8) " w116 h20 +0x80 +BackgroundTrans", title)
+        guiObj.AddText("x" (x + 38) " y" (y + 8) " w62 h20 +0x80 +BackgroundTrans", title)
 
-        verHbm := CreateRoundedRectHBitmap(52, 18, 9, this.pal.tonal, "", 0, topHex)
-        guiObj.AddPicture("x" (x + 156) " y" (y + 10) " w52 h18 Disabled", "HBITMAP:*" verHbm)
+        verX := x + 102
+        verW := Max(56, Min(116, StrLen(versionText) * 7 + 16))
+        verHbm := CreateRoundedRectHBitmap(verW, 18, 9, this.pal.tonal, "", 0, topHex)
+        guiObj.AddPicture("x" verX " y" (y + 10) " w" verW " h18 Disabled", "HBITMAP:*" verHbm)
         guiObj.SetFont("s8 bold c" this.pal.accent, "Segoe UI")
-        guiObj.AddText("x" (x + 156) " y" (y + 10) " w52 h18 +0x200 Center +BackgroundTrans", versionText)
+        guiObj.AddText("x" verX " y" (y + 10) " w" verW " h18 +0x200 Center +BackgroundTrans", versionText)
 
         pillX := x + w - PILL_W - 10
         pillY := y + 7
