@@ -398,7 +398,7 @@ _GdipFillGradStrokeRounded(gfx, x, y, w, h, r, topHex, botHex, strokeHex, stroke
     DllCall("gdiplus\GdipDeletePath", "Ptr", path)
 }
 
-MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1) {
+MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1, titleWidth := -1) {
     static CARD_SHADOW_PX := 2.5
     if (!IsObject(pal))
         pal := GetMaterialPalette()
@@ -414,7 +414,8 @@ MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1) {
         barHbm := CreateRoundedRectHBitmap(3, 14, 2, pal.accent, "", 0, pal.surface)
         guiObj.AddPicture("x" (x + 12) " y" (y + 11) " w3 h14 Disabled", "HBITMAP:*" barHbm)
         guiObj.SetFont("s9 bold c" pal.accent, "Segoe UI")
-        guiObj.AddText("x" (x + 21) " y" (y + 9) " w" (w - 34) " h18 +0x80 +Background" pal.surface, title)
+        tw := (titleWidth > 0) ? titleWidth : (w - 34)
+        guiObj.AddText("x" (x + 21) " y" (y + 9) " w" tw " h18 +0x80 +Background" pal.surface, title)
     }
     guiObj.SetFont("s9 norm cDefault", "Segoe UI")
     return bgPic

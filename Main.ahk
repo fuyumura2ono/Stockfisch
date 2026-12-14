@@ -43,10 +43,14 @@
 #Include shared\Hotkeys.ahk
 #Include shared\BlackFairy.ahk
 #Include shared\HarpoonSpear.ahk
+#Include shared\RodRecorder.ahk
+#Include shared\AdaptiveRod.ahk
+#Include shared\BossDodge.ahk
 #Include shared\Fish.ahk
 #Include shared\FishingTasks.ahk
 #Include shared\Recharge.ahk
 #Include shared\AltarEnchant.ahk
+#Include shared\TerminusAuto.ahk
 #Include shared\Webhook.ahk
 #Include shared\Telemetry.ahk
 #Include shared\YouTube.ahk
@@ -78,6 +82,8 @@ HandleUnhandledError(err, mode) {
 
     try {
         Macro.cycleEnabled := false
+        Macro.stoppedByFault := true
+        Macro.lastFaultMessage := err.Message
         StopMacroCycle("OFF")
         UpdateMacroStatus("STOPPED: " err.Message, "---", "---")
     }
@@ -156,6 +162,36 @@ StartApp() {
 
     ShowPendingPostUpdateDialog()
     GetGui()
+    if (HasCliArg("--autostart-terminus"))
+        SetTimer(TryAutoStartTerminus, -1500)
+}
+
+HasCliArg(flag) {
+    for _, arg in A_Args {
+        if (arg = flag)
+            return true
+    }
+    return false
+}
+
+TryAutoStartTerminus() {
+    global Macro, ROD, USERPREFS, MAIN
+
+    if (Macro.phase != "OFF" && Macro.phase != "DONE" && Macro.phase != "FAILED")
+        return
+    if (!IsMemoryReady() || !IsInFischGame() || ROD = "") {
+        SetTimer(TryAutoStartTerminus, -1000)
+        return
+    }
+    MAIN["terminus_mode_enabled"] := 1
+    USERPREFS["terminus_auto_spam_enabled"] := 1
+    try WinMove(20, 20, , , "OpenMacro XTernal")
+    try WinMinimize("OpenMacro XTernal")
+    EnsureRobloxForegroundCursor()
+    MoveCursorToGameCentre()
+    Macro.cycleEnabled := true
+    StartBlackFairyMacro()
+    StartTerminusCycle()
 }
 
 Initialize() {

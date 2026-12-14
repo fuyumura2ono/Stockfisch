@@ -23,7 +23,7 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.2.63"
+FULL_VER        := "v0.2.64-beta.1"
 ; API bases are tried in order. The Cloudflare Worker forwards to openmacro.net from
 ; a domain outside it, for ISPs that DNS- or SNI-block openmacro.net. Updates try it
 ; first, so a blocked install can still reach the release that fixes it.
@@ -122,6 +122,7 @@ UPDATE          := SETTINGS["update"]
 MAIN            := SETTINGS["main"]
 MAIN["auto_appraise_enabled"] := 0
 MAIN["altar_enchant_enabled"] := 0
+MAIN["terminus_mode_enabled"] := 0
 ; User-specific state split out of `main` so configs (dumps of `main`) stay pure
 ; rod tuning and are safe to share: WEBHOOK = Discord webhook integration,
 ; USERPREFS = per-user/per-machine state (lullaby hunt target). See
@@ -335,7 +336,12 @@ GetDefaultSettings() {
         "black_fairy_enabled", 0,
         "harpoon_pull_enabled", 0,
         "harpoon_crystal_mode", 0,
-        "spear_stab_enabled", 0
+        "spear_stab_enabled", 0,
+        "rod_recorder_enabled", 0,
+        "auto_adapt_enabled", 1,
+        "boss_dodge_enabled", 1,
+        "hunt_boss_quirks_enabled", 1,
+        "terminus_auto_spam_enabled", 0
     )
 
     defaults["last_config"] := ""
@@ -367,6 +373,7 @@ GetObsoleteMainSettings() {
         "auto_appraise_retry_delay_ms",
         "auto_appraise_enabled",
         "altar_enchant_enabled",
+        "terminus_mode_enabled",
         "appraise_delay_ms",
         ; Moved to the `webhook`/`user` sections (schema split): obsolete in `main`
         ; and in config files, where their presence in shared configs was the bug.

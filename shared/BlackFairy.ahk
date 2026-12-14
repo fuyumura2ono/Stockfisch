@@ -144,25 +144,24 @@ PollBlackFairyMemory() {
 
     try {
         skillcheck := FindBlackFairySkillcheck()
+        if (!skillcheck) {
+            g_BfHandledAddr := 0
+            ClearBlackFairyIndicatorHistory()
+            if (g_BfFastMode)
+                SetBlackFairyPollRate(false)
+            return
+        }
+
+        if (skillcheck = g_BfHandledAddr || A_TickCount < g_BfCooldownUntil)
+            return
+
+        if (!g_BfFastMode)
+            SetBlackFairyPollRate(true)
+
+        ProcessBlackFairySkillcheck(skillcheck)
     } catch {
         return
     }
-
-    if (!skillcheck) {
-        g_BfHandledAddr := 0
-        ClearBlackFairyIndicatorHistory()
-        if (g_BfFastMode)
-            SetBlackFairyPollRate(false)
-        return
-    }
-
-    if (skillcheck = g_BfHandledAddr || A_TickCount < g_BfCooldownUntil)
-        return
-
-    if (!g_BfFastMode)
-        SetBlackFairyPollRate(true)
-
-    ProcessBlackFairySkillcheck(skillcheck)
 }
 
 ClearBlackFairyIndicatorHistory() {

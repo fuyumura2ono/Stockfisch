@@ -793,7 +793,7 @@ ExtractPureRodName(text) {
         if (line = "")
             continue
 
-        if (line = "Pinion's Aria" || RegExMatch(line, "i)\brod\b"))
+        if (line = "Pinion's Aria" || IsHalibutRodText(line) || RegExMatch(line, "i)\b(rod|harpoon|fairy|waraxe|melody|aria)\b"))
             return line
     }
 

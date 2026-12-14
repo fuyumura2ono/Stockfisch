@@ -37,6 +37,7 @@ global TELEMETRY_HEARTBEAT_INTERVAL := 300000        ; 5 minutes
 global TELEMETRY_HWID_SALT          := "openmacro-xternal-telemetry-v1"
 global g_TelemetryInstallId         := ""
 global g_TelemetryHwidHash          := ""
+global g_TelemetryAsyncReq          := 0
 
 InitTelemetry() {
     ; Prime identity now (cheap, cached) and arm the heartbeat. The first beat
@@ -47,11 +48,25 @@ InitTelemetry() {
     SetTimer(SendHeartbeat, -1500)
 }
 
+IsTelemetryMinigameBusy() {
+    global Macro
+    if (!IsSet(Macro) || !IsObject(Macro))
+        return false
+    p := Macro.phase
+    if (p = "FISHING" || p = "BELLONA" || p = "LULLABY" || p = "TRANQUILITY")
+        return true
+    return (p = "TERMINUS" && Macro.fishingStartedAt > 0)
+}
+
 SendHeartbeat() {
     global TELEMETRY_HEARTBEAT_INTERVAL
-    ; Re-arm as periodic (covers the initial one-shot -> steady cadence).
+    static BUSY_DEFER_MS := 15000
+    if (IsTelemetryMinigameBusy()) {
+        SetTimer(SendHeartbeat, -BUSY_DEFER_MS)
+        return
+    }
     SetTimer(SendHeartbeat, TELEMETRY_HEARTBEAT_INTERVAL)
-    try _TelemetryPost(_TelemetryEnvelope())
+    try _TelemetryPost(_TelemetryEnvelope(), true)
 }
 
 ; Fire-and-forget from the offsets-heal path. Dispatched onto a one-shot timer
@@ -81,7 +96,7 @@ _SendOffsetHealthNow(robloxVersion, fetchOk, versionMatch, readsOk, placeId, api
         "place_id",       (placeId = "") ? 0 : placeId + 0,
         "api_base",       apiBase
     )
-    try _TelemetryPost(env)
+    try _TelemetryPost(env, true)
 }
 
 ; Sent SYNCHRONOUSLY: on a successful update the app exits immediately after, so
@@ -96,7 +111,7 @@ SendUpdateTelemetry(fromVersion, toVersion, success, apiBase, errText) {
         "api_base",     apiBase,
         "error",        errText
     )
-    try _TelemetryPost(env)
+    try _TelemetryPost(env, false)
 }
 
 _TelemetryEnvelope() {
@@ -109,17 +124,21 @@ _TelemetryEnvelope() {
     )
 }
 
-_TelemetryPost(payloadMap) {
-    global XTERNAL_API_BASES
+_TelemetryPost(payloadMap, async := true) {
+    global XTERNAL_API_BASES, g_TelemetryAsyncReq
     body := JSON.stringify(payloadMap)
     for _, base in XTERNAL_API_BASES {
         try {
             req := ComObject("WinHttp.WinHttpRequest.5.1")
             req.SetTimeouts(5000, 5000, 5000, 8000)
-            req.Open("POST", base "/telemetry", false)
+            req.Open("POST", base "/telemetry", async ? true : false)
             req.SetRequestHeader("User-Agent", "OpenMacro-XTernal Telemetry")
             req.SetRequestHeader("Content-Type", "application/json")
             req.Send(body)
+            if (async) {
+                g_TelemetryAsyncReq := req
+                return true
+            }
             ; Any reply means this base is reachable; only a transport failure tries
             ; the next, so a rate-limited ping is not repeated through the proxy.
             return IsSuccessfulHttpStatus(req.Status)

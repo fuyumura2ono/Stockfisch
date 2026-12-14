@@ -1,0 +1,347 @@
+; ============================================================================
+;  OpenMacro XTernal
+;  SPDX-License-Identifier: AGPL-3.0-only
+;  SPDX-FileCopyrightText: (c) 2026 OpenMacro XTernal (@anorexc)
+;
+;  Copyright (c) 2026 (@anorexc).
+;  Licensed under the GNU Affero General Public License, version 3.0 ONLY.
+;  Full terms: see the LICENSE file in the project root, or
+;  https://www.gnu.org/licenses/agpl-3.0.txt
+;
+;  IF NO LICENSE FILE ACCOMPANIES THIS SOURCE, IT WAS REMOVED IN VIOLATION OF
+;  THE LICENSE. Its absence does NOT place this code in the public domain and
+;  does NOT waive any rights. This file remains copyrighted and AGPL-licensed.
+; ============================================================================
+#Requires AutoHotkey v2.0
+
+global ROD_DATA_DIR := APPDATA_DIR "\rod-data"
+global ROD_RECORDER_MAX_SAMPLES := 4000
+global ROD_RECORDER_BAR_FALLBACK_WIDTH := 0.20
+global ROD_RECORDER_ERR_DEADZONE := 0.005
+global ROD_RECORDER_MAX_CATCHES_PER_FILE := 50
+
+global g_RodRecSession := ""
+global g_RodRecFilePath := ""
+global g_RodRecCast := ""
+global g_RodRecCatchJsons := []
+global g_RodRecFilePart := 0
+global g_RodRecLastStamp := ""
+global RodRecorderStatusText := ""
+
+IsRodRecorderEnabled() {
+    global USERPREFS
+    return USERPREFS.Has("rod_recorder_enabled") && USERPREFS["rod_recorder_enabled"]
+}
+
+ShouldRecordRodData() {
+    return IsRodRecorderEnabled() || (IsTerminusModeRuntimeEnabled() && IsTerminusAutoSpamEnabled())
+}
+
+SetRodRecorderEnabled(enabled) {
+    global USERPREFS, SETTINGS
+
+    val := enabled ? 1 : 0
+    USERPREFS["rod_recorder_enabled"] := val
+    SETTINGS["user"]["rod_recorder_enabled"] := val
+    SaveSettingsFile()
+    if (!val)
+        ResetRodRecorderBuffers()
+    UpdateRodRecorderStatusUi()
+}
+
+OpenRodDataFolder() {
+    EnsureRodDataDir()
+    Run("explorer.exe `"" ROD_DATA_DIR "`"")
+}
+
+EnsureRodDataDir() {
+    global ROD_DATA_DIR
+    if (!DirExist(ROD_DATA_DIR))
+        DirCreate(ROD_DATA_DIR)
+}
+
+ResetRodRecorderBuffers() {
+    global g_RodRecCast
+    g_RodRecCast := ""
+}
+
+RecorderBeginCast() {
+    global g_RodRecCast, Macro
+
+    if (!ShouldRecordRodData()) {
+        g_RodRecCast := ""
+        return
+    }
+    g_RodRecCast := {
+        rod: ResolveCurrentRodForRecorder(),
+        castStartedAt: Macro.castStartedAt,
+        shakeCount: 0,
+        barWidth: 0.0,
+        liveBarWidth: 0.0,
+        minBarWidth: 0.0,
+        fishWidth: 0.0,
+        lastFishPos: "",
+        lastBarPos: "",
+        lastProgress: "",
+        lastErrorSign: 0,
+        overshoots: 0,
+        edgeHits: 0,
+        inBarTicks: 0,
+        holdTicks: 0,
+        sumAbsError: 0.0,
+        maxAbsError: 0.0,
+        maxBarSpeed: 0.0,
+        maxFishSpeed: 0.0,
+        samples: []
+    }
+}
+
+RecorderCountShake() {
+    global g_RodRecCast
+    if (IsObject(g_RodRecCast))
+        g_RodRecCast.shakeCount += 1
+}
+
+RecorderSampleTick(ctx, fishPos, barPos, progress, isHolding) {
+    global g_RodRecCast, Macro, MAIN, ROD_RECORDER_MAX_SAMPLES, ROD_RECORDER_BAR_FALLBACK_WIDTH
+
+    if (!ShouldRecordRodData() || !IsObject(g_RodRecCast))
+        return
+    if (g_RodRecCast.samples.Length >= ROD_RECORDER_MAX_SAMPLES)
+        return
+
+    RecorderCaptureFrameWidths(ctx)
+    barSpeed := IsNumber(g_RodRecCast.lastBarPos) ? Abs(barPos - g_RodRecCast.lastBarPos) : 0.0
+    fishSpeed := IsNumber(g_RodRecCast.lastFishPos) ? Abs(fishPos - g_RodRecCast.lastFishPos) : 0.0
+    g_RodRecCast.lastBarPos := barPos
+    g_RodRecCast.lastFishPos := fishPos
+    if (progress != "")
+        g_RodRecCast.lastProgress := progress
+
+    err := fishPos - barPos
+    absErr := Abs(err)
+    bwRef := (g_RodRecCast.liveBarWidth > 0 ? g_RodRecCast.liveBarWidth : (g_RodRecCast.barWidth > 0 ? g_RodRecCast.barWidth : ROD_RECORDER_BAR_FALLBACK_WIDTH))
+    halfW := bwRef / 2.0
+    RecorderUpdateMetrics(err, absErr, halfW, barPos, barSpeed, fishSpeed, isHolding)
+
+    tMs := Macro.fishingStartedAt ? (A_TickCount - Macro.fishingStartedAt) : 0
+    progVal := (progress = "" ? 0.0 : Round(progress + 0.0, 1))
+    g_RodRecCast.samples.Push([tMs, Round(fishPos, 4), Round(barPos, 4), progVal, isHolding ? 1 : 0])
+}
+
+RecorderCaptureFrameWidths(ctx) {
+    global g_RodRecCast
+
+    if (!IsObject(ctx))
+        return
+    if (ctx.playerbar) {
+        try {
+            bSize := ReadFrameSize(ctx.playerbar)
+            if (IsReasonableGuiScale(bSize.X) && bSize.X > 0.02 && bSize.X < 0.95) {
+                bw := Round(bSize.X, 4)
+                if (g_RodRecCast.barWidth <= 0)
+                    g_RodRecCast.barWidth := bw
+                g_RodRecCast.liveBarWidth := bw
+                if (g_RodRecCast.minBarWidth <= 0 || bw < g_RodRecCast.minBarWidth)
+                    g_RodRecCast.minBarWidth := bw
+            }
+        }
+    }
+    if (g_RodRecCast.fishWidth <= 0 && ctx.fish) {
+        try {
+            fSize := ReadFrameSize(ctx.fish)
+            if (IsReasonableGuiScale(fSize.X) && fSize.X > 0)
+                g_RodRecCast.fishWidth := Round(fSize.X, 4)
+        }
+    }
+}
+
+RecorderUpdateMetrics(err, absErr, halfW, barPos, barSpeed, fishSpeed, isHolding) {
+    global g_RodRecCast, MAIN, ROD_RECORDER_ERR_DEADZONE
+
+    g_RodRecCast.sumAbsError += absErr
+    if (absErr > g_RodRecCast.maxAbsError)
+        g_RodRecCast.maxAbsError := absErr
+    if (absErr <= halfW)
+        g_RodRecCast.inBarTicks += 1
+    if (isHolding)
+        g_RodRecCast.holdTicks += 1
+    if (barSpeed > g_RodRecCast.maxBarSpeed)
+        g_RodRecCast.maxBarSpeed := barSpeed
+    if (fishSpeed > g_RodRecCast.maxFishSpeed)
+        g_RodRecCast.maxFishSpeed := fishSpeed
+
+    edgeMargin := MAIN["edge_boundary"] + 0.0
+    if (barPos < edgeMargin || barPos > (1.0 - edgeMargin))
+        g_RodRecCast.edgeHits += 1
+
+    sign := (err > ROD_RECORDER_ERR_DEADZONE) ? 1 : ((err < -ROD_RECORDER_ERR_DEADZONE) ? -1 : 0)
+    if (sign != 0 && g_RodRecCast.lastErrorSign != 0 && sign != g_RodRecCast.lastErrorSign)
+        g_RodRecCast.overshoots += 1
+    if (sign != 0)
+        g_RodRecCast.lastErrorSign := sign
+}
+
+RecorderFinishCatch(outcome, finalProgress := "") {
+    global g_RodRecCast, Macro, Controller
+
+    if (!ShouldRecordRodData() || !IsObject(g_RodRecCast)) {
+        g_RodRecCast := ""
+        return
+    }
+    if (g_RodRecCast.samples.Length = 0) {
+        g_RodRecCast := ""
+        return
+    }
+
+    currentRod := ResolveCurrentRodForRecorder()
+    if (currentRod != "" && currentRod != "Unknown")
+        g_RodRecCast.rod := currentRod
+
+    EnsureRodSessionInitialized(g_RodRecCast.rod)
+    rec := BuildCatchRecord(g_RodRecCast, outcome, finalProgress)
+    g_RodRecSession["catches"].Push(rec)
+    g_RodRecCatchJsons.Push(JSON.stringify(rec))
+    g_RodRecCast := ""
+    FlushRodSessionToDisk()
+    UpdateRodRecorderStatusUi()
+}
+
+ResolveCurrentRodForRecorder() {
+    global ROD
+
+    if (IsMemoryReady() && IsInFischGame()) {
+        try ReadHotbarRodNow()
+        try {
+            equipped := GetEquippedToolName()
+            pure := ExtractPureRodName(equipped)
+            if (pure != "")
+                return pure
+        }
+    }
+    return (ROD != "" ? ROD : "Unknown")
+}
+
+BuildCatchRecord(c, outcome, finalProgress) {
+    global Macro, Controller
+
+    n := Max(1, c.samples.Length)
+    prog := (finalProgress != "" ? finalProgress : (c.lastProgress != "" ? c.lastProgress : 0))
+    castHold := (Macro.castReleasedAt && c.castStartedAt) ? (Macro.castReleasedAt - c.castStartedAt) : 0
+    biteWait := (Macro.fishingStartedAt && Macro.castReleasedAt) ? (Macro.fishingStartedAt - Macro.castReleasedAt) : 0
+    reelMs := Macro.fishingStartedAt ? (A_TickCount - Macro.fishingStartedAt) : 0
+
+    return Map(
+        "index", g_RodRecSession["catches"].Length + 1,
+        "rod", c.rod,
+        "controller", IsObject(Controller) ? Controller.__Class : "Unknown",
+        "outcome", outcome,
+        "final_progress", Round(prog + 0.0, 1),
+        "bar_width", c.barWidth,
+        "min_bar_width", c.minBarWidth,
+        "fish_width", c.fishWidth,
+        "timings_ms", Map("cast_hold", castHold, "bite_wait", biteWait, "reel_duration", reelMs, "shake_count", c.shakeCount),
+        "tuning", SnapshotRodTuning(),
+        "metrics", Map(
+            "sample_count", c.samples.Length,
+            "avg_abs_error", Round(c.sumAbsError / n, 4),
+            "max_abs_error", Round(c.maxAbsError, 4),
+            "in_bar_pct", Round((c.inBarTicks / n) * 100.0, 1),
+            "overshoots", c.overshoots,
+            "edge_hits", c.edgeHits,
+            "hold_ratio", Round(c.holdTicks / n, 3),
+            "max_bar_speed", Round(c.maxBarSpeed, 4),
+            "max_fish_speed", Round(c.maxFishSpeed, 4)
+        ),
+        "samples", c.samples
+    )
+}
+
+SnapshotRodTuning() {
+    global MAIN
+    snap := Map()
+    for _, key in ["update_rate", "prediction_strength", "neutral_duty_cycle", "close_threshold", "velocity_damping", "proportional_gain", "derivative_gain", "edge_boundary", "fishing_action_delay_ms", "completion_threshold", "resilience", "cast_mode"] {
+        if (MAIN.Has(key))
+            snap[key] := MAIN[key]
+    }
+    return snap
+}
+
+EnsureRodSessionInitialized(rodName) {
+    global g_RodRecSession, g_RodRecFilePath, g_RodRecCatchJsons, FULL_VER, ROD_DATA_DIR
+    global ROD_RECORDER_MAX_CATCHES_PER_FILE, g_RodRecFilePart, g_RodRecLastStamp
+
+    safeRod := RegExReplace(rodName, "[^A-Za-z0-9_-]+", "_")
+    safeRod := Trim(safeRod, "_")
+    if (safeRod = "")
+        safeRod := "Unknown"
+
+    if (IsObject(g_RodRecSession) && g_RodRecSession["rod"] = rodName && g_RodRecFilePath != "" && g_RodRecSession["catches"].Length < ROD_RECORDER_MAX_CATCHES_PER_FILE)
+        return
+
+    EnsureRodDataDir()
+    stamp := FormatTime(, "yyyyMMdd_HHmmss")
+    if (stamp = g_RodRecLastStamp) {
+        g_RodRecFilePart += 1
+    } else {
+        g_RodRecLastStamp := stamp
+        g_RodRecFilePart := 1
+    }
+    suffix := (g_RodRecFilePart > 1 ? "_p" g_RodRecFilePart : "")
+    g_RodRecFilePath := ROD_DATA_DIR "\" safeRod "_" stamp suffix ".json"
+    g_RodRecCatchJsons := []
+    g_RodRecSession := Map(
+        "version", FULL_VER,
+        "rod", rodName,
+        "started_at", FormatTime(, "yyyy-MM-dd HH:mm:ss"),
+        "sample_fields", ["t_ms", "fish_x", "bar_x", "progress", "hold"],
+        "catches", []
+    )
+}
+
+FlushRodSessionToDisk() {
+    global g_RodRecSession, g_RodRecFilePath, g_RodRecCatchJsons
+
+    if (!IsObject(g_RodRecSession) || g_RodRecFilePath = "")
+        return false
+    try {
+        ; Serialize each catch once (O(1) per stage) so 25-stage Terminus runs stay hitch-free.
+        if (g_RodRecCatchJsons.Length = g_RodRecSession["catches"].Length && g_RodRecCatchJsons.Length > 0) {
+            hdr := Map(
+                "version", g_RodRecSession["version"],
+                "rod", g_RodRecSession["rod"],
+                "started_at", g_RodRecSession["started_at"],
+                "sample_fields", g_RodRecSession["sample_fields"]
+            )
+            prefix := RTrim(JSON.stringify(hdr, 2), " `t`r`n}")
+            joined := ""
+            for idx, item in g_RodRecCatchJsons
+                joined .= (idx > 1 ? ",`n    " : "`n    ") item
+            payload := prefix ",`n  `"catches`": [" joined "`n  ]`n}"
+        } else {
+            payload := JSON.stringify(g_RodRecSession)
+        }
+        file := FileOpen(g_RodRecFilePath, "w", "UTF-8")
+        file.Write(payload)
+        file.Close()
+        return true
+    } catch {
+        return false
+    }
+}
+
+UpdateRodRecorderStatusUi() {
+    global RodRecorderStatusText, g_RodRecSession
+
+    if !(IsSet(RodRecorderStatusText) && RodRecorderStatusText)
+        return
+    if (!ShouldRecordRodData()) {
+        RodRecorderStatusText.Value := "Status: Off (enable to log catches to JSON)"
+        return
+    }
+    count := IsObject(g_RodRecSession) ? g_RodRecSession["catches"].Length : 0
+    rod := IsObject(g_RodRecSession) ? g_RodRecSession["rod"] : "Waiting for catch..."
+    RodRecorderStatusText.Value := count > 0
+        ? "Status: Recording (" count " saved for " rod ")"
+        : "Status: Armed (waiting for first reel)"
+}

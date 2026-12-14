@@ -1,0 +1,634 @@
+; ============================================================================
+;  OpenMacro XTernal
+;  SPDX-License-Identifier: AGPL-3.0-only
+;  SPDX-FileCopyrightText: (c) 2026 OpenMacro XTernal (@anorexc)
+;
+;  Copyright (c) 2026 (@anorexc).
+;  Licensed under the GNU Affero General Public License, version 3.0 ONLY.
+;  Full terms: see the LICENSE file in the project root, or
+;  https://www.gnu.org/licenses/agpl-3.0.txt
+;
+;  IF NO LICENSE FILE ACCOMPANIES THIS SOURCE, IT WAS REMOVED IN VIOLATION OF
+;  THE LICENSE. Its absence does NOT place this code in the public domain and
+;  does NOT waive any rights. This file remains copyrighted and AGPL-licensed.
+; ============================================================================
+#Requires AutoHotkey v2.0
+
+global TERMINUS_ITEM_NAME := "Terminus"
+global TERMINUS_SEARCH_QUERY := "terminus"
+global TERMINUS_REOPEN_IDLE_MS := 2800
+global TERMINUS_LOBBY_VISIBLE_MS := 1200
+global TERMINUS_STEP_TIMEOUT_MS := 1500
+global TERMINUS_USE_RETRY_MS := 1400
+global TERMINUS_SEARCH_SETTLE_MS := 450
+global TERMINUS_EMPTY_SEARCH_TIMEOUT_MS := 1800
+global TERMINUS_KEY_GAP_MS := 45
+global TERMINUS_MAX_RETRIES := 5
+global TERMINUS_DEEP_POLL_MS := 250
+global TERMINUS_DEEP_MAX_DEPTH := 8
+global TERMINUS_DEEP_MAX_NODES := 500
+global TERMINUS_DEEP_LOG_PATH := ROD_DATA_DIR "\terminus_deep_ui.log"
+global g_TerminusAuto := CreateTerminusAutoState()
+
+IsTerminusAutoSpamEnabled() {
+    global USERPREFS
+    return USERPREFS.Has("terminus_auto_spam_enabled") && USERPREFS["terminus_auto_spam_enabled"] ? true : false
+}
+
+SetTerminusAutoSpamEnabled(enabled) {
+    global USERPREFS, SETTINGS, MAIN
+    global TerminusModeToggle, AutoAppraise, AltarEnchantToggle
+
+    val := enabled ? 1 : 0
+    USERPREFS["terminus_auto_spam_enabled"] := val
+    SETTINGS["user"]["terminus_auto_spam_enabled"] := val
+    SaveSettingsFile()
+    if (!val)
+        return
+
+    MAIN["terminus_mode_enabled"] := 1
+    MAIN["auto_appraise_enabled"] := 0
+    MAIN["altar_enchant_enabled"] := 0
+    if (IsSet(TerminusModeToggle) && TerminusModeToggle)
+        TerminusModeToggle.Value := 1
+    if (IsSet(AutoAppraise) && AutoAppraise)
+        AutoAppraise.Value := 0
+    if (IsSet(AltarEnchantToggle) && AltarEnchantToggle)
+        AltarEnchantToggle.Value := 0
+}
+
+CreateTerminusAutoState() {
+    return {
+        state: "IDLE",
+        stateSince: 0,
+        idleSince: 0,
+        lobbyReadySince: 0,
+        runCount: 0,
+        stageIdx: 0,
+        retries: 0,
+        hotbarTried: false,
+        searchTyped: false,
+        searchBox: 0,
+        keys: [],
+        lastKeyAt: 0,
+        lastUseAt: 0,
+        lastDeepPollAt: 0,
+        stageSeenPaths: Map(),
+        statusText: ""
+    }
+}
+
+ResetTerminusAutoState() {
+    global g_TerminusAuto
+    g_TerminusAuto := CreateTerminusAutoState()
+}
+
+SetTerminusAutoState(newState, statusMsg := "") {
+    global g_TerminusAuto
+
+    g_TerminusAuto.state := newState
+    g_TerminusAuto.stateSince := A_TickCount
+    if (statusMsg != "") {
+        g_TerminusAuto.statusText := statusMsg
+        UpdateMacroStatus("TERMINUS " statusMsg, "---", "---")
+    }
+}
+
+OnTerminusMinigameActive() {
+    global g_TerminusAuto
+
+    g_TerminusAuto.idleSince := 0
+    g_TerminusAuto.lobbyReadySince := 0
+    g_TerminusAuto.state := "IDLE"
+    g_TerminusAuto.retries := 0
+    g_TerminusAuto.statusText := ""
+}
+
+IsTerminusLobbyReady() {
+    hotbar := GetHotbarGui()
+    if (!hotbar)
+        return false
+    return IsGuiChainVisible(hotbar)
+}
+
+IsHoldingTerminusItem() {
+    global TERMINUS_SEARCH_QUERY
+
+    name := StrLower(Trim(GetEquippedToolName()))
+    if (name = "")
+        return false
+    return (name = TERMINUS_SEARCH_QUERY || InStr(name, TERMINUS_SEARCH_QUERY)) ? true : false
+}
+
+FindHotbarTerminusSlot() {
+    global TERMINUS_SEARCH_QUERY
+
+    hotbar := GetHotbarGui()
+    if (!hotbar)
+        return ""
+
+    partialSlot := ""
+    for itemAddr in ReadChildren(hotbar) {
+        if (ReadClassName(itemAddr) != "ImageButton" || ReadInstanceName(itemAddr) != "ItemTemplate")
+            continue
+
+        itemName := StrLower(Trim(ReadHotbarItemName(itemAddr)))
+        if (itemName = "")
+            continue
+        slotKey := ReadHotbarItemSlotKey(itemAddr)
+        if (slotKey = "")
+            continue
+        if (itemName = TERMINUS_SEARCH_QUERY)
+            return slotKey
+        if (partialSlot = "" && InStr(itemName, TERMINUS_SEARCH_QUERY))
+            partialSlot := slotKey
+    }
+    return partialSlot
+}
+
+FindTerminusInventoryTile(tiles) {
+    global TERMINUS_SEARCH_QUERY
+
+    partialAddr := 0
+    for tile in tiles {
+        name := StrLower(Trim(tile.name))
+        if (name = "")
+            continue
+        if (name = TERMINUS_SEARCH_QUERY)
+            return tile.addr
+        if (!partialAddr && InStr(name, TERMINUS_SEARCH_QUERY))
+            partialAddr := tile.addr
+    }
+    return partialAddr
+}
+
+ToggleTerminusInventory() {
+    global INVENTORY_TOGGLE_KEY
+    ReleaseFocusedTextBox()
+    SendInput(INVENTORY_TOGGLE_KEY)
+}
+
+CloseTerminusInventoryIfOpen() {
+    if (!GetOpenInventory())
+        return false
+    ToggleTerminusInventory()
+    return true
+}
+
+UpdateTerminusAutoSpam() {
+    global g_TerminusAuto
+
+    if (!g_TerminusAuto.idleSince)
+        g_TerminusAuto.idleSince := A_TickCount
+
+    switch g_TerminusAuto.state {
+        case "IDLE": UpdateTerminusAutoIdle()
+        case "PREPARE": UpdateTerminusAutoPrepare()
+        case "OPEN": UpdateTerminusAutoOpen()
+        case "SEARCH": UpdateTerminusAutoSearch()
+        case "TYPE": UpdateTerminusAutoType()
+        case "TYPING": UpdateTerminusAutoTyping()
+        case "PICK": UpdateTerminusAutoPick()
+        case "EQUIP": UpdateTerminusAutoEquip()
+        case "USE": UpdateTerminusAutoUse()
+    }
+}
+
+UpdateTerminusAutoIdle() {
+    global g_TerminusAuto, Macro, TERMINUS_REOPEN_IDLE_MS, TERMINUS_LOBBY_VISIBLE_MS
+
+    if (!IsTerminusLobbyReady()) {
+        g_TerminusAuto.lobbyReadySince := 0
+        if ((A_TickCount - g_TerminusAuto.idleSince) >= TERMINUS_REOPEN_IDLE_MS) {
+            Macro.hotbarAddr := 0
+            Macro.inventoryAddr := 0
+        }
+        return
+    }
+    if (!g_TerminusAuto.lobbyReadySince)
+        g_TerminusAuto.lobbyReadySince := A_TickCount
+
+    now := A_TickCount
+    if ((now - g_TerminusAuto.idleSince) < TERMINUS_REOPEN_IDLE_MS)
+        return
+    if ((now - g_TerminusAuto.lobbyReadySince) < TERMINUS_LOBBY_VISIBLE_MS)
+        return
+
+    g_TerminusAuto.runCount += 1
+    g_TerminusAuto.stageIdx := 0
+    g_TerminusAuto.retries := 0
+    g_TerminusAuto.hotbarTried := false
+    g_TerminusAuto.searchTyped := false
+    SetTerminusAutoState("PREPARE", "Run #" g_TerminusAuto.runCount)
+}
+
+UpdateTerminusAutoPrepare() {
+    global g_TerminusAuto
+
+    if (IsHoldingTerminusItem()) {
+        CloseTerminusInventoryIfOpen()
+        g_TerminusAuto.lastUseAt := 0
+        SetTerminusAutoState("USE", "Using")
+        return
+    }
+
+    if (!g_TerminusAuto.hotbarTried) {
+        slotKey := FindHotbarTerminusSlot()
+        if (slotKey != "") {
+            g_TerminusAuto.hotbarTried := true
+            SelectHotbarSlot(slotKey)
+            g_TerminusAuto.stateSince := A_TickCount
+            return
+        }
+    } else if ((A_TickCount - g_TerminusAuto.stateSince) < 350) {
+        return
+    }
+
+    if (!GetOpenInventory())
+        ToggleTerminusInventory()
+    SetTerminusAutoState("OPEN", "Opening Bag")
+}
+
+UpdateTerminusAutoOpen() {
+    global g_TerminusAuto, TERMINUS_STEP_TIMEOUT_MS, TERMINUS_MAX_RETRIES
+
+    if (GetOpenInventory()) {
+        SetTerminusAutoState(g_TerminusAuto.searchTyped ? "PICK" : "SEARCH")
+        return
+    }
+    if ((A_TickCount - g_TerminusAuto.stateSince) < TERMINUS_STEP_TIMEOUT_MS)
+        return
+
+    g_TerminusAuto.retries += 1
+    if (g_TerminusAuto.retries > TERMINUS_MAX_RETRIES) {
+        StopTerminusAutoSpam("Stopped: Could not open inventory.")
+        return
+    }
+    ToggleTerminusInventory()
+    SetTerminusAutoState("OPEN")
+}
+
+UpdateTerminusAutoSearch() {
+    global g_TerminusAuto, TERMINUS_STEP_TIMEOUT_MS, TERMINUS_MAX_RETRIES
+
+    inv := GetOpenInventory()
+    if (!inv) {
+        SetTerminusAutoState("OPEN")
+        return
+    }
+
+    searchBox := FindChildPath(inv, ["Topbar", "Search", "TextBox"])
+    if (searchBox) {
+        g_TerminusAuto.searchBox := searchBox
+        ClickGuiObject(searchBox)
+        SetTerminusAutoState("TYPE", "Searching")
+        return
+    }
+
+    if ((A_TickCount - g_TerminusAuto.stateSince) < TERMINUS_STEP_TIMEOUT_MS)
+        return
+    g_TerminusAuto.retries += 1
+    if (g_TerminusAuto.retries > TERMINUS_MAX_RETRIES) {
+        StopTerminusAutoSpam("Stopped: Search box not found.")
+        return
+    }
+    SetTerminusAutoState("SEARCH")
+}
+
+UpdateTerminusAutoType() {
+    global g_TerminusAuto, TERMINUS_SEARCH_QUERY, TERMINUS_STEP_TIMEOUT_MS, TERMINUS_MAX_RETRIES
+
+    if (GetFocusedTextBox() = g_TerminusAuto.searchBox) {
+        g_TerminusAuto.keys := BuildAltarSearchKeys(TERMINUS_SEARCH_QUERY)
+        g_TerminusAuto.lastKeyAt := 0
+        SetTerminusAutoState("TYPING")
+        return
+    }
+    if ((A_TickCount - g_TerminusAuto.stateSince) < TERMINUS_STEP_TIMEOUT_MS)
+        return
+
+    g_TerminusAuto.retries += 1
+    if (g_TerminusAuto.retries > TERMINUS_MAX_RETRIES) {
+        StopTerminusAutoSpam("Stopped: Search box lost focus.")
+        return
+    }
+    SetTerminusAutoState("SEARCH")
+}
+
+UpdateTerminusAutoTyping() {
+    global g_TerminusAuto, TERMINUS_KEY_GAP_MS
+
+    if ((A_TickCount - g_TerminusAuto.lastKeyAt) < TERMINUS_KEY_GAP_MS)
+        return
+    if (GetFocusedTextBox() != g_TerminusAuto.searchBox) {
+        g_TerminusAuto.searchTyped := false
+        SetTerminusAutoState("SEARCH")
+        return
+    }
+    if (g_TerminusAuto.keys.Length = 0) {
+        g_TerminusAuto.searchTyped := true
+        ReleaseFocusedTextBox()
+        SetTerminusAutoState("PICK")
+        return
+    }
+
+    key := g_TerminusAuto.keys.RemoveAt(1)
+    if (key.HasOwnProp("text"))
+        SendText(key.text)
+    else
+        SendInput(key.keys)
+    g_TerminusAuto.lastKeyAt := A_TickCount
+}
+
+UpdateTerminusAutoPick() {
+    global g_TerminusAuto, TERMINUS_SEARCH_SETTLE_MS, TERMINUS_EMPTY_SEARCH_TIMEOUT_MS
+
+    inv := GetOpenInventory()
+    if (!inv) {
+        SetTerminusAutoState("OPEN")
+        return
+    }
+    if ((A_TickCount - g_TerminusAuto.stateSince) < TERMINUS_SEARCH_SETTLE_MS)
+        return
+
+    container := FindChildPath(inv, ["itemContainer"])
+    if (!container) {
+        StopTerminusAutoSpam("Stopped: Inventory items not found.")
+        return
+    }
+    tiles := ReadShownInventoryTiles(container)
+    tileAddr := FindTerminusInventoryTile(tiles)
+    if (tileAddr) {
+        ClickInventoryTile(tileAddr, container)
+        SetTerminusAutoState("EQUIP", "Equipping")
+        return
+    }
+
+    if ((A_TickCount - g_TerminusAuto.stateSince) >= TERMINUS_EMPTY_SEARCH_TIMEOUT_MS) {
+        CloseTerminusInventoryIfOpen()
+        StopTerminusAutoSpam("Stopped: No Terminus item found.")
+    }
+}
+
+UpdateTerminusAutoEquip() {
+    global g_TerminusAuto, TERMINUS_STEP_TIMEOUT_MS, TERMINUS_MAX_RETRIES
+
+    if (IsHoldingTerminusItem()) {
+        CloseTerminusInventoryIfOpen()
+        g_TerminusAuto.lastUseAt := 0
+        SetTerminusAutoState("USE", "Using")
+        return
+    }
+    if ((A_TickCount - g_TerminusAuto.stateSince) < TERMINUS_STEP_TIMEOUT_MS)
+        return
+
+    g_TerminusAuto.retries += 1
+    if (g_TerminusAuto.retries > TERMINUS_MAX_RETRIES) {
+        StopTerminusAutoSpam("Stopped: Failed to equip Terminus.")
+        return
+    }
+    SetTerminusAutoState("PICK")
+}
+
+UpdateTerminusAutoUse() {
+    global g_TerminusAuto, TERMINUS_USE_RETRY_MS, TERMINUS_MAX_RETRIES
+
+    if (CloseTerminusInventoryIfOpen())
+        return
+    if (!IsHoldingTerminusItem()) {
+        SetTerminusAutoState("PREPARE")
+        return
+    }
+    if (g_TerminusAuto.lastUseAt && (A_TickCount - g_TerminusAuto.lastUseAt) < TERMINUS_USE_RETRY_MS)
+        return
+
+    g_TerminusAuto.retries += 1
+    if (g_TerminusAuto.retries > TERMINUS_MAX_RETRIES) {
+        StopTerminusAutoSpam("Stopped: Terminus did not start.")
+        return
+    }
+    EnsureRobloxForegroundCursor()
+    MoveCursorToGameCentre()
+    Click()
+    g_TerminusAuto.lastUseAt := A_TickCount
+}
+
+StopTerminusAutoSpam(reason) {
+    global Macro
+
+    AppendTerminusDeepLog("=== [" FormatTime(, "yyyy-MM-dd HH:mm:ss") "] " reason " ===")
+    Macro.stoppedByFault := true
+    Macro.lastFaultMessage := reason
+    StopMacroCycle("OFF")
+    UpdateMacroStatus(reason, "---", "---")
+}
+
+AppendTerminusDeepLog(text) {
+    global TERMINUS_DEEP_LOG_PATH
+
+    if (text = "")
+        return
+    EnsureRodDataDir()
+    try FileAppend(text "`n", TERMINUS_DEEP_LOG_PATH, "UTF-8")
+}
+
+IsTerminusCosmeticClass(cls) {
+    static skip := Map(
+        "UIStroke", 1, "UICorner", 1, "UIGradient", 1, "UIPadding", 1,
+        "UIListLayout", 1, "UIAspectRatioConstraint", 1, "UIGridLayout", 1,
+        "UIScale", 1, "UISizeConstraint", 1, "UITextSizeConstraint", 1
+    )
+    return skip.Has(cls)
+}
+
+SanitizeTerminusLogText(txt) {
+    txt := StrReplace(txt, "`r", " ")
+    txt := StrReplace(txt, "`n", " ")
+    txt := RegExReplace(txt, "\s+", " ")
+    return SubStr(Trim(txt), 1, 80)
+}
+
+ReadTerminusBannerText() {
+    playerGui := FindPlayerGui()
+    if (!playerGui)
+        return ""
+
+    queue := [playerGui]
+    idx := 1
+    while (idx <= queue.Length && idx <= 250) {
+        cur := queue[idx]
+        idx += 1
+        try {
+            cls := ReadClassName(cur)
+            if (idx > 2 && !IsScreenGuiOrVisibleObject(cur))
+                continue
+            if (cls = "TextLabel") {
+                txt := SanitizeTerminusLogText(ReadGuiText(cur))
+                if (txt != "" && (RegExMatch(txt, "\d+\s*/\s*25") || (InStr(StrLower(txt), "terminus") && !InStr(StrLower(txt), "interact to start"))))
+                    return txt
+            }
+            for ch in ReadChildren(cur)
+                queue.Push(ch)
+        }
+    }
+    return ""
+}
+
+LogTerminusStageStart(activePhase) {
+    global g_TerminusAuto, ROD
+
+    if (!IsTerminusAutoSpamEnabled())
+        return
+    if (g_TerminusAuto.runCount = 0)
+        g_TerminusAuto.runCount := 1
+    g_TerminusAuto.stageIdx += 1
+    g_TerminusAuto.stageSeenPaths := Map()
+    g_TerminusAuto.lastDeepPollAt := 0
+    banner := ReadTerminusBannerText()
+    stamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+    line := "=== [" stamp "] RUN #" g_TerminusAuto.runCount " STAGE #" g_TerminusAuto.stageIdx
+        . " START phase=" activePhase " rod=" (ROD != "" ? ROD : "Unknown")
+        . (banner != "" ? " banner=" banner : "") " ==="
+    AppendTerminusDeepLog(line)
+}
+
+LogTerminusStageEnd(outcome, finalProgress) {
+    global g_TerminusAuto, g_RodRecCast, Macro
+
+    if (!IsTerminusAutoSpamEnabled() || g_TerminusAuto.stageIdx <= 0)
+        return
+    minW := IsObject(g_RodRecCast) ? Round(g_RodRecCast.minBarWidth, 4) : 0.0
+    progStr := (finalProgress = "" ? "n/a" : Round(finalProgress + 0.0, 1))
+    stamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+    line := "=== [" stamp "] RUN #" g_TerminusAuto.runCount " STAGE #" g_TerminusAuto.stageIdx
+        . " END outcome=" outcome " prog=" progStr " peak=" Round(Macro.stagePeakProgress, 1)
+        . " minBarW=" minW " ==="
+    AppendTerminusDeepLog(line)
+}
+
+PollTerminusDeepUiLogger(ctx) {
+    global g_TerminusAuto, Macro, TERMINUS_DEEP_POLL_MS, TERMINUS_DEEP_MAX_NODES
+
+    if (!IsTerminusAutoSpamEnabled())
+        return
+    now := A_TickCount
+    if (g_TerminusAuto.lastDeepPollAt && (now - g_TerminusAuto.lastDeepPollAt) < TERMINUS_DEEP_POLL_MS)
+        return
+    g_TerminusAuto.lastDeepPollAt := now
+
+    tMs := Macro.fishingStartedAt ? (now - Macro.fishingStartedAt) : 0
+    lines := []
+    budget := { count: 0, limit: TERMINUS_DEEP_MAX_NODES }
+    reelGui := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
+    if (reelGui)
+        DumpTerminusSubtreeDeep(reelGui, "reel", 0, tMs, budget, lines)
+    CollectTerminusExtraScreenGuis(tMs, budget, lines)
+    AppendTerminusBloopTelemetry(ctx, tMs, lines)
+    AppendTerminusCharybdisTelemetry(ctx, tMs, lines)
+    if (lines.Length > 0)
+        AppendTerminusDeepLog(JoinTerminusLines(lines))
+}
+
+AppendTerminusBloopTelemetry(ctx, tMs, lines) {
+    global Macro, Controller
+
+    if (!IsObject(ctx) || !ctx.playerbar)
+        return
+    st := ReadBloopChargeState(ctx.playerbar)
+    if (!st)
+        return
+    fillStr := (st.fill = "" ? "n/a" : Round(st.fill, 3))
+    chgStr := (st.charge = "" ? "n/a" : Round(st.charge, 3))
+    dip := (IsObject(Controller) && Controller.HasOwnProp("bloopDipUntil") && Controller.bloopDipUntil) ? 1 : 0
+    lines.Push("t=" tMs " bloop smooth=" fillStr " charge=" chgStr " warn=" (st.warn ? 1 : 0) " lock=" (st.locked ? 1 : 0) " prog=" (Macro.progressPercent = "" ? "n/a" : Macro.progressPercent) " dip=" dip)
+}
+
+AppendTerminusCharybdisTelemetry(ctx, tMs, lines) {
+    global Macro, Controller
+
+    if (!IsObject(ctx) || !ctx.bar)
+        return
+    st := ReadCharybdisDangerState(ctx.bar)
+    if (!st)
+        return
+    fillStr := (st.fill = "" ? "n/a" : Round(st.fill, 3))
+    dip := (IsObject(Controller) && Controller.HasOwnProp("charybdisDipUntil") && Controller.charybdisDipUntil) ? 1 : 0
+    lines.Push("t=" tMs " charybdis danger=" fillStr " warn=" (st.warn ? 1 : 0) " prog=" (Macro.progressPercent = "" ? "n/a" : Macro.progressPercent) " dip=" dip)
+}
+
+CollectTerminusExtraScreenGuis(tMs, budget, lines) {
+    static keywords := ["boss", "terminus", "hunt", "event", "attack", "hazard", "challenge", "alert", "meter", "bloop"]
+
+    playerGui := FindPlayerGui()
+    if (!playerGui)
+        return
+    for sg in ReadChildren(playerGui) {
+        if (budget.count >= budget.limit)
+            return
+        try {
+            if (ReadClassName(sg) != "ScreenGui" || !IsScreenGuiOrVisibleObject(sg))
+                continue
+            nm := ReadInstanceName(sg)
+            low := StrLower(nm)
+            if (low = "reel" || low = "admineventui" || low = "timeevent" || low = "skinalertui" || low = "challenges")
+                continue
+            for kw in keywords {
+                if (InStr(low, kw)) {
+                    DumpTerminusSubtreeDeep(sg, nm, 0, tMs, budget, lines)
+                    break
+                }
+            }
+        }
+    }
+}
+
+DumpTerminusSubtreeDeep(nodeAddr, path, depth, tMs, budget, lines) {
+    global g_TerminusAuto, TERMINUS_DEEP_MAX_DEPTH
+
+    if (!nodeAddr || depth > TERMINUS_DEEP_MAX_DEPTH || budget.count >= budget.limit)
+        return
+    budget.count += 1
+    try {
+        cls := ReadClassName(nodeAddr)
+        if (IsTerminusCosmeticClass(cls))
+            return
+        vis := IsScreenGuiOrVisibleObject(nodeAddr) ? 1 : 0
+        key := path "|" vis
+        if (!g_TerminusAuto.stageSeenPaths.Has(key)) {
+            g_TerminusAuto.stageSeenPaths[key] := true
+            lines.Push(FormatTerminusDeepNodeLine(nodeAddr, path, depth, tMs, cls, vis))
+        }
+        if (depth >= TERMINUS_DEEP_MAX_DEPTH)
+            return
+        for ch in ReadChildren(nodeAddr) {
+            if (budget.count >= budget.limit)
+                return
+            chName := ReadInstanceName(ch)
+            DumpTerminusSubtreeDeep(ch, path "/" (chName != "" ? chName : "?"), depth + 1, tMs, budget, lines)
+        }
+    }
+}
+
+FormatTerminusDeepNodeLine(nodeAddr, path, depth, tMs, cls, vis) {
+    px := "?", py := "?", sx := "?", sy := "?", txt := ""
+    try {
+        p := ReadFramePosition(nodeAddr)
+        px := Round(p.X, 4), py := Round(p.Y, 4)
+    }
+    try {
+        s := ReadFrameSize(nodeAddr)
+        sx := Round(s.X, 4), sy := Round(s.Y, 4)
+    }
+    if (cls = "TextLabel" || cls = "TextButton" || cls = "TextBox") {
+        try txt := SanitizeTerminusLogText(ReadGuiText(nodeAddr))
+    }
+    return "t=" tMs " d=" depth " path=" path " cls=" cls " vis=" vis
+        . " pos=(" px "," py ") size=(" sx "," sy ")" (txt != "" ? " txt=" txt : "")
+}
+
+JoinTerminusLines(lines) {
+    out := ""
+    for i, line in lines
+        out .= (i > 1 ? "`n" : "") line
+    return out
+}
