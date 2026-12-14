@@ -331,7 +331,7 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 182, 400, 137, "Boss & Terminus Modes", pal)
     huntSw := MaterialSwitch(mg, 26, 209, IsHuntBossQuirksEnabled(), pal.surface, pal)
     huntSw.OnEvent("Click", (ctrl, *) => SetHuntBossQuirksEnabled(ctrl.Value))
-    mg.AddText("x72 y210 w292 h18 +0x80 c" pal.text " +Background" pal.surface, "Hunt & Boss Quirks (Dodge, Meters & Mechanics)").SetFont("s9")
+    mg.AddText("x72 y210 w292 h18 +0x80 c" pal.text " +Background" pal.surface, "Hunt & Boss Quirks (Dodge & Meters)").SetFont("s9")
     AddHelpBadge(mg, 378, 210, "Hunt & Boss Quirks", "Auto-dodges boss hazards (lasers, wyverns, SunRay, whirlpools, projectiles) and handles special meters (Bloop, Charybdis, Kraken). Turn off for pure vanilla tracking.", pal)
     TerminusModeToggle := MaterialSwitch(mg, 26, 237, MAIN["terminus_mode_enabled"], pal.surface, pal)
     TerminusModeToggle.OnEvent("Click", SaveTerminusModeEnabled)
