@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/fuyumura2ono/sorles/releases/tag/v0.2.64-beta.1"><img src="https://img.shields.io/badge/release-v0.2.64--beta.1-3DDFA0?style=flat-square" alt="Release" /></a>
+  <a href="https://github.com/fuyumura2ono/StockFisch/releases/tag/v0.2.64-beta.1"><img src="https://img.shields.io/badge/release-v0.2.64--beta.1-3DDFA0?style=flat-square" alt="Release" /></a>
   <a href="https://www.autohotkey.com/"><img src="https://img.shields.io/badge/AutoHotkey-v2%20(64--bit)-2E7D5B?style=flat-square" alt="AutoHotkey v2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-7C6F9C?style=flat-square" alt="License" /></a>
   <a href="https://discord.gg/Ja5sH97tuK"><img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
@@ -19,23 +19,23 @@
 
 ## Features
 
-- **Auto Terminus Runner (Beta)** — Hands-free Terminus automation (Stages 1–21 verified; Stages 22–25 in active beta).
-- **Hunt & Boss Quirks** — Automatic hazard dodging and special boss meter handling for hunt fish and Terminus bosses.
-- **Auto-Adapt** — Dynamically adjusts tracking to your rod and fish behavior.
-- **Black Fairy Macro** — Pure-memory Shift timing minigame automation across all skins.
-- **Harpoon & Spear Support** — Halibut Harpoon tracking, Harpoon Auto-Pull (Standard & Crystal Crasher), and Spear Auto-Stab.
-- **Altar Enchant & Multi-Totem** — Auto-enchants at Keepers Altar and runs up to 2 hotbar totems automatically.
-- **Material 3 UI** — Dark customizable interface with multiple themes, live session stats, profiles, and Discord webhooks.
-- **Auto Offsets** — Automatically fetches fresh Roblox build offsets while keeping your StockFisch install intact.
+- **Auto Terminus Runner (Beta)** â€” Hands-free Terminus automation (Stages 1â€“21 verified; Stages 22â€“25 in active beta).
+- **Hunt & Boss Quirks** â€” Automatic hazard dodging and special boss meter handling for hunt fish and Terminus bosses.
+- **Auto-Adapt** â€” Dynamically adjusts tracking to your rod and fish behavior.
+- **Black Fairy Macro** â€” Pure-memory Shift timing minigame automation across all skins.
+- **Harpoon & Spear Support** â€” Halibut Harpoon tracking, Harpoon Auto-Pull (Standard & Crystal Crasher), and Spear Auto-Stab.
+- **Altar Enchant & Multi-Totem** â€” Auto-enchants at Keepers Altar and runs up to 2 hotbar totems automatically.
+- **Material 3 UI** â€” Dark customizable interface with multiple themes, live session stats, profiles, and Discord webhooks.
+- **Auto Offsets** â€” Automatically fetches fresh Roblox build offsets while keeping your StockFisch install intact.
 
 ---
 
 ## Quick Start
 
 1. Install **[AutoHotkey v2 (64-bit)](https://www.autohotkey.com/)**.
-2. Download the latest release zip from [Releases](https://github.com/fuyumura2ono/sorles/releases) and **extract** it into a folder.
+2. Download the latest release zip from [Releases](https://github.com/fuyumura2ono/StockFisch/releases) and **extract** it into a folder.
 3. Run **`Main.ahk`**.
-4. Default hotkeys: **`F1`** Start / Stop · **`F3`** Fix Roblox · **`F4`** Reload.
+4. Default hotkeys: **`F1`** Start / Stop Â· **`F3`** Fix Roblox Â· **`F4`** Reload.
 
 Need help or updates? Join the **[StockFisch Discord](https://discord.gg/Ja5sH97tuK)**.
 
@@ -45,15 +45,15 @@ Need help or updates? Join the **[StockFisch Discord](https://discord.gg/Ja5sH97
 
 ```text
 StockFisch/
-├── Main.ahk              # Entry point & macro lifecycle
-├── version.txt           # Current release version
-├── images/
-│   └── StockFisch.png    # App & tray icon
-├── settings/
-│   └── offsets.json      # Fallback Roblox memory offsets
-├── shared/               # Fishing engine, boss quirks, Auto Terminus, memory & utilities
-├── ui/                   # Material 3 GUI, components & dialogs
-└── library/              # Third-party AHK v2 libraries
+â”œâ”€â”€ Main.ahk              # Entry point & macro lifecycle
+â”œâ”€â”€ version.txt           # Current release version
+â”œâ”€â”€ images/
+â”‚   â””â”€â”€ StockFisch.png    # App & tray icon
+â”œâ”€â”€ settings/
+â”‚   â””â”€â”€ offsets.json      # Fallback Roblox memory offsets
+â”œâ”€â”€ shared/               # Fishing engine, boss quirks, Auto Terminus, memory & utilities
+â”œâ”€â”€ ui/                   # Material 3 GUI, components & dialogs
+â””â”€â”€ library/              # Third-party AHK v2 libraries
 ```
 
 ---
@@ -62,4 +62,4 @@ StockFisch/
 
 **StockFisch** is a modified fork of **[OpenMacro XTernal](https://github.com/termx3/OpenMacro-XTernal)** (by [@anorexc](https://github.com/anorexc) and [@Invermatic1](https://github.com/Invermatic1)).
 
-Licensed under the **GNU Affero General Public License, version 3.0 only (AGPL-3.0-only)** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+Licensed under the **GNU Affero General Public License, version 3.0 only (AGPL-3.0-only)** â€” see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
