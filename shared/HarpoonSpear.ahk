@@ -24,8 +24,9 @@
 
 global HARPOON_IDLE_POLL_MS := 60
 global HARPOON_ACTIVE_POLL_MS := 20
-global HARPOON_BTN_COOLDOWN_MS := 650
-global HARPOON_CRYSTAL_GAP_MS := 45
+global HARPOON_BTN_COOLDOWN_MS := 180
+global HARPOON_CRYSTAL_GAP_MS := 35
+global HARPOON_CLICK_SETTLE_MS := 12
 global SPEAR_CLICK_COOLDOWN_MS := 30
 global SPEAR_DONE_SIZE_X := 0.995
 
@@ -208,21 +209,48 @@ ProcessHarpoonMinigame() {
 
     now := A_TickCount
     buttons := FindActiveHarpoonPullButtons(safezone)
+    if (buttons.Length = 0) {
+        g_HarpoonClickedAt := Map()
+        return true
+    }
+
     for btn in buttons {
         if (g_HarpoonClickedAt.Has(btn) && (now - g_HarpoonClickedAt[btn]) < HARPOON_BTN_COOLDOWN_MS)
             continue
 
-        if (ClickGuiObject(btn)) {
+        if (FastClickHarpoonButton(btn)) {
             g_HarpoonClickedAt[btn] := A_TickCount
             g_HarpoonClickCount += 1
             if (IsHarpoonCrystalMode()) {
                 Sleep(HARPOON_CRYSTAL_GAP_MS)
                 if (IsValidHarpoonPullButton(btn))
-                    ClickGuiObject(btn)
+                    FastClickHarpoonButton(btn)
             }
             UpdateHarpoonSpearStatusUi()
             return true
         }
+    }
+    return true
+}
+
+FastClickHarpoonButton(btnAddr) {
+    global HARPOON_CLICK_SETTLE_MS
+
+    point := btnAddr ? GuiObjectScreenCentre(btnAddr) : 0
+    if (!point)
+        return false
+
+    prevMode := A_CoordModeMouse
+    CoordMode("Mouse", "Screen")
+    try {
+        x := Round(point[1]), y := Round(point[2])
+        MouseMove(x, y, 0)
+        Sleep(HARPOON_CLICK_SETTLE_MS)
+        MouseMove(x + 1, y, 0)
+        Sleep(HARPOON_CLICK_SETTLE_MS)
+        Click()
+    } finally {
+        CoordMode("Mouse", prevMode)
     }
     return true
 }
@@ -244,7 +272,7 @@ GetActiveHarpoonSafezone() {
         return 0
     }
 
-    if (!IsCachedAddrValid(g_HarpoonSafezoneAddr, "safezone"))
+    if (!IsCachedPath(g_HarpoonSafezoneAddr, g_HarpoonGuiAddr, ["safezone"]))
         g_HarpoonSafezoneAddr := FindChildByName(g_HarpoonGuiAddr, "safezone")
 
     return (g_HarpoonSafezoneAddr && ReadGuiObjectVisible(g_HarpoonSafezoneAddr)) ? g_HarpoonSafezoneAddr : 0
