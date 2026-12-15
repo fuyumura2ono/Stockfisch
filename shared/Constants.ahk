@@ -35,7 +35,8 @@ UPDATE_API_BASES    := [PROXY_API_ROOT "/xternal", PRIMARY_API_ROOT "/xternal"]
 ; The API base that last served a request, set by the FetchApiText /
 ; IsApiPathReachable helpers and the async update download (telemetry reports it).
 g_LastApiBase       := ""
-UPDATER_USER_AGENT  := "OpenMacro-XTernal Updater"
+GITHUB_RELEASES_REPO := "fuyumura2ono/Stockfisch"
+UPDATER_USER_AGENT  := "StockFisch-Updater"
 UPDATE_RELAUNCH_ARG := "--post-update"
 ROBLOX_INSTANCE := "RobloxPlayerBeta.exe"
 ; Fisch's Roblox universe id (DataModel.GameId). Fisch spans several places (the
@@ -358,7 +359,8 @@ GetDefaultSettings() {
 
     defaults["update"] := Map(
         "auto_update", 0,
-        "show_confirmation", 0
+        "show_confirmation", 1,
+        "include_beta", 0
     )
 
     return defaults

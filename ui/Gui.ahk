@@ -517,7 +517,16 @@ BuildSettingsTab(mg, pal, MainTab) {
     resetThemeBtn := button(mg, "Defaults",    206, 564, {w: 84, h: 28, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     applyThemeBtn := button(mg, "Apply",       298, 564, {w: 98, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
-    mg.AddText("x26 y602 w370 h18 c" pal.subText " +Background" pal.surface, "App auto-update disabled (Roblox offsets auto-update).").SetFont("s8")
+    mg.AddText("x26 y602 w82 h18 c" pal.text " +Background" pal.surface, "Auto-Update").SetFont("s9")
+    autoUpdSw := MaterialSwitch(mg, 110, 601, IsUpdateAutoEnabled(), pal.surface, pal)
+    autoUpdSw.OnEvent("Click", (ctrl, *) => SaveUpdateSetting("auto_update", ctrl.Value))
+
+    mg.AddText("x164 y602 w92 h18 c" pal.text " +Background" pal.surface, "Include Beta").SetFont("s9")
+    betaUpdSw := MaterialSwitch(mg, 258, 601, IsUpdateBetaEnabled(), pal.surface, pal)
+    betaUpdSw.OnEvent("Click", (ctrl, *) => SaveUpdateSetting("include_beta", ctrl.Value))
+
+    checkUpdBtn := button(mg, "Check", 336, 599, {w: 60, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    checkUpdBtn.OnEvent("Click", (*) => CheckForUpdatesManually())
 
     ThemeDDL.OnEvent("Change", (*) => ApplyThemePreset(ThemeDDL, builtInThemes, appearanceFields, pal))
     OpacityDDL.OnEvent("Change", (ctrl, *) => ApplyLiveOpacity(mg, ctrl))
@@ -534,6 +543,30 @@ BindHotkeyControl(ctrl, key) {
 BindColorFieldEvents(mg, field, ThemeDDL, pal) {
     field.swatch.OnEvent("Click", (*) => OnSwatchPicked(mg, field, ThemeDDL, pal))
     field.ctrl.OnEvent("Change", (*) => OnHexTyped(field, ThemeDDL, pal))
+}
+
+SaveUpdateSetting(key, val) {
+    global UPDATE, SETTINGS
+    v := val ? 1 : 0
+    UPDATE[key] := v
+    SETTINGS["update"][key] := v
+    SaveSettingsFile()
+    if (key = "include_beta")
+        ClearUpdateCheckCache()
+}
+
+CheckForUpdatesManually() {
+    global FULL_VER
+    if (reason := GetUpdaterBlockReason()) != "" {
+        MsgBox(reason, "StockFisch", "Iconi")
+        return
+    }
+    ClearUpdateCheckCache()
+    remoteVer := CheckForAvailableUpdate()
+    if (remoteVer != "")
+        GetUpdDialog(FULL_VER, remoteVer)
+    else
+        MsgBox("You are up to date (" FULL_VER (IsUpdateBetaEnabled() ? ", Beta channel" : ", Stable channel") ").", "StockFisch", "Iconi")
 }
 
 OnSwatchPicked(mg, field, ThemeDDL, pal) {

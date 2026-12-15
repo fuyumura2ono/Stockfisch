@@ -22,8 +22,26 @@
 ; ============================================================================
 #Requires AutoHotkey v2.0
 
+global g_PendingReleaseZipUrl := ""
+
+IsUpdateAutoEnabled() {
+    global UPDATE
+    return (IsSet(UPDATE) && UPDATE is Map && UPDATE.Has("auto_update") && UPDATE["auto_update"]) ? 1 : 0
+}
+
+IsUpdateBetaEnabled() {
+    global UPDATE
+    return (IsSet(UPDATE) && UPDATE is Map && UPDATE.Has("include_beta") && UPDATE["include_beta"]) ? 1 : 0
+}
+
+ClearUpdateCheckCache() {
+    global UPDATE_CHECK_CACHE_PATH, g_PendingReleaseZipUrl
+    g_PendingReleaseZipUrl := ""
+    try FileDelete(UPDATE_CHECK_CACHE_PATH)
+}
+
 _ReadUpdateCheckCache() {
-    global UPDATE_CHECK_CACHE_PATH, UPDATE_CHECK_TTL
+    global UPDATE_CHECK_CACHE_PATH, UPDATE_CHECK_TTL, g_PendingReleaseZipUrl
 
     if !FileExist(UPDATE_CHECK_CACHE_PATH)
         return ""
@@ -32,6 +50,9 @@ _ReadUpdateCheckCache() {
         cache := JSON.parse(FileRead(UPDATE_CHECK_CACHE_PATH))
 
         if (!cache.Has("checked_at") || !cache.Has("fetched_version"))
+            return ""
+        cachedBeta := cache.Has("include_beta") ? (cache["include_beta"] ? 1 : 0) : 0
+        if (cachedBeta != IsUpdateBetaEnabled())
             return ""
 
         age := DateDiff(A_Now, cache["checked_at"], "Seconds")
@@ -42,6 +63,8 @@ _ReadUpdateCheckCache() {
         if !IsValidVersionString(v)
             return ""
 
+        if (cache.Has("zip_url"))
+            g_PendingReleaseZipUrl := Trim(cache["zip_url"], " `t`r`n")
         return v
     } catch {
         return ""
@@ -49,13 +72,18 @@ _ReadUpdateCheckCache() {
 }
 
 _WriteUpdateCheckCache(fetchedVersion) {
-    global APPDATA_DIR, UPDATE_CHECK_CACHE_PATH
+    global APPDATA_DIR, UPDATE_CHECK_CACHE_PATH, g_PendingReleaseZipUrl
 
     if !DirExist(APPDATA_DIR)
         DirCreate(APPDATA_DIR)
 
     try {
-        cache := Map("checked_at", A_Now, "fetched_version", fetchedVersion)
+        cache := Map(
+            "checked_at", A_Now,
+            "fetched_version", fetchedVersion,
+            "include_beta", IsUpdateBetaEnabled(),
+            "zip_url", g_PendingReleaseZipUrl
+        )
         file  := FileOpen(UPDATE_CHECK_CACHE_PATH, "w")
         file.Write(JSON.stringify(cache, 4))
         file.Close()
@@ -129,28 +157,35 @@ StartUpdateWithProgress(version, onFailed := 0) {
 }
 
 _StartUpdateDownload(version, baseIndex, onFailed) {
-    global UPDATE_API_BASES, g_UpdateDownloadReq
+    global g_UpdateDownloadReq, g_PendingReleaseZipUrl, GITHUB_RELEASES_REPO
 
-    if (baseIndex > UPDATE_API_BASES.Length) {
-        _FailUpdate(version, "Failed to download the update package from any mirror.", onFailed)
+    if (baseIndex > 1) {
+        _FailUpdate(version, "Failed to download the update package from GitHub.", onFailed)
         return
     }
 
-    base := UPDATE_API_BASES[baseIndex]
+    url := g_PendingReleaseZipUrl
+    if (url = "") {
+        FetchRemoteVersion()
+        url := g_PendingReleaseZipUrl
+    }
+    if (url = "")
+        url := "https://github.com/" GITHUB_RELEASES_REPO "/archive/refs/tags/" version ".zip"
+
     tempRoot := CreateUpdateTempRoot(version)
     zipPath := tempRoot "\update.zip"
 
     UpdateProgress_Set(0, "Downloading update...")
     try {
         g_UpdateDownloadReq := DownloadAsync(
-            base "/releases/" version "/full.zip",
+            url,
             zipPath,
-            (reqOrErr) => _OnUpdateDownloadFinished(reqOrErr, version, base, baseIndex, tempRoot, zipPath, onFailed),
+            (reqOrErr) => _OnUpdateDownloadFinished(reqOrErr, version, url, baseIndex, tempRoot, zipPath, onFailed),
             _OnUpdateDownloadProgress
         )
     } catch {
         CleanupUpdateArtifacts(tempRoot)
-        _StartUpdateDownload(version, baseIndex + 1, onFailed)
+        _FailUpdate(version, "Failed to start GitHub update download.", onFailed)
     }
 }
 
@@ -399,7 +434,9 @@ ConsumePostUpdateVersion() {
 }
 
 GetUpdaterBlockReason() {
-    return "Auto-updater is disabled in this fork (Roblox offsets still auto-update)."
+    if IsProtectedInstallTree(A_ScriptDir)
+        return "Updates are paused in a git working tree."
+    return ""
 }
 
 IsProtectedInstallTree(path) {
@@ -497,20 +534,64 @@ FetchApiText(path, bases) {
 }
 
 FetchRemoteVersion() {
-    ; v2 serves the current version as JSON {"version":"vX.Y.Z"} at /releases/current,
-    ; replacing the v1 plaintext /version. Returns "" on any fetch/parse failure.
-    global UPDATE_API_BASES
-    body := FetchApiText("/releases/current", UPDATE_API_BASES)
-    if (body = "")
-        return ""
+    global GITHUB_RELEASES_REPO, g_PendingReleaseZipUrl
+
+    includeBeta := IsUpdateBetaEnabled()
+    url := "https://api.github.com/repos/" GITHUB_RELEASES_REPO (includeBeta ? "/releases?per_page=10" : "/releases/latest")
     try {
-        parsed := JSON.parse(body)
+        req := SendHttpRequest("GET", url, Map("Accept", "application/vnd.github+json"))
+        if !IsSuccessfulHttpStatus(req.Status)
+            return ""
+        parsed := JSON.parse(req.ResponseText)
     } catch {
         return ""
     }
-    if (parsed is Map && parsed.Has("version"))
-        return Trim(parsed["version"], " `t`r`n")
-    return ""
+
+    release := PickGithubRelease(parsed, includeBeta)
+    if !(release is Map) || !release.Has("tag_name")
+        return ""
+
+    tag := Trim(release["tag_name"], " `t`r`n")
+    g_PendingReleaseZipUrl := PickGithubReleaseZipUrl(release)
+    return tag
+}
+
+PickGithubRelease(parsed, includeBeta) {
+    if (parsed is Map)
+        return (parsed.Has("draft") && parsed["draft"]) ? "" : parsed
+    if !(parsed is Array)
+        return ""
+
+    best := ""
+    bestTag := ""
+    for rel in parsed {
+        if !(rel is Map) || (rel.Has("draft") && rel["draft"])
+            continue
+        if (!includeBeta && rel.Has("prerelease") && rel["prerelease"])
+            continue
+        if (!rel.Has("tag_name"))
+            continue
+        tag := Trim(rel["tag_name"], " `t`r`n")
+        if !IsValidVersionString(tag)
+            continue
+        if (bestTag = "" || CompareVersions(tag, bestTag) > 0) {
+            bestTag := tag
+            best := rel
+        }
+    }
+    return best
+}
+
+PickGithubReleaseZipUrl(release) {
+    if (release.Has("assets") && release["assets"] is Array) {
+        for asset in release["assets"] {
+            if !(asset is Map) || !asset.Has("name") || !asset.Has("browser_download_url")
+                continue
+            if RegExMatch(asset["name"], "i)\.zip$")
+                return Trim(asset["browser_download_url"], " `t`r`n")
+        }
+    }
+    return release.Has("zipball_url") ? Trim(release["zipball_url"], " `t`r`n") : ""
 }
 
 IsApiPathReachable(path) {
@@ -529,10 +610,13 @@ IsSuccessfulHttpStatus(status) {
 }
 
 IsTagPackageReachable(version) {
+    global g_PendingReleaseZipUrl
+
     if !IsValidVersionString(version)
         return false
-
-    return IsApiPathReachable("/releases/" version "/full.zip")
+    if (g_PendingReleaseZipUrl = "")
+        FetchRemoteVersion()
+    return (g_PendingReleaseZipUrl != "") && IsUrlReachable(g_PendingReleaseZipUrl)
 }
 
 IsUrlReachable(url) {
@@ -554,15 +638,14 @@ IsUrlReachable(url) {
 }
 
 IsValidVersionString(version) {
-    return RegExMatch(version, "^v\d+\.\d+\.\d+$")
+    return RegExMatch(version, "^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 }
 
 ParseVersion(version) {
-    if !IsValidVersionString(version)
+    if !RegExMatch(version, "^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$", &m)
         throw Error("Invalid version string: " version)
 
-    parts := StrSplit(SubStr(version, 2), ".")
-    return [parts[1] + 0, parts[2] + 0, parts[3] + 0]
+    return [m[1] + 0, m[2] + 0, m[3] + 0, m[4]]
 }
 
 CompareVersions(leftVersion, rightVersion) {
@@ -572,12 +655,30 @@ CompareVersions(leftVersion, rightVersion) {
     Loop 3 {
         if (leftParts[A_Index] > rightParts[A_Index])
             return 1
-
         if (leftParts[A_Index] < rightParts[A_Index])
             return -1
     }
 
-    return 0
+    lp := leftParts[4], rp := rightParts[4]
+    if (lp = rp)
+        return 0
+    if (lp = "")
+        return 1
+    if (rp = "")
+        return -1
+
+    lArr := StrSplit(lp, "."), rArr := StrSplit(rp, ".")
+    n := Min(lArr.Length, rArr.Length)
+    Loop n {
+        la := lArr[A_Index], ra := rArr[A_Index]
+        if (RegExMatch(la, "^\d+$") && RegExMatch(ra, "^\d+$")) {
+            if ((la + 0) != (ra + 0))
+                return ((la + 0) > (ra + 0)) ? 1 : -1
+        } else if (la != ra) {
+            return (StrCompare(la, ra) > 0) ? 1 : -1
+        }
+    }
+    return (lArr.Length = rArr.Length) ? 0 : (lArr.Length > rArr.Length ? 1 : -1)
 }
 
 CreateUpdateTempRoot(version) {
