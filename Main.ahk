@@ -123,8 +123,8 @@ HandleSingleInstance() {
 
     if IsUpdateInProgressElsewhere() {
         MsgBox(
-            "Sorles is updating right now and will open by itself in a moment.",
-            "Sorles",
+            "StockFisch is updating right now and will open by itself in a moment.",
+            "StockFisch",
             "T6 Iconi 0x40000"   ; auto-dismiss after 6s, info icon, always on top
         )
         ExitApp()
@@ -185,8 +185,8 @@ TryAutoStartTerminus() {
     }
     MAIN["terminus_mode_enabled"] := 1
     USERPREFS["terminus_auto_spam_enabled"] := 1
-    try WinMove(20, 20, , , "Sorles")
-    try WinMinimize("Sorles")
+    try WinMove(20, 20, , , "StockFisch")
+    try WinMinimize("StockFisch")
     EnsureRobloxForegroundCursor()
     MoveCursorToGameCentre()
     Macro.cycleEnabled := true
@@ -340,8 +340,8 @@ HandleStartupUpdate() {
                 "Auto-update suppressed after " rollbacks " rollbacks.")
             TrayTip("Updating to " remoteVersion " was rolled back " rollbacks
                 . " times, so automatic updates are paused for this version."
-                . " Please reinstall Sorles manually from GitHub.",
-                "Sorles")
+                . " Please reinstall StockFisch manually from GitHub.",
+                "StockFisch")
             return false
         }
         return StartUpdateWithProgress(remoteVersion, (msg) => StartApp())

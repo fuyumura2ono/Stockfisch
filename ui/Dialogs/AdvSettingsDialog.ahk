@@ -425,7 +425,7 @@ GetAdvSettingsGui() {
             return
         }
         try {
-            payload := '{"flags":32768,"components":[{"type":17,"accent_color":5763719,"components":[{"type":10,"content":"## Sorles Webhook Test\nYour webhook is configured correctly."}]}]}'
+            payload := '{"flags":32768,"components":[{"type":17,"accent_color":5763719,"components":[{"type":10,"content":"## StockFisch Webhook Test\nYour webhook is configured correctly."}]}]}'
             wr := ComObject("WinHttp.WinHttpRequest.5.1")
             wr.Open("POST", url "?with_components=true", false)
             wr.SetRequestHeader("Content-Type", "application/json")

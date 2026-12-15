@@ -468,15 +468,15 @@ class MaterialHeader {
         bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" HDR_H " Disabled", "HBITMAP:*" hbm)
         DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
 
-        iconPath := A_ScriptDir "\images\Sorles.png"
+        iconPath := A_ScriptDir "\images\StockFisch.png"
         if FileExist(iconPath)
             guiObj.AddPicture("x" (x + 12) " y" (y + 9) " w" ICON_SIZE " h" ICON_SIZE " +Background" topHex, "HBITMAP:*" LoadHQBitmap(iconPath, ICON_SIZE, ICON_SIZE))
 
         guiObj.SetFont("s10 bold c" this.pal.text, "Segoe UI")
-        guiObj.AddText("x" (x + 38) " y" (y + 8) " w62 h20 +0x80 +BackgroundTrans", title)
+        guiObj.AddText("x" (x + 38) " y" (y + 8) " w82 h20 +0x80 +BackgroundTrans", title)
 
-        verX := x + 102
-        verW := Max(56, Min(116, StrLen(versionText) * 7 + 16))
+        verX := x + 122
+        verW := Max(56, Min(110, StrLen(versionText) * 7 + 14))
         verHbm := CreateRoundedRectHBitmap(verW, 18, 9, this.pal.tonal, "", 0, topHex)
         guiObj.AddPicture("x" verX " y" (y + 10) " w" verW " h18 Disabled", "HBITMAP:*" verHbm)
         guiObj.SetFont("s8 bold c" this.pal.accent, "Segoe UI")

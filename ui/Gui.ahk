@@ -33,12 +33,12 @@ GetGui() {
 
     mg := Gui(onTop ? "+AlwaysOnTop" : "")
     mg.BackColor := "0x" pal.bg
-    mg.Title := "Sorles | " FULL_VER
+    mg.Title := "StockFisch | " FULL_VER
     mg.SetFont(, "Segoe UI")
     SetGuiIcons(mg, pal)
     ApplyMaterialWindowChrome(mg, pal)
 
-    HeaderBar := MaterialHeader(mg, 12, 8, 400, "Sorles", FULL_VER, pal)
+    HeaderBar := MaterialHeader(mg, 12, 8, 400, "StockFisch", FULL_VER, pal)
     state := { mg: mg, ytCtrls: [], tabs: "" }
     resizeFn := (ctrl, *) => ResizeMaterialGuiTab(state, ctrl)
     MainTab := MaterialTabs(mg, 12, 52, 400, ["Home", "Appraise", "More", "Settings", "Changes", "Credits"], pal, resizeFn)
@@ -81,8 +81,8 @@ ClearInputFocus(guiObj) {
 
 SetGuiIcons(mg, pal := "") {
     isDark := IsObject(pal) ? pal.isDark : true
-    titleIconPath := A_ScriptDir "\images\Sorles.png"
-    taskIconPath  := A_ScriptDir "\images\Sorles.png"
+    titleIconPath := A_ScriptDir "\images\StockFisch.png"
+    taskIconPath  := A_ScriptDir "\images\StockFisch.png"
     prevDHW := A_DetectHiddenWindows
     DetectHiddenWindows(true)
     if FileExist(titleIconPath)
@@ -422,7 +422,7 @@ BuildSettingsTab(mg, pal, MainTab) {
     hkRows := [
         { key: "start_macro",   label: "Start Macro",     def: "F1", tip: "" },
         { key: "stop_appraise", label: "Stop Appraising", def: "F2", tip: "" },
-        { key: "fix_roblox",    label: "Fix Roblox",      def: "F3", tip: "Re-attaches Sorles to Roblox and reloads offsets for your build." },
+        { key: "fix_roblox",    label: "Fix Roblox",      def: "F3", tip: "Re-attaches StockFisch to Roblox and reloads offsets for your build." },
         { key: "reload",        label: "Reload Macro",    def: "F4", tip: "" }
     ]
     for idx, row in hkRows {
@@ -584,7 +584,7 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 400, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Rebranded to Sorles with custom icon, refreshed header badge, and new Discord link.",
+        "Rebranded to StockFisch with custom logo, refreshed header badge, and new Discord link.",
         "Added Auto Terminus Runner (Beta): auto-equips & retries Terminus, Stages 1-21 verified.",
         "Unified Hunt & Boss Quirks: auto-dodges lasers, SunRay, wyverns, whirlpools & projectiles.",
         "Added boss mechanics: Bloop meter dip, Leviathan Whip brake, Kraken Fling & Charybdis dip.",
@@ -607,10 +607,10 @@ BuildChangelogTab(mg, pal, MainTab) {
 BuildCreditsTab(mg, pal, MainTab) {
     MainTab.UseTab(6)
     MaterialCard(mg, 12, 94, 400, 102, "", pal)
-    omLogoPath := A_ScriptDir "\images\Sorles.png"
+    omLogoPath := A_ScriptDir "\images\StockFisch.png"
     if FileExist(omLogoPath)
         mg.AddPicture("x26 y116 w42 h42 +Background" pal.surface, "HBITMAP:*" LoadHQBitmap(omLogoPath, 42, 42))
-    mg.AddText("x82 y107 w310 h26 c" pal.text " +Background" pal.surface, "Sorles").SetFont("s14 bold")
+    mg.AddText("x82 y107 w310 h26 c" pal.text " +Background" pal.surface, "StockFisch").SetFont("s14 bold")
     mg.AddText("x82 y135 w310 h19 +0x80 c" pal.accent " +Background" pal.surface, "By feedyjk  |  Co-developed with Antigravity").SetFont("s9 bold")
     mg.AddText("x82 y156 w310 h19 c" pal.subText " +Background" pal.surface, "Based on OpenMacro XTernal (Misery & Shinkting)").SetFont("s8")
 
