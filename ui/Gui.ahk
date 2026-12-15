@@ -584,13 +584,13 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 400, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Added Material 3 eye-candy UI: header status pill, progress bar, stat tiles, and rounded inputs.",
-        "Added Backdrop Style, Corner Style, Card Surface, Opacity, Always on Top, and 9 new themes.",
-        "Added pure-memory Black Fairy Macro (all skins, F1 integration, FPS-adaptive).",
-        "Added Altar Enchant Master Switch (auto relic search, highest stack, auto-stop).",
-        "Added Multi-Totem support (all hotbar totems, up to 2 totems, live world status).",
-        "Added Harpoon Auto-Pull (Standard & Crystal Crasher) and Spear Auto-Stab.",
-        "Added Halibut Harpoon tracking, cast recovery, multi-Roblox support, and DPI clamp."
+        "Rebranded to Sorles with custom icon, refreshed header badge, and new Discord link.",
+        "Added Auto Terminus Runner (Beta): auto-equips & retries Terminus, Stages 1-21 verified.",
+        "Unified Hunt & Boss Quirks: auto-dodges lasers, SunRay, wyverns, whirlpools & projectiles.",
+        "Added boss mechanics: Bloop meter dip, Leviathan Whip brake, Kraken Fling & Charybdis dip.",
+        "Added Auto-Adapt Rod Controller with velocity anti-aliasing and soft wall-pin landing.",
+        "Switched telemetry heartbeats to async + catch-deferred (fixes 5-minute mid-catch freezes).",
+        "Includes Material 3 UI, Black Fairy, Altar Enchant, Multi-Totem, Harpoon & Spear support."
     ]
 
     y := 126

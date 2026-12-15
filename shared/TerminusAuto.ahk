@@ -616,6 +616,11 @@ FormatTerminusDeepNodeLine(nodeAddr, path, depth, tMs, cls, vis) {
         px := Round(p.X, 4), py := Round(p.Y, 4)
     }
     try {
+        ys := ReadFrameScaleY(nodeAddr)
+        if (ys != "")
+            py := Round(ys, 4)
+    }
+    try {
         s := ReadFrameSize(nodeAddr)
         sx := Round(s.X, 4), sy := Round(s.Y, 4)
     }
