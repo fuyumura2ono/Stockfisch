@@ -257,10 +257,10 @@ GetDefaultSettings() {
     defaults := Map()
 
     defaults["appearance"] := Map(
-        "accent_color", "5aa9ff",
-        "bg_color", "0f1115",
-        "border_color", "2a2f3a",
-        "text_color", "f5f7fa",
+        "accent_color", "6cd494",
+        "bg_color", "0c1511",
+        "border_color", "213b2e",
+        "text_color", "eef6f1",
         "ui_radius", 12,
         "card_style", "Elevated",
         "backdrop_style", "Accent Glow",
@@ -346,12 +346,12 @@ GetDefaultSettings() {
 
     defaults["last_config"] := ""
     defaults["last_migrated_version"] := ""
-    defaults["last_theme"] := "Default"
+    defaults["last_theme"] := "StockFisch"
     defaults["custom_theme"] := Map(
-        "accent_color", "5aa9ff",
-        "bg_color", "0f1115",
-        "text_color", "f5f7fa",
-        "border_color", "2a2f3a"
+        "accent_color", "6cd494",
+        "bg_color", "0c1511",
+        "text_color", "eef6f1",
+        "border_color", "213b2e"
     )
 
     defaults["update"] := Map(
@@ -470,6 +470,13 @@ _WriteSettingsFile(path, data) {
 
 GetBuiltInThemes() {
     themes := Map()
+
+    themes["StockFisch"] := Map(
+        "accent_color", "6cd494",
+        "bg_color", "0c1511",
+        "text_color", "eef6f1",
+        "border_color", "213b2e"
+    )
 
     themes["Default"] := Map(
         "accent_color", "5aa9ff",
