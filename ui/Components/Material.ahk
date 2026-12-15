@@ -456,7 +456,7 @@ class MaterialHeader {
     __New(guiObj, x, y, w, title, versionText, pal := "") {
         static HDR_H := 38
         static ICON_SIZE := 20
-        static PILL_W := 152
+        static PILL_W := 130
         static PILL_H := 24
 
         this.pal := IsObject(pal) ? pal : GetMaterialPalette()
@@ -473,10 +473,10 @@ class MaterialHeader {
             guiObj.AddPicture("x" (x + 12) " y" (y + 9) " w" ICON_SIZE " h" ICON_SIZE " +Background" topHex, "HBITMAP:*" LoadHQBitmap(iconPath, ICON_SIZE, ICON_SIZE))
 
         guiObj.SetFont("s10 bold c" this.pal.text, "Segoe UI")
-        guiObj.AddText("x" (x + 38) " y" (y + 8) " w82 h20 +0x80 +BackgroundTrans", title)
+        guiObj.AddText("x" (x + 38) " y" (y + 8) " w92 h20 +0x80 +BackgroundTrans", title)
 
-        verX := x + 122
-        verW := Max(56, Min(110, StrLen(versionText) * 7 + 14))
+        verX := x + 136
+        verW := Max(56, Min(116, StrLen(versionText) * 7 + 14))
         verHbm := CreateRoundedRectHBitmap(verW, 18, 9, this.pal.tonal, "", 0, topHex)
         guiObj.AddPicture("x" verX " y" (y + 10) " w" verW " h18 Disabled", "HBITMAP:*" verHbm)
         guiObj.SetFont("s8 bold c" this.pal.accent, "Segoe UI")
