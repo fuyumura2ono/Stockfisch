@@ -23,7 +23,7 @@
 - **Hunt & Boss Quirks** - Automatic hazard dodging and special boss meter handling for hunt fish and Terminus bosses.
 - **Auto-Adapt** - Dynamically adjusts tracking to your rod and fish behavior.
 - **Black Fairy Macro** - Pure-memory Shift timing minigame automation across all skins.
-- **Harpoon & Spear Support** - Halibut Harpoon tracking, Harpoon Auto-Pull (Standard & Crystal Crasher), and Spear Auto-Stab.
+- **Harpoon & Spear Support** - **Auto Harpoon (MK2)** roaming fish auto-aim/shoot/pull with name & rarity filter, fast Harpoon Auto-Pull (Standard & Crystal Crasher), Halibut Harpoon tracking, and Spear Auto-Stab.
 - **Altar Enchant & Multi-Totem** - Auto-enchants at Keepers Altar and runs up to 2 hotbar totems automatically.
 - **Material 3 UI** - Dark customizable interface with the **StockFisch** emerald-marble theme, live session stats, profiles, and Discord webhooks.
 - **Auto Offsets** - Automatically fetches fresh Roblox build offsets while keeping your StockFisch install intact.

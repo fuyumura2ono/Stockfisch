@@ -43,6 +43,7 @@
 #Include shared\Hotkeys.ahk
 #Include shared\BlackFairy.ahk
 #Include shared\HarpoonSpear.ahk
+#Include shared\AutoHarpoon.ahk
 #Include shared\RodRecorder.ahk
 #Include shared\AdaptiveRod.ahk
 #Include shared\BossDodge.ahk

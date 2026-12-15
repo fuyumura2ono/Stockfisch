@@ -40,6 +40,8 @@ StartMacro() {
             StopAppraiseCycle()
         else if (Macro.phase = "ALTAR_ENCHANT")
             StopAltarEnchantCycle()
+        else if (Macro.phase = "AUTO_HARPOON")
+            StopAutoHarpoonCycle()
         else
             StopMacroCycle("OFF")
         return
@@ -59,6 +61,12 @@ StartMacro() {
     if (IsAltarEnchantRuntimeEnabled()) {
         if (Macro.phase = "OFF" || Macro.phase = "DONE" || Macro.phase = "FAILED")
             StartAltarEnchantCycle()
+        return
+    }
+
+    if (IsAutoHarpoonRuntimeEnabled()) {
+        if (Macro.phase = "OFF" || Macro.phase = "DONE" || Macro.phase = "FAILED")
+            StartAutoHarpoonCycle()
         return
     }
 

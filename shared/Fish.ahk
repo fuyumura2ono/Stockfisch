@@ -240,12 +240,12 @@ StopMacroWithReason(reason) {
 RunMacroTick() {
     global Macro
 
-    if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && UpdateFishingTasks()) {
+    if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && UpdateFishingTasks()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
         return
     }
 
-    if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "OFF" && HandleStrayInventory()) {
+    if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && Macro.phase != "OFF" && HandleStrayInventory()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
         return
     }
@@ -276,6 +276,8 @@ RunMacroTick() {
             UpdateAppraisePhase()
         case "ALTAR_ENCHANT":
             UpdateAltarEnchantPhase()
+        case "AUTO_HARPOON":
+            UpdateAutoHarpoonPhase()
         case "OFF":
     }
 

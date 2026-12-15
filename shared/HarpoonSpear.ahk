@@ -175,7 +175,7 @@ JoinWatchLabels(parts) {
 }
 
 PollHarpoonSpearMemory() {
-    global g_HsWatching, ROBLOX_INSTANCE
+    global g_HsWatching, ROBLOX_INSTANCE, Macro
 
     if (!g_HsWatching)
         return
@@ -186,7 +186,7 @@ PollHarpoonSpearMemory() {
 
     anyActive := false
     try {
-        if (IsHarpoonPullEnabled() && ProcessHarpoonMinigame())
+        if (IsHarpoonPullEnabled() && !(IsSet(Macro) && Macro.phase = "AUTO_HARPOON") && ProcessHarpoonMinigame())
             anyActive := true
         if (IsSpearStabEnabled() && ProcessSpearMinigame())
             anyActive := true

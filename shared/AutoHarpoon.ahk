@@ -1,0 +1,285 @@
+; ============================================================================
+;  StockFisch (fork of OpenMacro XTernal)
+;  SPDX-License-Identifier: AGPL-3.0-only
+;  Licensed under the GNU Affero General Public License, version 3.0 ONLY.
+; ============================================================================
+#Requires AutoHotkey v2.0
+
+global AUTO_HARPOON_MAX_DIST := 220.0
+global AUTO_HARPOON_SHOT_COOLDOWN_MS := 600
+global AUTO_HARPOON_LEAD_SEC := 0.12
+global AUTO_HARPOON_MAX_LEAD_STUDS := 12.0
+global AUTO_HARPOON_VIEWPORT_MARGIN := 36
+global g_AutoHarpoon := CreateAutoHarpoonState()
+
+CreateAutoHarpoonState() {
+    return {
+        roamingAddr: 0,
+        lastShotAt: 0,
+        shotsFired: 0,
+        prevFishAddr: 0,
+        prevPos: "",
+        prevAt: 0,
+        statusText: ""
+    }
+}
+
+IsAutoHarpoonRuntimeEnabled() {
+    global MAIN
+    return MAIN.Has("auto_harpoon_enabled") && MAIN["auto_harpoon_enabled"] ? true : false
+}
+
+GetAutoHarpoonFilter() {
+    global USERPREFS
+    return USERPREFS.Has("auto_harpoon_filter") ? Trim(USERPREFS["auto_harpoon_filter"]) : ""
+}
+
+SetAutoHarpoonFilter(filterText) {
+    global USERPREFS, SETTINGS
+
+    clean := Trim(filterText)
+    USERPREFS["auto_harpoon_filter"] := clean
+    SETTINGS["user"]["auto_harpoon_filter"] := clean
+    SaveSettingsFile()
+}
+
+StartAutoHarpoonCycle() {
+    global Macro, g_AutoHarpoon
+
+    EnsureRobloxForegroundCursor()
+    g_AutoHarpoon := CreateAutoHarpoonState()
+    Macro.cycleEnabled := true
+    Macro.phase := "AUTO_HARPOON"
+    SetAutoHarpoonStatus("Scanning roaming fish...")
+    UpdateMacroStatus("AUTO HARPOON", "---", "---")
+}
+
+StopAutoHarpoonCycle() {
+    global Macro, g_AutoHarpoon
+
+    Macro.cycleEnabled := false
+    Macro.phase := "OFF"
+    g_AutoHarpoon.statusText := ""
+    UpdateHarpoonSpearStatusUi()
+    UpdateMacroStatus("OFF", "---", "---")
+}
+
+SetAutoHarpoonStatus(msg) {
+    global g_AutoHarpoon, HarpoonSpearStatusText
+
+    if (g_AutoHarpoon.statusText = msg)
+        return
+    g_AutoHarpoon.statusText := msg
+    if (IsSet(HarpoonSpearStatusText) && HarpoonSpearStatusText)
+        HarpoonSpearStatusText.Value := "Status: " msg
+}
+
+UpdateAutoHarpoonPhase() {
+    global Macro, g_AutoHarpoon, ROBLOX_INSTANCE, AUTO_HARPOON_SHOT_COOLDOWN_MS
+
+    if (!Macro.cycleEnabled || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady())
+        return
+
+    try {
+        if (ProcessHarpoonMinigame()) {
+            SetAutoHarpoonStatus("Pulling hooked fish! [Shots:" g_AutoHarpoon.shotsFired "]")
+            return
+        }
+
+        target := FindBestRoamingFishTarget()
+        if (!IsObject(target)) {
+            g_AutoHarpoon.prevFishAddr := 0
+            g_AutoHarpoon.prevPos := ""
+            SetAutoHarpoonStatus("Scanning roaming fish... [Shots:" g_AutoHarpoon.shotsFired "]")
+            return
+        }
+
+        aimPos := ComputeAutoHarpoonLeadPos(target.addr, target.pos)
+        vp := TryProjectRoamingPos(target.view, aimPos, target.viewport)
+        if (!IsObject(vp))
+            vp := target.vp
+
+        screenPt := ViewportToScreen(vp[1], vp[2])
+        SetAutoHarpoonStatus("Aiming " target.name " (" Round(target.dist) "m) [Shots:" g_AutoHarpoon.shotsFired "]")
+        FireAutoHarpoonAt(screenPt[1], screenPt[2])
+    } catch {
+        g_AutoHarpoon.roamingAddr := 0
+    }
+}
+
+FireAutoHarpoonAt(sx, sy) {
+    global g_AutoHarpoon, AUTO_HARPOON_SHOT_COOLDOWN_MS
+
+    prevMode := A_CoordModeMouse
+    CoordMode("Mouse", "Screen")
+    try {
+        MouseMove(Round(sx), Round(sy), 0)
+        now := A_TickCount
+        if ((now - g_AutoHarpoon.lastShotAt) >= AUTO_HARPOON_SHOT_COOLDOWN_MS) {
+            Sleep(12)
+            Click()
+            g_AutoHarpoon.lastShotAt := A_TickCount
+            g_AutoHarpoon.shotsFired += 1
+        }
+    } finally {
+        CoordMode("Mouse", prevMode)
+    }
+}
+
+GetRoamingFishFolder() {
+    global g_AutoHarpoon
+
+    dm := GetDataModel()
+    ws := dm ? FindChildByName(dm, "Workspace") : 0
+    if (!ws)
+        return 0
+    if (!IsCachedPath(g_AutoHarpoon.roamingAddr, ws, ["active", "roamingFish"]))
+        g_AutoHarpoon.roamingAddr := FindChildPath(ws, ["active", "roamingFish"])
+    return g_AutoHarpoon.roamingAddr
+}
+
+GetCharacterRootPosition() {
+    global OFFSETS
+
+    char := GetCharacterModel()
+    if (!char)
+        return ""
+    root := FindChildByName(char, "HumanoidRootPart")
+    if (!root)
+        return ""
+    prim := ReadPointer(root + (OFFSETS["PartPrimitive"] + 0))
+    return prim ? ReadFloats(prim + (OFFSETS["PrimitivePosition"] + 0), 3) : ""
+}
+
+FindBestRoamingFishTarget() {
+    global AUTO_HARPOON_MAX_DIST
+
+    rf := GetRoamingFishFolder()
+    if (!rf)
+        return ""
+    view := ReadViewMatrix()
+    viewport := ReadViewportSize()
+    if (!IsObject(viewport) || viewport.Length < 2 || viewport[1] <= 0 || viewport[2] <= 0)
+        return ""
+    rootPos := GetCharacterRootPosition()
+    tokens := ParseAutoHarpoonFilterTokens(GetAutoHarpoonFilter())
+
+    best := ""
+    bestScore := 999999.0
+    cx := viewport[1] * 0.5
+    cy := viewport[2] * 0.5
+
+    for rarityNode in ReadChildren(rf) {
+        rarityName := ReadInstanceName(rarityNode)
+        for fishModel in ReadChildren(rarityNode) {
+            rawName := ReadInstanceName(fishModel)
+            fishName := CleanRoamingFishName(rawName)
+            if (!MatchesAutoHarpoonFilter(fishName, rarityName, tokens))
+                continue
+            pos := ReadRoamingFishPosition(fishModel)
+            if (!IsObject(pos))
+                continue
+            dist := IsObject(rootPos) ? Dist3D(rootPos, pos) : 0.0
+            if (dist > AUTO_HARPOON_MAX_DIST)
+                continue
+            vp := TryProjectRoamingPos(view, pos, viewport)
+            if (!IsObject(vp))
+                continue
+            screenDist := Sqrt((vp[1] - cx) ** 2 + (vp[2] - cy) ** 2)
+            score := (dist * 2.0) + (screenDist * 0.25)
+            if (score < bestScore) {
+                bestScore := score
+                best := { addr: fishModel, name: fishName, rarity: rarityName, pos: pos, dist: dist, vp: vp, view: view, viewport: viewport }
+            }
+        }
+    }
+    return best
+}
+
+ReadRoamingFishPosition(fishModel) {
+    global OFFSETS
+
+    part := FindChildByName(fishModel, "Center")
+    if (!part)
+        part := FindChildByName(fishModel, "Hitbox")
+    if (!part)
+        return ""
+    prim := ReadPointer(part + (OFFSETS["PartPrimitive"] + 0))
+    return prim ? ReadFloats(prim + (OFFSETS["PrimitivePosition"] + 0), 3) : ""
+}
+
+TryProjectRoamingPos(view, pos, viewport) {
+    try {
+        vp := ProjectToViewport(view, pos)
+        return IsViewportPointUsable(vp, viewport) ? vp : ""
+    } catch {
+        return ""
+    }
+}
+
+IsViewportPointUsable(vp, viewport) {
+    global AUTO_HARPOON_VIEWPORT_MARGIN
+    if (!IsObject(vp) || vp.Length < 2)
+        return false
+    m := AUTO_HARPOON_VIEWPORT_MARGIN
+    return (vp[1] >= m && vp[1] <= (viewport[1] - m) && vp[2] >= m && vp[2] <= (viewport[2] - m))
+}
+
+ComputeAutoHarpoonLeadPos(fishAddr, pos) {
+    global g_AutoHarpoon, AUTO_HARPOON_LEAD_SEC, AUTO_HARPOON_MAX_LEAD_STUDS
+
+    now := A_TickCount
+    out := [pos[1], pos[2], pos[3]]
+    if (g_AutoHarpoon.prevFishAddr = fishAddr && IsObject(g_AutoHarpoon.prevPos)) {
+        dt := (now - g_AutoHarpoon.prevAt) / 1000.0
+        if (dt >= 0.015 && dt <= 0.35) {
+            dx := ((pos[1] - g_AutoHarpoon.prevPos[1]) / dt) * AUTO_HARPOON_LEAD_SEC
+            dy := ((pos[2] - g_AutoHarpoon.prevPos[2]) / dt) * AUTO_HARPOON_LEAD_SEC
+            dz := ((pos[3] - g_AutoHarpoon.prevPos[3]) / dt) * AUTO_HARPOON_LEAD_SEC
+            mag := Sqrt(dx * dx + dy * dy + dz * dz)
+            if (mag > AUTO_HARPOON_MAX_LEAD_STUDS && mag > 0.001) {
+                scale := AUTO_HARPOON_MAX_LEAD_STUDS / mag
+                dx *= scale, dy *= scale, dz *= scale
+            }
+            out := [pos[1] + dx, pos[2] + dy, pos[3] + dz]
+        }
+    }
+    g_AutoHarpoon.prevFishAddr := fishAddr
+    g_AutoHarpoon.prevPos := pos
+    g_AutoHarpoon.prevAt := now
+    return out
+}
+
+CleanRoamingFishName(rawName) {
+    pos := InStr(rawName, "_", , -1)
+    return (pos > 1) ? SubStr(rawName, 1, pos - 1) : rawName
+}
+
+ParseAutoHarpoonFilterTokens(filterText) {
+    tokens := []
+    if (filterText = "")
+        return tokens
+    for part in StrSplit(filterText, ",") {
+        t := StrLower(Trim(part))
+        if (t != "")
+            tokens.Push(t)
+    }
+    return tokens
+}
+
+MatchesAutoHarpoonFilter(fishName, rarityName, tokens) {
+    if (tokens.Length = 0)
+        return true
+    lf := StrLower(fishName)
+    lr := StrLower(rarityName)
+    for t in tokens {
+        if (InStr(lf, t) || InStr(lr, t))
+            return true
+    }
+    return false
+}
+
+Dist3D(a, b) {
+    dx := a[1] - b[1], dy := a[2] - b[2], dz := a[3] - b[3]
+    return Sqrt(dx * dx + dy * dy + dz * dz)
+}

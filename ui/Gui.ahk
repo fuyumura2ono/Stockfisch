@@ -314,7 +314,7 @@ OnAddMutationClicked(ddl) {
 }
 
 BuildMoreFeaturesTab(mg, pal, MainTab) {
-    global MAIN, HOTKEYS, AltarEnchantToggle, TerminusModeToggle, TerminusAutoSpamToggle, BlackFairyStatusText, AltarEnchantStatusText, HarpoonSpearStatusText, RodRecorderStatusText
+    global MAIN, HOTKEYS, AltarEnchantToggle, TerminusModeToggle, TerminusAutoSpamToggle, AutoHarpoonToggle, BlackFairyStatusText, AltarEnchantStatusText, HarpoonSpearStatusText, RodRecorderStatusText
     global MainTotem1Ddl, MainTotem2Ddl, MainTotemModeDdl, MainTotemIntervalEdit, MainTotemEnableCb, MainTotemPublicCb, MainTotemSaveBtn, MainTotemStatusText
 
     MainTab.UseTab(3)
@@ -383,34 +383,45 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     mg.AddText("x26 y569 w370 h15 +0x80 c" pal.subText " +Background" pal.surface, "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
     RefreshMainTotemDdls(false)
 
-    MaterialCard(mg, 12, 597, 400, 120, "Harpoon & Spear", pal)
-    hpSw := MaterialSwitch(mg, 26, 622, IsHarpoonPullEnabled(), pal.surface, pal)
+    MaterialCard(mg, 12, 597, 400, 174, "Harpoon & Spear", pal)
+    AutoHarpoonToggle := MaterialSwitch(mg, 26, 622, MAIN["auto_harpoon_enabled"], pal.surface, pal)
+    AutoHarpoonToggle.OnEvent("Click", SaveAutoHarpoonEnabled)
+    mg.AddText("x68 y623 w296 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Harpoon (" HOTKEYS["start_macro"] " aims, shoots & pulls)").SetFont("s9 bold")
+    AddHelpBadge(mg, 378, 623, "Auto Harpoon (Master Switch)", "When on, pressing " HOTKEYS["start_macro"] " scans Workspace roaming fish, filters by name/rarity, aims with 3D lead, shoots, and auto-pulls. Turn off for normal fishing.", pal)
+
+    mg.AddText("x26 y650 w44 h18 c" pal.subText " +Background" pal.surface, "Filter").SetFont("s9")
+    hpFilterEdit := AddMaterialEdit(mg, 74, 647, 250, 20, GetAutoHarpoonFilter(), "", pal, pal.surface)
+    hpFilterBtn := button(mg, "Save", 332, 646, {w: 64, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    hpFilterBtn.OnEvent("Click", (*) => SetAutoHarpoonFilter(hpFilterEdit.Value))
+    hpFilterEdit.OnEvent("LoseFocus", (*) => SetAutoHarpoonFilter(hpFilterEdit.Value))
+
+    hpSw := MaterialSwitch(mg, 26, 676, IsHarpoonPullEnabled(), pal.surface, pal)
     hpSw.OnEvent("Click", (ctrl, *) => SetHarpoonPullEnabled(ctrl.Value))
-    mg.AddText("x68 y623 w116 h18 c" pal.text " +Background" pal.surface, "Harpoon Auto-Pull").SetFont("s9")
+    mg.AddText("x68 y677 w116 h18 c" pal.text " +Background" pal.surface, "Harpoon Auto-Pull").SetFont("s9")
 
-    crySw := MaterialSwitch(mg, 196, 622, IsHarpoonCrystalMode(), pal.surface, pal)
+    crySw := MaterialSwitch(mg, 196, 676, IsHarpoonCrystalMode(), pal.surface, pal)
     crySw.OnEvent("Click", (ctrl, *) => SetHarpoonCrystalMode(ctrl.Value))
-    mg.AddText("x238 y623 w158 h18 c" pal.text " +Background" pal.surface, "Crystal Crasher (2x)").SetFont("s9")
+    mg.AddText("x238 y677 w158 h18 c" pal.text " +Background" pal.surface, "Crystal Crasher (2x)").SetFont("s9")
 
-    spSw := MaterialSwitch(mg, 26, 649, IsSpearStabEnabled(), pal.surface, pal)
+    spSw := MaterialSwitch(mg, 26, 703, IsSpearStabEnabled(), pal.surface, pal)
     spSw.OnEvent("Click", (ctrl, *) => SetSpearStabEnabled(ctrl.Value))
-    mg.AddText("x68 y650 w280 h18 c" pal.text " +Background" pal.surface, "Spear Auto-Stab (LMB / RMB)").SetFont("s9")
+    mg.AddText("x68 y704 w280 h18 c" pal.text " +Background" pal.surface, "Spear Auto-Stab (LMB / RMB)").SetFont("s9")
 
-    HarpoonSpearStatusText := mg.AddText("x26 y675 w370 h18 c" pal.accent " +Background" pal.surface, "")
+    HarpoonSpearStatusText := mg.AddText("x26 y729 w370 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
     HarpoonSpearStatusText.SetFont("s9 bold")
     UpdateHarpoonSpearStatusUi()
-    mg.AddText("x26 y694 w370 h15 c" pal.subText " +Background" pal.surface, "Auto-clicks PULL! and spear LMB/RMB while Roblox is focused.").SetFont("s8")
+    mg.AddText("x26 y748 w370 h15 +0x80 c" pal.subText " +Background" pal.surface, "Filter: comma-separated names or rarities (blank = all roaming fish).").SetFont("s8")
 
-    MaterialCard(mg, 12, 723, 400, 84, "Rod Data Collector (JSON)", pal)
-    recSw := MaterialSwitch(mg, 26, 748, IsRodRecorderEnabled(), pal.surface, pal)
+    MaterialCard(mg, 12, 777, 400, 84, "Rod Data Collector (JSON)", pal)
+    recSw := MaterialSwitch(mg, 26, 802, IsRodRecorderEnabled(), pal.surface, pal)
     recSw.OnEvent("Click", (ctrl, *) => SetRodRecorderEnabled(ctrl.Value))
-    mg.AddText("x68 y749 w214 h18 c" pal.text " +Background" pal.surface, "Record Rod Data to JSON").SetFont("s9")
-    openRecBtn := button(mg, "Open Folder", 290, 745, {w: 106, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    mg.AddText("x68 y803 w214 h18 c" pal.text " +Background" pal.surface, "Record Rod Data to JSON").SetFont("s9")
+    openRecBtn := button(mg, "Open Folder", 290, 799, {w: 106, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     openRecBtn.OnEvent("Click", (*) => OpenRodDataFolder())
-    RodRecorderStatusText := mg.AddText("x26 y773 w370 h16 +0x80 c" pal.accent " +Background" pal.surface, "")
+    RodRecorderStatusText := mg.AddText("x26 y827 w370 h16 +0x80 c" pal.accent " +Background" pal.surface, "")
     RodRecorderStatusText.SetFont("s9 bold")
     UpdateRodRecorderStatusUi()
-    mg.AddText("x26 y789 w370 h15 c" pal.subText " +Background" pal.surface, "Buffers in RAM and saves per-rod JSON after each catch.").SetFont("s8")
+    mg.AddText("x26 y843 w370 h15 c" pal.subText " +Background" pal.surface, "Buffers in RAM and saves per-rod JSON after each catch.").SetFont("s8")
 }
 
 BuildSettingsTab(mg, pal, MainTab) {
@@ -590,6 +601,8 @@ BuildChangelogTab(mg, pal, MainTab) {
         "Added boss mechanics: Bloop meter dip, Leviathan Whip brake, Kraken Fling & Charybdis dip.",
         "Added Auto-Adapt Rod Controller with velocity anti-aliasing and soft wall-pin landing.",
         "Switched telemetry heartbeats to async + catch-deferred (fixes 5-minute mid-catch freezes).",
+        "Added Auto Harpoon (MK2): scans roaming fish, filters by name/rarity, aims, shoots & pulls.",
+        "Fixed Black Fairy false dodges and upgraded Harpoon Auto-Pull to fast 24ms clicks.",
         "Includes Material 3 UI, Black Fairy, Altar Enchant, Multi-Totem, Harpoon & Spear support."
     ]
 
@@ -634,44 +647,70 @@ BuildCreditsTab(mg, pal, MainTab) {
 }
 
 SaveAutoAppraiseEnabled(ctrl, *) {
-    global MAIN, AltarEnchantToggle, TerminusModeToggle
+    global MAIN, AltarEnchantToggle, TerminusModeToggle, AutoHarpoonToggle
     enabled := ctrl.Value ? 1 : 0
     MAIN["auto_appraise_enabled"] := enabled
     if (enabled) {
         MAIN["altar_enchant_enabled"] := 0
         MAIN["terminus_mode_enabled"] := 0
+        MAIN["auto_harpoon_enabled"] := 0
         if (IsSet(AltarEnchantToggle) && AltarEnchantToggle)
             AltarEnchantToggle.Value := 0
         if (IsSet(TerminusModeToggle) && TerminusModeToggle)
             TerminusModeToggle.Value := 0
+        if (IsSet(AutoHarpoonToggle) && AutoHarpoonToggle)
+            AutoHarpoonToggle.Value := 0
     }
 }
 
 SaveAltarEnchantEnabled(ctrl, *) {
-    global MAIN, AutoAppraise, TerminusModeToggle
+    global MAIN, AutoAppraise, TerminusModeToggle, AutoHarpoonToggle
     enabled := ctrl.Value ? 1 : 0
     MAIN["altar_enchant_enabled"] := enabled
     if (enabled) {
         MAIN["auto_appraise_enabled"] := 0
         MAIN["terminus_mode_enabled"] := 0
+        MAIN["auto_harpoon_enabled"] := 0
         if (IsSet(AutoAppraise) && AutoAppraise)
             AutoAppraise.Value := 0
         if (IsSet(TerminusModeToggle) && TerminusModeToggle)
             TerminusModeToggle.Value := 0
+        if (IsSet(AutoHarpoonToggle) && AutoHarpoonToggle)
+            AutoHarpoonToggle.Value := 0
     }
 }
 
 SaveTerminusModeEnabled(ctrl, *) {
-    global MAIN, AutoAppraise, AltarEnchantToggle
+    global MAIN, AutoAppraise, AltarEnchantToggle, AutoHarpoonToggle
     enabled := ctrl.Value ? 1 : 0
     MAIN["terminus_mode_enabled"] := enabled
     if (enabled) {
         MAIN["auto_appraise_enabled"] := 0
         MAIN["altar_enchant_enabled"] := 0
+        MAIN["auto_harpoon_enabled"] := 0
         if (IsSet(AutoAppraise) && AutoAppraise)
             AutoAppraise.Value := 0
         if (IsSet(AltarEnchantToggle) && AltarEnchantToggle)
             AltarEnchantToggle.Value := 0
+        if (IsSet(AutoHarpoonToggle) && AutoHarpoonToggle)
+            AutoHarpoonToggle.Value := 0
+    }
+}
+
+SaveAutoHarpoonEnabled(ctrl, *) {
+    global MAIN, AutoAppraise, AltarEnchantToggle, TerminusModeToggle
+    enabled := ctrl.Value ? 1 : 0
+    MAIN["auto_harpoon_enabled"] := enabled
+    if (enabled) {
+        MAIN["auto_appraise_enabled"] := 0
+        MAIN["altar_enchant_enabled"] := 0
+        MAIN["terminus_mode_enabled"] := 0
+        if (IsSet(AutoAppraise) && AutoAppraise)
+            AutoAppraise.Value := 0
+        if (IsSet(AltarEnchantToggle) && AltarEnchantToggle)
+            AltarEnchantToggle.Value := 0
+        if (IsSet(TerminusModeToggle) && TerminusModeToggle)
+            TerminusModeToggle.Value := 0
     }
 }
 

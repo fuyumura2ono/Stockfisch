@@ -123,6 +123,7 @@ MAIN            := SETTINGS["main"]
 MAIN["auto_appraise_enabled"] := 0
 MAIN["altar_enchant_enabled"] := 0
 MAIN["terminus_mode_enabled"] := 0
+MAIN["auto_harpoon_enabled"] := 0
 ; User-specific state split out of `main` so configs (dumps of `main`) stay pure
 ; rod tuning and are safe to share: WEBHOOK = Discord webhook integration,
 ; USERPREFS = per-user/per-machine state (lullaby hunt target). See
@@ -341,7 +342,8 @@ GetDefaultSettings() {
         "auto_adapt_enabled", 1,
         "boss_dodge_enabled", 1,
         "hunt_boss_quirks_enabled", 1,
-        "terminus_auto_spam_enabled", 0
+        "terminus_auto_spam_enabled", 0,
+        "auto_harpoon_filter", ""
     )
 
     defaults["last_config"] := ""
@@ -374,6 +376,7 @@ GetObsoleteMainSettings() {
         "auto_appraise_enabled",
         "altar_enchant_enabled",
         "terminus_mode_enabled",
+        "auto_harpoon_enabled",
         "appraise_delay_ms",
         ; Moved to the `webhook`/`user` sections (schema split): obsolete in `main`
         ; and in config files, where their presence in shared configs was the bug.
