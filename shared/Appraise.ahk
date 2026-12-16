@@ -46,6 +46,8 @@ APPRAISE_RESULT_SETTLE_MS := 300
 APPRAISE_MAX_RETRIES := 3
 ; How long the cycle waits for the Appraiser's prompt or dialogue to appear.
 APPRAISE_NO_DIALOGUE_TIMEOUT_MS := 5000
+; Anti-AFK jump interval while auto appraising (10 min; Roblox AFK kick is 20 min).
+APPRAISE_ANTI_AFK_INTERVAL_MS := 600000
 
 ; BillboardGui fields the offsets feed does not carry, as distances from its
 ; Adornee pointer, which is found by scanning the billboard for the character
@@ -83,6 +85,7 @@ ClearAppraiseRuntimeCache() {
     Macro.appraiseFishSince := 0
     Macro.appraiseStartCoins := ""
     Macro.appraiseEndCoins := ""
+    Macro.appraiseLastJump := 0
 }
 
 StartAppraiseCycle() {
@@ -105,6 +108,7 @@ StartAppraiseCycle() {
     Macro.phase := "APPRAISE"
     Macro.cycleEnabled := true
     Macro.appraiseStartCoins := ReadCurrentAppraiseCoins()
+    Macro.appraiseLastJump := A_TickCount
     EnterAppraiseState("DIALOGUE")
     SetAppraiseStatus("Starting.")
     UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
@@ -122,7 +126,12 @@ StopAppraiseCycle(status := "Stopped.") {
 }
 
 UpdateAppraisePhase() {
-    global Macro
+    global Macro, APPRAISE_ANTI_AFK_INTERVAL_MS
+
+    if (Macro.appraiseLastJump && A_TickCount - Macro.appraiseLastJump >= APPRAISE_ANTI_AFK_INTERVAL_MS) {
+        Macro.appraiseLastJump := A_TickCount
+        Send("{Space}")
+    }
 
     TrackHeldFish()
 
