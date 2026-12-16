@@ -24,14 +24,10 @@
 
 MAJOR_VER       := "v0"
 FULL_VER        := "v0.2.64-beta.1"
-; API bases are tried in order. The Cloudflare Worker forwards to openmacro.net from
-; a domain outside it, for ISPs that DNS- or SNI-block openmacro.net. Updates try it
-; first, so a blocked install can still reach the release that fixes it.
+; Roblox offset API bases (tried in order; Cloudflare Worker fallback for ISP blocks).
 PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
 PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
-XTERNAL_API_BASES   := [PRIMARY_API_ROOT "/xternal", PROXY_API_ROOT "/xternal"]
 OFFSETS_API_BASES   := [PRIMARY_API_ROOT "/offsets", PROXY_API_ROOT "/offsets"]
-UPDATE_API_BASES    := [PROXY_API_ROOT "/xternal", PRIMARY_API_ROOT "/xternal"]
 ; The API base that last served a request, set by the FetchApiText /
 ; IsApiPathReachable helpers and the async update download (telemetry reports it).
 g_LastApiBase       := ""

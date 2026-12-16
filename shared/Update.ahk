@@ -594,17 +594,6 @@ PickGithubReleaseZipUrl(release) {
     return release.Has("zipball_url") ? Trim(release["zipball_url"], " `t`r`n") : ""
 }
 
-IsApiPathReachable(path) {
-    global UPDATE_API_BASES, g_LastApiBase
-    for _, base in UPDATE_API_BASES {
-        if IsUrlReachable(base path) {
-            g_LastApiBase := base
-            return true
-        }
-    }
-    return false
-}
-
 IsSuccessfulHttpStatus(status) {
     return status >= 200 && status < 300
 }

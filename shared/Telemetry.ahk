@@ -63,27 +63,6 @@ _TelemetryEnvelope() {
 }
 
 _TelemetryPost(payloadMap, async := true) {
-    global XTERNAL_API_BASES, g_TelemetryAsyncReq
-    body := JSON.stringify(payloadMap)
-    for _, base in XTERNAL_API_BASES {
-        try {
-            req := ComObject("WinHttp.WinHttpRequest.5.1")
-            req.SetTimeouts(5000, 5000, 5000, 8000)
-            req.Open("POST", base "/telemetry", async ? true : false)
-            req.SetRequestHeader("User-Agent", "OpenMacro-XTernal Telemetry")
-            req.SetRequestHeader("Content-Type", "application/json")
-            req.Send(body)
-            if (async) {
-                g_TelemetryAsyncReq := req
-                return true
-            }
-            ; Any reply means this base is reachable; only a transport failure tries
-            ; the next, so a rate-limited ping is not repeated through the proxy.
-            return IsSuccessfulHttpStatus(req.Status)
-        } catch {
-            continue
-        }
-    }
     return false
 }
 

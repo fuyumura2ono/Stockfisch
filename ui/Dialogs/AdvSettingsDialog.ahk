@@ -39,7 +39,7 @@ GetAdvSettingsGui() {
     button.DefaultTextColor := "0x" pal.text
     button.DefaultBg := "0x" pal.accent
 
-    MainTab := MaterialTabs(mg, 12, 8, 400, ["Macro", "Totem", "Webhook", "Sov", "Hunt", "Enchant"], pal)
+    MainTab := MaterialTabs(mg, 12, 8, 400, ["Macro", "Totem", "Webhook", "Sov"], pal)
 
     MainTab.UseTab(1)
     MaterialCard(mg, 12, 50, 400, 204, "Casting", pal)
@@ -175,22 +175,6 @@ GetAdvSettingsGui() {
     mg.AddText("x68 y178 w64 h19 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
     SaveRechargeBtn := button(mg, "Save", 296, 174, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
     mg.AddText("x26 y228 w372 h18 c" pal.subText " +Background" pal.bg, "Requires the Enchant Anywhere gamepass.").SetFont("s8")
-
-    MainTab.UseTab(5)
-    MaterialCard(mg, 12, 50, 400, 198, "Hunt Detect (Swift)", pal)
-    mg.AddText("x26 y82 w370 h96 c" pal.text " +Background" pal.surface, "Never miss a rare spawn. Swift watches and pings your Discord when hunts begin (Kraken, Megalodon, Leviathan, Sovereign Surge, and more).").SetFont("s9")
-    mg.AddText("x26 y184 w370 h18 c" pal.subText " +Background" pal.surface, "Not available in free XTernal.").SetFont("s8")
-    HuntDetectPitch := mg.AddText("x26 y212 w370 h20 c" pal.accent " +Background" pal.surface, "Unlock Hunt Detect with Swift ->")
-    HuntDetectPitch.SetFont("s9 bold underline")
-    HuntDetectPitch.OnEvent("Click", (*) => Run("https://openmacro.net/products"))
-
-    MainTab.UseTab(6)
-    MaterialCard(mg, 12, 50, 400, 198, "Auto Enchant (Swift)", pal)
-    mg.AddText("x26 y82 w370 h96 c" pal.text " +Background" pal.surface, "Roll any target enchant automatically with Swift, or use the free Altar Enchant Master Switch in the More tab to fill Keeperbound power.").SetFont("s9")
-    mg.AddText("x26 y184 w370 h18 c" pal.subText " +Background" pal.surface, "Full enchant-rolling catalog is Swift-only.").SetFont("s8")
-    EnchantPitch := mg.AddText("x26 y212 w370 h20 c" pal.accent " +Background" pal.surface, "Unlock Auto Enchant with Swift ->")
-    EnchantPitch.SetFont("s9 bold underline")
-    EnchantPitch.OnEvent("Click", (*) => Run("https://openmacro.net/products"))
 
     MainTab.UseTab(0)
 
