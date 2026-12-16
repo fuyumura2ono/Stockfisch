@@ -328,7 +328,10 @@ GetDefaultSettings() {
         "webhook_summary_totem_pops", 1,
         "webhook_summary_session_time", 1,
         "webhook_summary_cast_timeouts", 1,
-        "webhook_alert_totem_failed", 1
+        "webhook_alert_totem_failed", 1,
+        "webhook_alert_appraise_goal", 1,
+        "webhook_alert_quest_done", 1,
+        "webhook_alert_fish_names", ""
     )
 
     defaults["user"] := Map(

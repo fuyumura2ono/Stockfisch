@@ -287,8 +287,10 @@ RunMacroTick() {
         (Macro.progressPercent = "" ? "---" : Macro.progressPercent "%")
     )
 
-    if (Macro.phase != "OFF")
+    if (Macro.phase != "OFF") {
         SendSummaryWebhook()
+        PollWebhookGameAlerts()
+    }
 }
 
 ; An open inventory takes every cast press, and the middle of it is the item

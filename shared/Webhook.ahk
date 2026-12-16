@@ -33,6 +33,7 @@ SendWebhookPost(url, payload) {
 
     try {
         wr := ComObject("WinHttp.WinHttpRequest.5.1")
+        wr.SetTimeouts(2500, 2500, 4000, 4000)
         wr.Open("POST", url "?with_components=true", false)
         wr.SetRequestHeader("Content-Type", "application/json")
         wr.Send(payload)
@@ -199,4 +200,113 @@ SendInstantAlert(title, desc, color := "") {
     )
 
     SendWebhookPost(url, JSON.stringify(payload))
+}
+
+global WEBHOOK_ALERT_POLL_MS := 750
+global WEBHOOK_ALERT_DEDUP_MS := 15000
+global g_WebhookLastAlertPoll := 0
+global g_WebhookSeenAlerts := Map()
+
+PollWebhookGameAlerts() {
+    global WEBHOOK, WEBHOOK_ALERT_POLL_MS, g_WebhookLastAlertPoll
+
+    if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = "")
+        return
+    watchQuest := WEBHOOK.Has("webhook_alert_quest_done") && WEBHOOK["webhook_alert_quest_done"]
+    fishFilter := WEBHOOK.Has("webhook_alert_fish_names") ? Trim(WEBHOOK["webhook_alert_fish_names"]) : ""
+    if (!watchQuest && fishFilter = "")
+        return
+
+    now := A_TickCount
+    if ((now - g_WebhookLastAlertPoll) < WEBHOOK_ALERT_POLL_MS)
+        return
+    g_WebhookLastAlertPoll := now
+    if (!IsMemoryReady())
+        return
+
+    try {
+        pg := FindPlayerGui()
+        if (!pg)
+            return
+        fishTokens := ParseWebhookFishTokens(fishFilter)
+        for containerName in ["hud", "notifications", "toasts", "announcements", "QuestGui", "AnglerQuest"] {
+            root := FindChildByName(pg, containerName)
+            if (root)
+                ScanWebhookAlertsSubtree(root, 0, 4, watchQuest, fishTokens, now)
+        }
+    } catch {
+    }
+}
+
+ScanWebhookAlertsSubtree(node, depth, maxDepth, watchQuest, fishTokens, now) {
+    if (depth > maxDepth)
+        return
+    cls := ReadClassName(node)
+    if (cls = "TextLabel") {
+        if (ReadGuiObjectVisible(node))
+            CheckWebhookAlertLabel(ReadGuiText(node), watchQuest, fishTokens, now)
+        return
+    }
+    if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder")
+        return
+    if (depth > 0 && cls != "Folder" && !ReadGuiObjectVisible(node))
+        return
+    for ch in ReadChildren(node)
+        ScanWebhookAlertsSubtree(ch, depth + 1, maxDepth, watchQuest, fishTokens, now)
+}
+
+CheckWebhookAlertLabel(rawText, watchQuest, fishTokens, now) {
+    clean := Trim(RegExReplace(rawText, "<[^>]+>"))
+    if (StrLen(clean) < 6 || StrLen(clean) > 220)
+        return
+    if (watchQuest && IsQuestCompletedAlertText(clean)) {
+        if (TryClaimWebhookAlert("quest|" clean, now))
+            SendInstantAlert("Quest Completed!", clean, 0x3DDFA0)
+        return
+    }
+    if (fishTokens.Length > 0 && IsFishCaughtAlertText(clean, fishTokens)) {
+        if (TryClaimWebhookAlert("fish|" clean, now))
+            SendInstantAlert("Target Fish Caught!", clean, 0x6CD494)
+    }
+}
+
+TryClaimWebhookAlert(key, now) {
+    global g_WebhookSeenAlerts, WEBHOOK_ALERT_DEDUP_MS
+
+    if (g_WebhookSeenAlerts.Has(key) && (now - g_WebhookSeenAlerts[key]) < WEBHOOK_ALERT_DEDUP_MS)
+        return false
+    g_WebhookSeenAlerts[key] := now
+    if (g_WebhookSeenAlerts.Count > 64)
+        g_WebhookSeenAlerts := Map(key, now)
+    return true
+}
+
+IsQuestCompletedAlertText(txt) {
+    l := StrLower(txt)
+    if (!InStr(l, "quest"))
+        return false
+    return (InStr(l, "complete") || InStr(l, "finished") || InStr(l, "claimed")) ? true : false
+}
+
+ParseWebhookFishTokens(filterText) {
+    tokens := []
+    if (filterText = "")
+        return tokens
+    for part in StrSplit(filterText, ",") {
+        t := StrLower(Trim(part))
+        if (t != "")
+            tokens.Push(t)
+    }
+    return tokens
+}
+
+IsFishCaughtAlertText(txt, tokens) {
+    l := StrLower(txt)
+    if (!InStr(l, "caught") && !InStr(l, "kg") && !InStr(l, "reeling"))
+        return false
+    for t in tokens {
+        if (InStr(l, t))
+            return true
+    }
+    return false
 }

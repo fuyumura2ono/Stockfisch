@@ -206,20 +206,6 @@ BuildHomeTab(mg, pal, MainTab, state) {
     OpenAdvSettingsBtn := mg.AddText("x284 y602 w112 h18 Right c" pal.accent " +Background" pal.surface, "Adv. Settings")
     OpenAdvSettingsBtn.SetFont("s9 bold underline")
     OpenAdvSettingsBtn.OnEvent("Click", (*) => GetAdvSettingsGui())
-
-    if (IsYouTubePromptDue(USERPREFS)) {
-        ytCard := MaterialCard(mg, 12, 634, 400, 58, "", pal)
-        ytTitle := mg.AddText("x26 y643 w190 h18 c" pal.text " +Background" pal.surface, "OpenMacro on YouTube")
-        ytTitle.SetFont("s10 bold")
-        ytBody := mg.AddText("x26 y663 w190 h18 c" pal.subText " +Background" pal.surface, "Guides and updates for XTernal.")
-        ytBody.SetFont("s8")
-        ytLater := button(mg, "Later", 224, 649, {w: 80, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-        ytSub := button(mg, "Subscribe", 312, 649, {w: 86, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-        ytLater.OnEvent("Click", (*) => HideYtBanner(state))
-        ytSub.OnEvent("Click", (*) => (HideYtBanner(state), SubscribeToYouTube(USERPREFS)))
-        state.ytCtrls := [ytCard, ytTitle, ytBody, ytLater.bgCtrl, ytLater.ctrl, ytSub.bgCtrl, ytSub.ctrl]
-        RecordYouTubePromptShown(USERPREFS)
-    }
 }
 
 AddStatTile(mg, x, y, w, h, label, valueText, pal) {

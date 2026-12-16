@@ -644,7 +644,10 @@ FailAppraiseCycle(message) {
 }
 
 SendAppraiseFinishedWebhook(success, message) {
-    global Macro, MAIN
+    global Macro, MAIN, WEBHOOK
+
+    if (WEBHOOK.Has("webhook_alert_appraise_goal") && !WEBHOOK["webhook_alert_appraise_goal"])
+        return
 
     desiredMutation := MAIN.Has("auto_appraise_mutation") ? Trim(MAIN["auto_appraise_mutation"]) : "---"
 

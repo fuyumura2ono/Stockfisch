@@ -142,9 +142,19 @@ GetAdvSettingsGui() {
     SummaryCastTimeoutsCb := MaterialSwitch(mg, 214, 262, WEBHOOK["webhook_summary_cast_timeouts"], pal.surface, pal)
     mg.AddText("x256 y263 w136 h19 c" pal.text " +Background" pal.surface, "Cast Timeouts").SetFont("s9")
 
-    MaterialCard(mg, 12, 306, 400, 62, "Alerts", pal)
-    AlertTotemFailedCb := MaterialSwitch(mg, 26, 336, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
-    mg.AddText("x68 y337 w220 h19 c" pal.text " +Background" pal.surface, "Alert when Auto Totem fails").SetFont("s9")
+    MaterialCard(mg, 12, 306, 400, 128, "Alerts", pal)
+    AlertTotemFailedCb := MaterialSwitch(mg, 26, 334, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
+    mg.AddText("x68 y335 w136 h19 c" pal.text " +Background" pal.surface, "Totem Failed").SetFont("s9")
+
+    AlertAppraiseGoalCb := MaterialSwitch(mg, 214, 334, WEBHOOK["webhook_alert_appraise_goal"], pal.surface, pal)
+    mg.AddText("x256 y335 w140 h19 c" pal.text " +Background" pal.surface, "Appraise Goal").SetFont("s9")
+
+    AlertQuestDoneCb := MaterialSwitch(mg, 26, 362, WEBHOOK["webhook_alert_quest_done"], pal.surface, pal)
+    mg.AddText("x68 y363 w200 h19 c" pal.text " +Background" pal.surface, "Quest Completed").SetFont("s9")
+
+    mg.AddText("x26 y393 w74 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
+    AlertFishNamesEdit := AddMaterialEdit(mg, 102, 390, 294, 21, "", "", pal, pal.surface)
+    mg.AddText("x26 y414 w370 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
 
     MainTab.UseTab(4)
     MaterialCard(mg, 12, 50, 400, 170, "Sovereign Recharge", pal)
@@ -254,6 +264,9 @@ GetAdvSettingsGui() {
         SummarySessionTimeCb.Value := WEBHOOK["webhook_summary_session_time"]
         SummaryCastTimeoutsCb.Value := WEBHOOK["webhook_summary_cast_timeouts"]
         AlertTotemFailedCb.Value := WEBHOOK["webhook_alert_totem_failed"]
+        AlertAppraiseGoalCb.Value := WEBHOOK["webhook_alert_appraise_goal"]
+        AlertQuestDoneCb.Value := WEBHOOK["webhook_alert_quest_done"]
+        AlertFishNamesEdit.Value := WEBHOOK["webhook_alert_fish_names"]
     }
 
     RefreshTotemDdl(preferredName := "", interactive := false) {
@@ -455,6 +468,7 @@ GetAdvSettingsGui() {
         WEBHOOK["webhook_url"] := Trim(WebhookUrlEdit.Value)
         WEBHOOK["webhook_enabled"] := WebhookEnabled.Value
         WEBHOOK["webhook_summary_interval_min"] := rawInterval + 0
+        WEBHOOK["webhook_alert_fish_names"] := Trim(AlertFishNamesEdit.Value)
         SaveSettingsFile()
 
         SaveWebhookBtn.ctrl.Value := "Saved!"
@@ -489,6 +503,9 @@ GetAdvSettingsGui() {
     SummarySessionTimeCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_session_time", ctrl.Value))
     SummaryCastTimeoutsCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_cast_timeouts", ctrl.Value))
     AlertTotemFailedCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_totem_failed", ctrl.Value))
+    AlertAppraiseGoalCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_appraise_goal", ctrl.Value))
+    AlertQuestDoneCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_done", ctrl.Value))
+    AlertFishNamesEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_alert_fish_names", Trim(AlertFishNamesEdit.Value)))
 
     ApplyMaterialControlThemes(mg, pal)
     mg.Show(GuiShowOpts)

@@ -40,78 +40,16 @@ global g_TelemetryHwidHash          := ""
 global g_TelemetryAsyncReq          := 0
 
 InitTelemetry() {
-    ; Prime identity now (cheap, cached) and arm the heartbeat. The first beat
-    ; is a one-shot a moment after startup so a dead network can't stall init;
-    ; SendHeartbeat re-arms itself as a periodic timer.
-    GetTelemetryInstallId()
-    GetTelemetryHwidHash()
-    SetTimer(SendHeartbeat, -1500)
-}
-
-IsTelemetryMinigameBusy() {
-    global Macro
-    if (!IsSet(Macro) || !IsObject(Macro))
-        return false
-    p := Macro.phase
-    if (p = "FISHING" || p = "BELLONA" || p = "LULLABY" || p = "TRANQUILITY")
-        return true
-    return (p = "TERMINUS" && Macro.fishingStartedAt > 0)
+    ; Upstream OpenMacro telemetry disabled in StockFisch.
 }
 
 SendHeartbeat() {
-    global TELEMETRY_HEARTBEAT_INTERVAL
-    static BUSY_DEFER_MS := 15000
-    if (IsTelemetryMinigameBusy()) {
-        SetTimer(SendHeartbeat, -BUSY_DEFER_MS)
-        return
-    }
-    SetTimer(SendHeartbeat, TELEMETRY_HEARTBEAT_INTERVAL)
-    try _TelemetryPost(_TelemetryEnvelope(), true)
 }
 
-; Fire-and-forget from the offsets-heal path. Dispatched onto a one-shot timer
-; so the attach flow is never blocked by a network round-trip. Throttled: a stuck
-; attach loop hits the heal path every watcher tick (1/s), and one report a minute
-; tells the backend everything a report a second would -- without a lone broken
-; client writing ~86k telemetry rows in a weekend.
 SendOffsetHealthTelemetry(robloxVersion, fetchOk, versionMatch, readsOk, placeId, apiBase) {
-    static OFFSET_HEALTH_MIN_INTERVAL_MS := 60000
-    static lastSentAt := 0
-
-    if (lastSentAt && (A_TickCount - lastSentAt) < OFFSET_HEALTH_MIN_INTERVAL_MS)
-        return
-    lastSentAt := A_TickCount
-
-    cb := _SendOffsetHealthNow.Bind(robloxVersion, fetchOk, versionMatch, readsOk, placeId, apiBase)
-    SetTimer(cb, -1)
 }
 
-_SendOffsetHealthNow(robloxVersion, fetchOk, versionMatch, readsOk, placeId, apiBase) {
-    env := _TelemetryEnvelope()
-    env["offset_health"] := Map(
-        "roblox_version", robloxVersion,
-        "fetch_ok",       fetchOk ? 1 : 0,
-        "version_match",  versionMatch ? 1 : 0,
-        "reads_ok",       readsOk ? 1 : 0,
-        "place_id",       (placeId = "") ? 0 : placeId + 0,
-        "api_base",       apiBase
-    )
-    try _TelemetryPost(env, true)
-}
-
-; Sent SYNCHRONOUSLY: on a successful update the app exits immediately after, so
-; an async dispatch would never run. The brief blocking cost is acceptable on
-; the (rare, one-shot) update path.
-SendUpdateTelemetry(fromVersion, toVersion, success, apiBase, errText) {
-    env := _TelemetryEnvelope()
-    env["update"] := Map(
-        "from_version", fromVersion,
-        "to_version",   toVersion,
-        "success",      success ? 1 : 0,
-        "api_base",     apiBase,
-        "error",        errText
-    )
-    try _TelemetryPost(env, false)
+SendUpdateTelemetry(fromVersion, toVersion, success, apiBase, errText := "") {
 }
 
 _TelemetryEnvelope() {
