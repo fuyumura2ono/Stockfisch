@@ -642,9 +642,9 @@ BuildCreditsTab(mg, pal, MainTab) {
     omLogoPath := A_ScriptDir "\images\StockFisch.png"
     if FileExist(omLogoPath)
         mg.AddPicture("x26 y116 w42 h42 +Background" pal.surface, "HBITMAP:*" LoadHQBitmap(omLogoPath, 42, 42))
-    mg.AddText("x82 y107 w310 h26 c" pal.text " +Background" pal.surface, "StockFisch").SetFont("s14 bold")
-    mg.AddText("x82 y135 w310 h19 +0x80 c" pal.accent " +Background" pal.surface, "By feedyjk  |  Co-developed with Antigravity").SetFont("s9 bold")
-    mg.AddText("x82 y156 w310 h19 c" pal.subText " +Background" pal.surface, "Based on OpenMacro XTernal (Misery & Shinkting)").SetFont("s8")
+    mg.AddText("x82 y107 w316 h26 c" pal.text " +Background" pal.surface, "StockFisch").SetFont("s14 bold")
+    mg.AddText("x82 y135 w316 h19 +0x80 c" pal.accent " +Background" pal.surface, "By feedyjk  |  Co-dev: Antigravity").SetFont("s8 bold")
+    mg.AddText("x82 y156 w316 h19 +0x80 c" pal.subText " +Background" pal.surface, "Based on OpenMacro XTernal (Misery & Shinkting)").SetFont("s8")
 
     MaterialCard(mg, 12, 204, 400, 266, "License & Legal Notice", pal)
     legalNotice := "Copyright (c) 2026 (@anorexc)`n`n"
@@ -654,12 +654,12 @@ BuildCreditsTab(mg, pal, MainTab) {
     mg.AddText("x26 y234 w370 h188 c" pal.subText " +Background" pal.surface, legalNotice).SetFont("s8")
 
     licLink := mg.AddText("x26 y438 w140 h18 c" pal.accent " +Background" pal.surface, "View AGPL-3.0 License")
-    webLink := mg.AddText("x190 y438 w95 h18 c" pal.accent " +Background" pal.surface, "openmacro.net")
+    ghLink  := mg.AddText("x204 y438 w65 h18 Center c" pal.accent " +Background" pal.surface, "GitHub")
     dcLink  := mg.AddText("x296 y438 w100 h18 Right c" pal.accent " +Background" pal.surface, "Discord Server")
-    for link in [licLink, webLink, dcLink]
+    for link in [licLink, ghLink, dcLink]
         link.SetFont("s9 underline")
     licLink.OnEvent("Click", (*) => Run(A_ScriptDir "\LICENSE"))
-    webLink.OnEvent("Click", (*) => Run("https://openmacro.net"))
+    ghLink.OnEvent("Click", (*) => Run("https://github.com/fuyumura2ono/Stockfisch"))
     dcLink.OnEvent("Click", (*) => Run("https://discord.gg/Ja5sH97tuK"))
 
     mg.AddText("x14 y480 w396 h18 Center c" pal.subText " +Background" pal.bg, "AGPL-3.0-only  |  100% Read-Only Memory").SetFont("s8")
