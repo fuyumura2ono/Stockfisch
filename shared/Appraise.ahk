@@ -130,7 +130,9 @@ UpdateAppraisePhase() {
 
     if (Macro.appraiseLastJump && A_TickCount - Macro.appraiseLastJump >= APPRAISE_ANTI_AFK_INTERVAL_MS) {
         Macro.appraiseLastJump := A_TickCount
-        Send("{Space}")
+        SendInput("{Space down}")
+        Sleep(50)
+        SendInput("{Space up}")
     }
 
     TrackHeldFish()
