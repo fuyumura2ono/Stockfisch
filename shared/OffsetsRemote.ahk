@@ -55,8 +55,12 @@ DownloadBuildOffsets(versionHash) {
         } catch {
             continue   ; this base is unreachable or blocked; try the next
         }
+        parsed := ParseOffsetsFeed(request)
+        ; A build-specific 404 is authoritative. Retry server errors and malformed feeds.
+        if (!parsed && request.Status != 404)
+            continue
         g_LastApiBase := base
-        return { fetchedAt: A_TickCount, status: request.Status, parsed: ParseOffsetsFeed(request) }
+        return { fetchedAt: A_TickCount, status: request.Status, parsed: parsed }
     }
     return { fetchedAt: A_TickCount, status: 0, parsed: "" }
 }
@@ -69,7 +73,7 @@ ParseOffsetsFeed(request) {
     } catch {
         return ""
     }
-    return (parsed is Map && parsed.Has("offsets")) ? parsed : ""
+    return (parsed is Map && parsed.Has("offsets") && parsed["offsets"] is Map && parsed["offsets"].Count) ? parsed : ""
 }
 
 ; The last offsets that probed good, kept for when the API cannot be reached.

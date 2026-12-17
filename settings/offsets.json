@@ -13,7 +13,7 @@
       "TimePosition":192
     },
     "Animator":{
-      "ActiveAnimations":2336
+      "ActiveAnimations":2368
     },
     "Atmosphere":{
       "Color":160,
@@ -138,7 +138,7 @@
       "Responsiveness":648
     },
     "FakeDataModel":{
-      "Pointer":162656136,
+      "Pointer":164176976,
       "RealDataModel":504
     },
     "FileMeshData":{
@@ -166,6 +166,7 @@
       "ScreenGui_Enabled":608,
       "Size":712,
       "Text":2616,
+      "TextButtonText":2640,
       "TextColor3":2792,
       "Visible":837,
       "ZIndex":828
@@ -346,7 +347,7 @@
       "MaxZoomDistance":928,
       "MinZoomDistance":932,
       "ModelInstance":720,
-      "Mouse":4960,
+      "Mouse":5008,
       "NameDisplayDistance":992,
       "Team":784,
       "TeamColor":1004,
@@ -362,7 +363,7 @@
     "Primitive":{
       "AssemblyAngularVelocity":236,
       "AssemblyLinearVelocity":224,
-      "Flags":446,
+      "Flags":5707,
       "Material":598,
       "Owner":544,
       "Position":212,
@@ -398,8 +399,8 @@
       "VisualEngine":0
     },
     "RunService":{
-      "HeartbeatFPS":194,
-      "HeartbeatTask":108144
+      "HeartbeatFPS":200,
+      "HeartbeatTask":35528
     },
     "Script":{
       "ByteCode":0,
@@ -437,7 +438,7 @@
       "Volume":272
     },
     "SpawnLocation":{
-      "AllowTeamChangeOnTouch":61,
+      "AllowTeamChangeOnTouch":472,
       "Enabled":372,
       "ForcefieldDuration":464,
       "Neutral":474,
@@ -471,19 +472,19 @@
       "JobName":24,
       "JobStart":200,
       "MaxFPS":176,
-      "Pointer":162195768
+      "Pointer":163719928
     },
     "Team":{
       "BrickColor":160
     },
     "Terrain":{
-      "GrassLength":472,
-      "MaterialColors":1192,
-      "WaterColor":456,
-      "WaterReflectance":480,
-      "WaterTransparency":484,
-      "WaterWaveSize":488,
-      "WaterWaveSpeed":492
+      "GrassLength":536,
+      "MaterialColors":1256,
+      "WaterColor":520,
+      "WaterReflectance":544,
+      "WaterTransparency":548,
+      "WaterWaveSize":552,
+      "WaterWaveSpeed":556
     },
     "Textures":{
       "Decal_Texture":456,
@@ -491,7 +492,7 @@
     },
     "Tool":{
       "CanBeDropped":1200,
-      "Enabled":933,
+      "Enabled":1201,
       "Grip":1188,
       "ManualActivationOnly":1202,
       "RequiresHandle":1203,
@@ -502,19 +503,19 @@
       "AssetId":784
     },
     "UserInputService":{
-      "WindowInputState":648
+      "WindowInputState":656
     },
     "VehicleSeat":{
-      "MaxSpeed":528,
-      "SteerFloat":532,
-      "ThrottleFloat":536,
-      "Torque":540,
-      "TurnSpeed":544
+      "MaxSpeed":520,
+      "SteerFloat":524,
+      "ThrottleFloat":528,
+      "Torque":532,
+      "TurnSpeed":536
     },
     "VisualEngine":{
       "Dimensions":2832,
       "FakeDataModel":2800,
-      "Pointer":147945528,
+      "Pointer":149453048,
       "RenderView":3152,
       "ViewMatrix":432
     },
@@ -527,19 +528,19 @@
       "CurrentTextBox":72
     },
     "Workspace":{
-      "CurrentCamera":1200,
-      "DistributedGameTime":1232,
-      "ReadOnlyGravity":2560,
-      "World":1040
+      "CurrentCamera":1232,
+      "DistributedGameTime":1264,
+      "ReadOnlyGravity":2600,
+      "World":1072
     },
     "World":{
-      "AirProperties":688,
+      "AirProperties":0,
       "FallenPartsDestroyHeight":652,
       "Gravity":664,
-      "Primitives":800,
+      "Primitives":0,
       "worldStepsPerSec":2296
     }
   },
   "source":"https://offsets.imtheo.lol",
-  "version":"version-70bb79661b974de9"
+  "version":"version-dd5930ab197f4590"
 }

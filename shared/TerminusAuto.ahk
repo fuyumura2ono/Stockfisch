@@ -65,6 +65,8 @@ CreateTerminusAutoState() {
         lobbyReadySince: 0,
         runCount: 0,
         stageIdx: 0,
+        lateStage: 0,
+        lastStageLost: false,
         retries: 0,
         hotbarTried: false,
         searchTyped: false,
@@ -73,6 +75,7 @@ CreateTerminusAutoState() {
         lastKeyAt: 0,
         lastUseAt: 0,
         lastDeepPollAt: 0,
+        lastScanMs: 0,
         stageSeenPaths: Map(),
         statusText: ""
     }
@@ -216,6 +219,8 @@ UpdateTerminusAutoIdle() {
 
     g_TerminusAuto.runCount += 1
     g_TerminusAuto.stageIdx := 0
+    g_TerminusAuto.lateStage := 0
+    g_TerminusAuto.lastStageLost := false
     g_TerminusAuto.retries := 0
     g_TerminusAuto.hotbarTried := false
     g_TerminusAuto.searchTyped := false
@@ -455,23 +460,30 @@ ReadTerminusBannerText() {
 
     queue := [playerGui]
     idx := 1
+    title := ""
     while (idx <= queue.Length && idx <= 250) {
         cur := queue[idx]
         idx += 1
         try {
             cls := ReadClassName(cur)
-            if (idx > 2 && !IsScreenGuiOrVisibleObject(cur))
+            if (idx > 2 && cls != "Folder" && !IsScreenGuiOrVisibleObject(cur))
                 continue
             if (cls = "TextLabel") {
                 txt := SanitizeTerminusLogText(ReadGuiText(cur))
-                if (txt != "" && (RegExMatch(txt, "\d+\s*/\s*25") || (InStr(StrLower(txt), "terminus") && !InStr(StrLower(txt), "interact to start"))))
+                if (ReadTerminusBannerStage(txt))
                     return txt
+                if (title = "" && InStr(txt, "terminus") && !InStr(txt, "interact to start"))
+                    title := txt
             }
             for ch in ReadChildren(cur)
                 queue.Push(ch)
         }
     }
-    return ""
+    return title
+}
+
+ReadTerminusBannerStage(text) {
+    return RegExMatch(text, "i)^(?:stage\s+)?([1-9]|1\d|2[0-5])\s*/\s*25$", &stage) ? Integer(stage[1]) : 0
 }
 
 LogTerminusStageStart(activePhase) {
@@ -481,10 +493,21 @@ LogTerminusStageStart(activePhase) {
         return
     if (g_TerminusAuto.runCount = 0)
         g_TerminusAuto.runCount := 1
-    g_TerminusAuto.stageIdx += 1
     g_TerminusAuto.stageSeenPaths := Map()
     g_TerminusAuto.lastDeepPollAt := 0
+    g_TerminusAuto.lastScanMs := 0
     banner := ReadTerminusBannerText()
+    bannerStage := ReadTerminusBannerStage(banner)
+    ; A retry can start before the lobby has been visible long enough to detect.
+    runEnded := g_TerminusAuto.lastStageLost || g_TerminusAuto.stageIdx >= 25
+    if (g_TerminusAuto.stageIdx > 0 && (bannerStage = 1 || (!bannerStage && runEnded))) {
+        g_TerminusAuto.runCount += 1
+        g_TerminusAuto.stageIdx := 0
+    }
+    stage := bannerStage ? bannerStage : g_TerminusAuto.stageIdx + 1
+    g_TerminusAuto.stageIdx := stage
+    g_TerminusAuto.lateStage := (bannerStage >= 22 && bannerStage <= 25) ? bannerStage : 0
+    g_TerminusAuto.lastStageLost := false
     stamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
     line := "=== [" stamp "] RUN #" g_TerminusAuto.runCount " STAGE #" g_TerminusAuto.stageIdx
         . " START phase=" activePhase " rod=" (ROD != "" ? ROD : "Unknown")
@@ -497,6 +520,8 @@ LogTerminusStageEnd(outcome, finalProgress) {
 
     if (!IsTerminusAutoSpamEnabled() || g_TerminusAuto.stageIdx <= 0)
         return
+    g_TerminusAuto.lastStageLost := outcome = "lost"
+    g_TerminusAuto.lateStage := 0
     minW := IsObject(g_RodRecCast) ? Round(g_RodRecCast.minBarWidth, 4) : 0.0
     progStr := (finalProgress = "" ? "n/a" : Round(finalProgress + 0.0, 1))
     stamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
@@ -520,9 +545,13 @@ PollTerminusDeepUiLogger(ctx) {
     lines := []
     budget := { count: 0, limit: TERMINUS_DEEP_MAX_NODES }
     reelGui := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
-    if (reelGui)
-        DumpTerminusSubtreeDeep(reelGui, "reel", 0, tMs, budget, lines)
-    CollectTerminusExtraScreenGuis(tMs, budget, lines)
+    ; Keep meter samples frequent while reducing full UI scans on early stages.
+    if (g_TerminusAuto.lateStage || !g_TerminusAuto.stageSeenPaths.Count || tMs - g_TerminusAuto.lastScanMs >= 1000) {
+        g_TerminusAuto.lastScanMs := tMs
+        if (reelGui)
+            DumpTerminusSubtreeDeep(reelGui, "reel", 0, tMs, budget, lines)
+        CollectTerminusExtraScreenGuis(tMs, budget, lines)
+    }
     AppendTerminusBloopTelemetry(ctx, tMs, lines)
     AppendTerminusCharybdisTelemetry(ctx, tMs, lines)
     if (lines.Length > 0)
@@ -590,7 +619,7 @@ DumpTerminusSubtreeDeep(nodeAddr, path, depth, tMs, budget, lines) {
     budget.count += 1
     try {
         cls := ReadClassName(nodeAddr)
-        if (IsTerminusCosmeticClass(cls))
+        if (cls = "Sound" || IsTerminusCosmeticClass(cls))
             return
         vis := IsScreenGuiOrVisibleObject(nodeAddr) ? 1 : 0
         key := path "|" vis
@@ -608,6 +637,7 @@ DumpTerminusSubtreeDeep(nodeAddr, path, depth, tMs, budget, lines) {
         }
     }
 }
+
 
 FormatTerminusDeepNodeLine(nodeAddr, path, depth, tMs, cls, vis) {
     px := "?", py := "?", sx := "?", sy := "?", txt := ""

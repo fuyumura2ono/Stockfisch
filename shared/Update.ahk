@@ -558,7 +558,7 @@ FetchRemoteVersion() {
 
 PickGithubRelease(parsed, includeBeta) {
     if (parsed is Map)
-        return (parsed.Has("draft") && parsed["draft"]) ? "" : parsed
+        parsed := [parsed]
     if !(parsed is Array)
         return ""
 
@@ -572,7 +572,7 @@ PickGithubRelease(parsed, includeBeta) {
         if (!rel.Has("tag_name"))
             continue
         tag := Trim(rel["tag_name"], " `t`r`n")
-        if !IsValidVersionString(tag)
+        if (!IsValidVersionString(tag) || (!includeBeta && InStr(tag, "-")))
             continue
         if (bestTag = "" || CompareVersions(tag, bestTag) > 0) {
             bestTag := tag

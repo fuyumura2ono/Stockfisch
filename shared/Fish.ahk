@@ -891,8 +891,8 @@ UpdateTerminusFishingStage() {
         ctx := GetReelBarContext()
     }
     if (ctx && HasActiveFishingContext(ctx)) {
-        PollTerminusDeepUiLogger(ctx)
         Controller.Update(ctx)
+        PollTerminusDeepUiLogger(ctx)
     } else
         ReleaseMouse()
 }

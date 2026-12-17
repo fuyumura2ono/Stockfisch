@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/fuyumura2ono/stockfisch/releases/tag/v0.2.64-beta.1"><img src="https://img.shields.io/badge/release-v0.2.64--beta.1-6CD494?style=flat-square" alt="Release" /></a>
+  <a href="https://github.com/fuyumura2ono/stockfisch/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.64-6CD494?style=flat-square" alt="Release" /></a>
   <a href="https://www.autohotkey.com/"><img src="https://img.shields.io/badge/AutoHotkey-v2%20(64--bit)-2E7D5B?style=flat-square" alt="AutoHotkey v2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-7C6F9C?style=flat-square" alt="License" /></a>
   <a href="https://discord.gg/Ja5sH97tuK"><img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
@@ -19,7 +19,7 @@
 
 ## Features
 
-- **Auto Terminus Runner (Beta)** - Hands-free Terminus automation (Stages 1-21 verified; Stages 22-25 in active beta).
+- **Auto Terminus Runner (Beta)** - Equips Terminus and retries failed runs. Results vary. A full 25-stage clear remains unverified.
 - **Hunt & Boss Quirks** - Automatic hazard dodging and special boss meter handling for hunt fish and Terminus bosses.
 - **Auto-Adapt** - Dynamically adjusts tracking to your rod and fish behavior.
 - **Black Fairy Macro** - Pure-memory Shift timing minigame automation across all skins.
@@ -33,7 +33,7 @@
 ## Quick Start
 
 1. Install **[AutoHotkey v2 (64-bit)](https://www.autohotkey.com/)**.
-2. Download **`StockFisch-v0.2.64-beta.1.zip`** from [Releases](https://github.com/fuyumura2ono/stockfisch/releases) and **extract** it into a folder.
+2. Download **`StockFisch-v0.2.64.zip`** from [Releases](https://github.com/fuyumura2ono/stockfisch/releases) and **extract** it into a folder.
 3. Run **`Main.ahk`**.
 4. Default hotkeys: **`F1`** Start / Stop | **`F3`** Fix Roblox | **`F4`** Reload.
 

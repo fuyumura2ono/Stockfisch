@@ -80,7 +80,7 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "") {
 }
 
 CollectActiveBossHazards(ctx) {
-    global Macro
+    global Macro, g_TerminusAuto
 
     hazards := []
     CollectBarAndLaserHazards(ctx.bar, hazards)
@@ -88,7 +88,21 @@ CollectActiveBossHazards(ctx) {
     reelGui := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
     if (reelGui)
         CollectScreenSpaceHazards(reelGui, ctx.bar, hazards)
+    if (reelGui && g_TerminusAuto.lateStage = 24 && IsTerminusAutoSpamEnabled())
+        CollectSkolopendraWarnings(reelGui, hazards)
     return hazards
+}
+
+CollectSkolopendraWarnings(reelGui, hazards) {
+    darkReel := FindChildByName(reelGui, "darkreel")
+    if (!darkReel || !IsScreenGuiOrVisibleObject(darkReel))
+        return
+    ; These warnings cover half the screen, anchored at opposite edges.
+    for child in ReadChildren(darkReel) {
+        name := ReadInstanceName(child)
+        if ((name = "warnleft" || name = "warnright") && ReadGuiObjectVisible(child))
+            hazards.Push(name = "warnleft" ? [0.0, 0.5] : [0.5, 1.0])
+    }
 }
 
 ShouldDodgeCharybdisWhirlpool(barInst) {
@@ -210,6 +224,8 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards) {
         else if (isProj) {
             if (s.X <= PROJ_MIN_W || s.X >= PROJ_MAX_W || bx < -0.05 || bx > 1.05)
                 continue
+            if (IsDistantLampreyProjectile(ch, barInst))
+                continue
             hw := Min(PROJ_MAX_HALF_W, Max(PROJ_MIN_HALF_W, (s.X / barSz.X) * PROJ_WIDTH_SCALE))
         } else if (InStr(nm, "Vortex") || InStr(nm, "Whirlpool"))
             hw := Max(0.03, (s.X / barSz.X) / 2.0)
@@ -217,6 +233,20 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards) {
             continue
         hazards.Push([bx - hw, bx + hw])
     }
+}
+
+IsDistantLampreyProjectile(projectile, bar) {
+    global g_TerminusAuto
+    stage := g_TerminusAuto.lateStage
+    ; Olympian Devil combines Lamprey projectiles with the other Olympus hazards.
+    if ((stage != 22 && stage != 25) || !IsTerminusAutoSpamEnabled())
+        return false
+    image := ReadGuiBounds(projectile)
+    lane := ReadGuiBounds(bar)
+    if (!image || !lane)
+        return false
+    ; Allow one bar height of approach on either side of the reel.
+    return image.y + image.h < lane.y - lane.h || image.y > lane.y + 2 * lane.h
 }
 
 IsStandardBarChildName(nm) {

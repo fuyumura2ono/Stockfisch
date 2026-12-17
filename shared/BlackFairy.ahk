@@ -226,6 +226,8 @@ ProcessBlackFairySkillcheck(skillcheck) {
         crossed := (prevInd <= targetX && predX >= targetX) || (prevInd >= targetX && predX <= targetX)
 
     if (inZone || crossed) {
+        if (IsBlackFairyBarInWhirlpool())
+            return
         SendBlackFairyShift()
         g_BfHandledAddr := skillcheck
         g_BfCooldownUntil := now + BF_COOLDOWN_MS
@@ -233,6 +235,33 @@ ProcessBlackFairySkillcheck(skillcheck) {
         ClearBlackFairyIndicatorHistory()
         UpdateBlackFairyStatusUi()
     }
+}
+
+IsBlackFairyBarInWhirlpool() {
+    global Macro
+
+    bar := Macro.reelBarAddr
+    if (!IsCachedAddrValid(bar, "bar")) {
+        reel := GetReelGui()
+        bar := reel ? FindChildByName(reel, "bar") : 0
+    }
+    container := bar ? FindChildByName(bar, "whirlpoolContainer") : 0
+    if (!container || !ReadGuiObjectVisible(container))
+        return false
+
+    player := FindChildByName(bar, "playerbar")
+    bounds := player ? ReadGuiBounds(player) : 0
+    if (!bounds)
+        return false
+    ; Both share the same horizontal lane. Use rendered edges as the bar shrinks.
+    for child in ReadChildren(container) {
+        if (ReadInstanceName(child) != "whirlpool")
+            continue
+        pool := ReadGuiBounds(child)
+        if (pool && bounds.x < pool.x + pool.w && pool.x < bounds.x + bounds.w)
+            return true
+    }
+    return false
 }
 
 SendBlackFairyShift() {

@@ -11,3 +11,6 @@ obj/
 # local runtime output
 *.bak
 *.log
+
+.projectmem/
+.codegraph/

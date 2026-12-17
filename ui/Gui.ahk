@@ -326,7 +326,7 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     TerminusAutoSpamToggle := MaterialSwitch(mg, 26, 265, IsTerminusAutoSpamEnabled(), pal.surface, pal)
     TerminusAutoSpamToggle.OnEvent("Click", (ctrl, *) => SetTerminusAutoSpamEnabled(ctrl.Value))
     mg.AddText("x72 y266 w292 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Terminus Runner (Beta)").SetFont("s9")
-    AddHelpBadge(mg, 378, 266, "Auto Terminus Runner (Beta)", "Automatically equips and uses Terminus from hotbar or inventory, retries after each fail, and logs boss UI to rod-data\terminus_deep_ui.log. Stages 1-21 verified; Stages 22-25 in active beta.", pal)
+    AddHelpBadge(mg, 378, 266, "Auto Terminus Runner (Beta)", "Automatically equips and uses Terminus from hotbar or inventory, retries after each fail, and logs boss UI to rod-data\terminus_deep_ui.log. Results vary. A full 25-stage clear remains unverified.", pal)
     mg.AddText("x26 y295 w370 h16 +0x80 c" pal.subText " +Background" pal.surface, "Quirks handles dodges & meters; Auto Terminus re-runs stages.").SetFont("s8")
 
     MaterialCard(mg, 12, 325, 400, 84, "Altar Enchant (Master Switch)", pal)
@@ -614,15 +614,14 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 400, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Rebranded to StockFisch with custom logo, refreshed header badge, and new Discord link.",
-        "Added Auto Terminus Runner (Beta): auto-equips & retries Terminus, Stages 1-21 verified.",
-        "Unified Hunt & Boss Quirks: auto-dodges lasers, SunRay, wyverns, whirlpools & projectiles.",
-        "Added boss mechanics: Bloop meter dip, Leviathan Whip brake, Kraken Fling & Charybdis dip.",
-        "Added Auto-Adapt Rod Controller with velocity anti-aliasing and soft wall-pin landing.",
-        "Switched telemetry heartbeats to async + catch-deferred (fixes 5-minute mid-catch freezes).",
-        "Added Auto Harpoon (MK2): scans roaming fish, filters by name/rarity, aims, shoots & pulls.",
-        "Fixed Black Fairy false dodges and upgraded Harpoon Auto-Pull to fast 24ms clicks.",
-        "Includes Material 3 UI, Black Fairy, Altar Enchant, Multi-Totem, Harpoon & Spear support."
+        "StockFisch now checks GitHub for updates. Enable Include Beta to try prereleases.",
+        "Offset downloads retry the backup server if the first response is invalid.",
+        "Black Fairy skips auto-Shift when the bar overlaps a Charybdis whirlpool.",
+        "Auto Terminus (Beta) tracks stage banners and retries failed runs.",
+        "Late-stage dodges use the stage number shown in the game.",
+        "Auto Harpoon MK2 aims, shoots and pulls with name and rarity filters.",
+        "Auto Appraise jumps every ten minutes to prevent idle disconnects.",
+        "Discord alerts cover appraisal goals, completed quests and fish alerts."
     ]
 
     y := 126
