@@ -253,6 +253,7 @@ OffsetRenameMap() {
         ["Misc",           "StringLength",       "StringLength"],
         ["Misc",           "Value",              "Value"],
         ["GuiObject",      "Text",               "TextLabelText"],
+        ["GuiObject",      "TextColor3",         "TextColor3"],
         ["GuiObject",      "Visible",            "TextLabelVisible"],
         ["GuiObject",      "Visible",            "FrameVisible"],
         ["GuiObject",      "ScreenGui_Enabled",  "ScreenGuiEnabled"],
@@ -371,16 +372,20 @@ AttachToRobloxPid(pid) {
     if !pid
         throw Error("Roblox is not running.")
 
+    ; Fetch before publishing any new process state. The network wait yields
+    ; to timers, which must never see a partially initialized attachment.
+    runningHash := RunningRobloxBuild(pid)
+    fetched := BuildOffsets.Get(runningHash)
+    if (!ProcessExist(pid) || RunningRobloxBuild(pid) != runningHash)
+        throw Error("Roblox restarted during attachment. Please retry.")
+
     ResetRobloxAttachmentState()
     RBLX_PID := pid
-
     try {
         RBLX_BASE := GetProcessBase(pid)
         if (!RBLX_BASE)
             throw Error("Failed to attach to Roblox.")
 
-        runningHash := RunningRobloxBuild(pid)
-        fetched := BuildOffsets.Get(runningHash)
         parsed := LoadOffsetsForBuild(runningHash, fetched)
         ProbeLoadedOffsets(runningHash, fetched, parsed)
         return true

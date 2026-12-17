@@ -642,7 +642,7 @@ class MaterialSwitch {
 }
 
 class MaterialTabs {
-    __New(guiObj, x, y, w, labels, pal := "", onChange := "") {
+    __New(guiObj, x, y, w, labels, pal := "", onChange := "", widths := "") {
         static BAR_H := 34
         static TAB_PAD := 4
 
@@ -664,10 +664,12 @@ class MaterialTabs {
 
         count := labels.Length
         slotW := (w - TAB_PAD * 2) / count
+        nextX := x + TAB_PAD
         Loop count {
             idx := A_Index
-            tx := Round(x + TAB_PAD + (idx - 1) * slotW)
-            tw := Round(slotW) - 2
+            tx := Round(nextX)
+            nextX += widths is Array ? widths[idx] : slotW
+            tw := Round(nextX) - tx - 2
             ty := y + TAB_PAD
             th := BAR_H - TAB_PAD * 2
             this.tabControls.Push([])
@@ -772,7 +774,7 @@ class MaterialTabs {
             hbm := CreateRoundedRectHBitmap(p.w, p.h, Min(this.pal.radius, 9), this.pal.surfaceAlt, "", 0.0, this.pal.surfaceAlt)
         }
         p.pic.Value := "HBITMAP:*" hbm
-        p.txt.SetFont((active ? "s9 bold c" : "s9 c") (active ? this.pal.text : this.pal.subText), "Segoe UI")
+        p.txt.SetFont((active ? "s9 bold c" : "s9 norm c") (active ? this.pal.text : this.pal.subText), "Segoe UI")
         p.txt.Redraw()
     }
 }

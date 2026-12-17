@@ -34,12 +34,25 @@ SendWebhookPost(url, payload) {
     try {
         wr := ComObject("WinHttp.WinHttpRequest.5.1")
         wr.SetTimeouts(2500, 2500, 4000, 4000)
-        wr.Open("POST", url "?with_components=true", false)
+        wr.Open("POST", url "?with_components=true", true)
         wr.SetRequestHeader("Content-Type", "application/json")
         wr.Send(payload)
-        return wr.Status
+        ; Keep the request alive without making the fishing loop wait for Discord.
+        SetTimer(PollWebhook.Bind(wr, A_TickCount), -150)
+        return true
     } catch {
         return 0
+    }
+}
+
+PollWebhook(wr, started) {
+    try {
+        if wr.WaitForResponse(0)
+            return
+        if (A_TickCount - started >= 15000)
+            wr.Abort()
+        else
+            SetTimer(PollWebhook.Bind(wr, started), -150)
     }
 }
 
@@ -212,9 +225,8 @@ PollWebhookGameAlerts() {
 
     if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = "")
         return
-    watchQuest := WEBHOOK.Has("webhook_alert_quest_done") && WEBHOOK["webhook_alert_quest_done"]
     fishFilter := WEBHOOK.Has("webhook_alert_fish_names") ? Trim(WEBHOOK["webhook_alert_fish_names"]) : ""
-    if (!watchQuest && fishFilter = "")
+    if (fishFilter = "")
         return
 
     now := A_TickCount
@@ -232,19 +244,19 @@ PollWebhookGameAlerts() {
         for containerName in ["hud", "notifications", "toasts", "announcements", "QuestGui", "AnglerQuest"] {
             root := FindChildByName(pg, containerName)
             if (root)
-                ScanWebhookAlertsSubtree(root, 0, 4, watchQuest, fishTokens, now)
+                ScanWebhookAlertsSubtree(root, 0, 4, fishTokens, now)
         }
     } catch {
     }
 }
 
-ScanWebhookAlertsSubtree(node, depth, maxDepth, watchQuest, fishTokens, now) {
+ScanWebhookAlertsSubtree(node, depth, maxDepth, fishTokens, now) {
     if (depth > maxDepth)
         return
     cls := ReadClassName(node)
     if (cls = "TextLabel") {
         if (ReadGuiObjectVisible(node))
-            CheckWebhookAlertLabel(ReadGuiText(node), watchQuest, fishTokens, now)
+            CheckWebhookAlertLabel(ReadGuiText(node), fishTokens, now)
         return
     }
     if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder")
@@ -252,18 +264,13 @@ ScanWebhookAlertsSubtree(node, depth, maxDepth, watchQuest, fishTokens, now) {
     if (depth > 0 && cls != "Folder" && !ReadGuiObjectVisible(node))
         return
     for ch in ReadChildren(node)
-        ScanWebhookAlertsSubtree(ch, depth + 1, maxDepth, watchQuest, fishTokens, now)
+        ScanWebhookAlertsSubtree(ch, depth + 1, maxDepth, fishTokens, now)
 }
 
-CheckWebhookAlertLabel(rawText, watchQuest, fishTokens, now) {
+CheckWebhookAlertLabel(rawText, fishTokens, now) {
     clean := Trim(RegExReplace(rawText, "<[^>]+>"))
     if (StrLen(clean) < 6 || StrLen(clean) > 220)
         return
-    if (watchQuest && IsQuestCompletedAlertText(clean)) {
-        if (TryClaimWebhookAlert("quest|" clean, now))
-            SendInstantAlert("Quest Completed!", clean, 0x3DDFA0)
-        return
-    }
     if (fishTokens.Length > 0 && IsFishCaughtAlertText(clean, fishTokens)) {
         if (TryClaimWebhookAlert("fish|" clean, now))
             SendInstantAlert("Target Fish Caught!", clean, 0x6CD494)
@@ -281,11 +288,89 @@ TryClaimWebhookAlert(key, now) {
     return true
 }
 
-IsQuestCompletedAlertText(txt) {
-    l := StrLower(txt)
-    if (!InStr(l, "quest"))
+; Only visible frames are pinned. Fisch keeps many inactive quests and
+; templates under this same parent, including ones already completed.
+PollTrackedQuestAlerts() {
+    global WEBHOOK, OFFSETS
+    static states := Map(), lastGui := 0
+    if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = ""
+        || !WEBHOOK["webhook_alert_quest_done"] || !IsMemoryReady()) {
+        states.Clear()
+        return
+    }
+
+    try {
+        pg := FindPlayerGui()
+        if (!pg)
+            return
+        if (lastGui != pg) {
+            states.Clear()
+            lastGui := pg
+        }
+        tracker := FindChildPath(pg, ["hud", "deviceinset", "quests"])
+        if (!tracker || !ReadGuiObjectVisible(tracker))
+            return
+        for frame in ReadChildren(tracker) {
+            ; Reject hidden entries with one byte read before looking up names.
+            if (OFFSETS.Has("FrameVisible") && !ReadByte(frame + OFFSETS["FrameVisible"]))
+                continue
+            if (ReadClassName(frame) != "Frame")
+                continue
+            try {
+                quest := ReadTrackedQuest(frame)
+                if (quest && QuestJustCompleted(states, quest))
+                    SendInstantAlert("Quest Completed!", "**" quest.title "**" Chr(10) quest.details, 0x3DDFA0)
+            }
+        }
+    }
+}
+
+ReadTrackedQuest(frame) {
+    body := FindChildByName(frame, "main")
+    if (!body || !ReadGuiObjectVisible(body))
         return false
-    return (InStr(l, "complete") || InStr(l, "finished") || InStr(l, "claimed")) ? true : false
+    title := FindChildByName(body, "title")
+    if (!title || !ReadGuiObjectVisible(title))
+        return false
+    name := Trim(RegExReplace(ReadGuiText(title), "<[^>]+>"))
+    if (name = "")
+        return false
+    check := FindChildByName(title, "check")
+    checked := check && ReadGuiObjectVisible(check)
+    details := ""
+    allDone := true
+    for line in ReadChildren(body) {
+        if (!RegExMatch(ReadInstanceName(line), "^Line\d+$") || !ReadGuiObjectVisible(line))
+            continue
+        text := Trim(RegExReplace(ReadGuiText(line), "<[^>]+>"))
+        if (text = "")
+            return false
+        details .= (details = "" ? "" : Chr(10)) text
+        if !QuestLineComplete(text, line)
+            allDone := false
+    }
+    if (details = "" && !checked)
+        return false
+    return {title: name, details: details, done: checked || allDone}
+}
+
+QuestLineComplete(text, line) {
+    global OFFSETS
+    ; The counter and the green completion color can update on different ticks.
+    if (RegExMatch(StrReplace(text, ","), "\((\d+)\s*/\s*(\d+)\)", &m)
+        && m[2] + 0 > 0 && m[1] + 0 >= m[2] + 0)
+        return true
+    if (!line || !OFFSETS.Has("TextColor3"))
+        return false
+    rgb := ReadFloats(line + OFFSETS["TextColor3"], 3)
+    return (rgb[2] >= 0.6 && rgb[2] <= 1 && rgb[2] > Max(rgb[1], rgb[3]) + 0.12)
+}
+
+QuestJustCompleted(states, quest) {
+    ; Baseline each title on first sight. Re-arm only after a new incomplete run.
+    notify := quest.done && states.Has(quest.title) && !states[quest.title]
+    states[quest.title] := quest.done
+    return notify
 }
 
 ParseWebhookFishTokens(filterText) {

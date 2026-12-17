@@ -94,10 +94,7 @@ GetUpdDialog(currentVer, updatedVer) {
     }
 
     StartDownloadAfterHide() {
-        ; Async: the progress window takes over; the process exits into the
-        ; update helper on success. On a failure after the download started,
-        ; the user chose to update and needs to hear it failed -- then the app
-        ; boots normally (StartApp), since this dialog is long gone by then.
+        ; The main window remains available if the download fails.
         if StartUpdateWithProgress(updatedVer, OnAsyncUpdateFailed) {
             handoffStarted := true
             mg.Destroy()
@@ -111,7 +108,6 @@ GetUpdDialog(currentVer, updatedVer) {
 
     OnAsyncUpdateFailed(message) {
         MsgBox("Unable to start update " updatedVer ": " message, "Update Error")
-        StartApp()
     }
 
     CloseDialog(*) {

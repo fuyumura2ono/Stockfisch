@@ -91,14 +91,25 @@ _WriteUpdateCheckCache(fetchedVersion) {
     }
 }
 
-CheckForAvailableUpdate() {
-    if (GetUpdaterBlockReason() != "")
-        return ""
+global g_CheckingUpdate := false
 
+UpdateCheckBusy() {
+    global g_CheckingUpdate, g_UpdateDownloadReq
+    return g_CheckingUpdate || g_UpdateDownloadReq
+}
+
+CheckForAvailableUpdate() {
+    global g_CheckingUpdate
+    if (UpdateCheckBusy() || GetUpdaterBlockReason() != "")
+        return ""
+    g_CheckingUpdate := true
     try {
+        betaChannel := IsUpdateBetaEnabled()
         remoteVersion := _ReadUpdateCheckCache()
         if (remoteVersion = "") {
             remoteVersion := FetchRemoteVersion()
+            if (betaChannel != IsUpdateBetaEnabled())
+                return ""
             if IsValidVersionString(remoteVersion)
                 _WriteUpdateCheckCache(remoteVersion)
         }
@@ -112,9 +123,11 @@ CheckForAvailableUpdate() {
         if !IsTagPackageReachable(remoteVersion)
             return ""
 
-        return remoteVersion
+        return (betaChannel = IsUpdateBetaEnabled()) ? remoteVersion : ""
     } catch {
         return ""
+    } finally {
+        g_CheckingUpdate := false
     }
 }
 
@@ -124,8 +137,7 @@ CheckForAvailableUpdate() {
 ; dead double-click -- which used to invite a second launch that killed the
 ; updater. The pipeline: preflight (sync, fast) -> async download with mirror
 ; fallback -> extract/validate/helper (sync, seconds) -> exit into the helper.
-; `onFailed(message)` fires on any failure after the async phase started; the
-; caller uses it to resume normal startup.
+; If provided, onFailed(message) reports failures after the download starts.
 
 ; Keeps the in-flight request reachable for the lifetime of the download.
 global g_UpdateDownloadReq := 0
@@ -149,9 +161,6 @@ StartUpdateWithProgress(version, onFailed := 0) {
 
     UpdateProgress_Show(version)
     WriteUpdateLock()
-    ; The progress Gui alone must keep the process alive while the async
-    ; download runs -- nothing else (timers/hotkeys) is registered yet.
-    Persistent(true)
     _StartUpdateDownload(version, 1, onFailed)
     return true
 }
@@ -460,6 +469,23 @@ HasGitMetadata(path) {
     return DirExist(path "\.git") || FileExist(path "\.git")
 }
 
+; WinHTTP waits on a worker. Yield to AHK timers, hotkeys and window messages
+; between zero-time polls, including when DNS or a proxy stalls.
+SendAndWaitResponsive(request, body?, timeoutMs := 30000) {
+    started := A_TickCount
+    if IsSet(body)
+        request.Send(body)
+    else
+        request.Send()
+    while !request.WaitForResponse(0) {
+        if (A_TickCount - started >= timeoutMs) {
+            request.Abort()
+            throw Error("Request timed out.")
+        }
+        Sleep(15)
+    }
+}
+
 CreateHttpRequest() {
     request := ComObject("WinHttp.WinHttpRequest.5.1")
     request.SetTimeouts(5000, 5000, 15000, 15000)
@@ -471,7 +497,7 @@ SendHttpRequest(method, url, headers := "", redirectCount := 0) {
         throw Error("Too many redirects for " url)
 
     request := CreateHttpRequest()
-    request.Open(method, url, false)
+    request.Open(method, url, true)
     request.SetRequestHeader("User-Agent", UPDATER_USER_AGENT)
 
     if (headers is Map) {
@@ -479,7 +505,7 @@ SendHttpRequest(method, url, headers := "", redirectCount := 0) {
             request.SetRequestHeader(name, value)
     }
 
-    request.Send()
+    SendAndWaitResponsive(request)
 
     if (request.Status >= 300 && request.Status < 400) {
         try {

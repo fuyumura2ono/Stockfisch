@@ -15,7 +15,7 @@
 #Requires AutoHotkey v2.0
 
 GetAdvSettingsGui() {
-    global APPEARANCE, MAIN, SETTINGS, WEBHOOK, USERPREFS
+    global APPEARANCE, MAIN, SETTINGS, USERPREFS
     static hwnd := 0
 
     if (hwnd && WinExist("ahk_id " hwnd)) {
@@ -39,7 +39,7 @@ GetAdvSettingsGui() {
     button.DefaultTextColor := "0x" pal.text
     button.DefaultBg := "0x" pal.accent
 
-    MainTab := MaterialTabs(mg, 12, 8, 400, ["Macro", "Totem", "Webhook", "Sov"], pal)
+    MainTab := MaterialTabs(mg, 12, 8, 400, ["Macro", "Totem", "Sov"], pal)
 
     MainTab.UseTab(1)
     MaterialCard(mg, 12, 50, 400, 204, "Casting", pal)
@@ -113,50 +113,6 @@ GetAdvSettingsGui() {
     mg.AddText("x26 y228 w372 h18 c" pal.subText " +Background" pal.bg, "Supports all hotbar totems (Totem 1 + 2 also editable in More tab).").SetFont("s8")
 
     MainTab.UseTab(3)
-    MaterialCard(mg, 12, 50, 400, 92, "Webhook Endpoint", pal)
-    WebhookUrlEdit := AddMaterialEdit(mg, 26, 75, 272, 22, "", "", pal, pal.surface)
-    TestWebhookBtn := button(mg, "Test", 308, 75, {w: 88, h: 23, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-
-    WebhookEnabled := MaterialSwitch(mg, 26, 108, WEBHOOK["webhook_enabled"], pal.surface, pal)
-    mg.AddText("x68 y109 w50 h19 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
-    mg.AddText("x130 y109 w88 h19 c" pal.text " +Background" pal.surface, "Interval (min)").SetFont("s9")
-    WebhookInterval := AddMaterialEdit(mg, 222, 106, 76, 22, "", "", pal, pal.surface)
-    SaveWebhookBtn := button(mg, "Save", 308, 106, {w: 88, h: 23, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-
-    MaterialCard(mg, 12, 150, 400, 148, "Summary Fields", pal)
-    SummaryFishCb         := MaterialSwitch(mg, 26, 178, WEBHOOK["webhook_summary_fish"], pal.surface, pal)
-    mg.AddText("x68 y179 w130 h19 c" pal.text " +Background" pal.surface, "Fish Caught/Lost").SetFont("s9")
-    SummarySuccessRateCb  := MaterialSwitch(mg, 26, 206, WEBHOOK["webhook_summary_success_rate"], pal.surface, pal)
-    mg.AddText("x68 y207 w130 h19 c" pal.text " +Background" pal.surface, "Success Rate").SetFont("s9")
-    SummaryRodCb          := MaterialSwitch(mg, 26, 234, WEBHOOK["webhook_summary_rod"], pal.surface, pal)
-    mg.AddText("x68 y235 w130 h19 c" pal.text " +Background" pal.surface, "Rod").SetFont("s9")
-    SummaryConfigCb       := MaterialSwitch(mg, 26, 262, WEBHOOK["webhook_summary_config"], pal.surface, pal)
-    mg.AddText("x68 y263 w130 h19 c" pal.text " +Background" pal.surface, "Active Config").SetFont("s9")
-
-    SummaryTotemStateCb   := MaterialSwitch(mg, 214, 178, WEBHOOK["webhook_summary_totem_state"], pal.surface, pal)
-    mg.AddText("x256 y179 w136 h19 c" pal.text " +Background" pal.surface, "Auto Totem State").SetFont("s9")
-    SummaryTotemPopsCb    := MaterialSwitch(mg, 214, 206, WEBHOOK["webhook_summary_totem_pops"], pal.surface, pal)
-    mg.AddText("x256 y207 w136 h19 c" pal.text " +Background" pal.surface, "Totems Popped").SetFont("s9")
-    SummarySessionTimeCb  := MaterialSwitch(mg, 214, 234, WEBHOOK["webhook_summary_session_time"], pal.surface, pal)
-    mg.AddText("x256 y235 w136 h19 c" pal.text " +Background" pal.surface, "Session Runtime").SetFont("s9")
-    SummaryCastTimeoutsCb := MaterialSwitch(mg, 214, 262, WEBHOOK["webhook_summary_cast_timeouts"], pal.surface, pal)
-    mg.AddText("x256 y263 w136 h19 c" pal.text " +Background" pal.surface, "Cast Timeouts").SetFont("s9")
-
-    MaterialCard(mg, 12, 306, 400, 128, "Alerts", pal)
-    AlertTotemFailedCb := MaterialSwitch(mg, 26, 334, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
-    mg.AddText("x68 y335 w136 h19 c" pal.text " +Background" pal.surface, "Totem Failed").SetFont("s9")
-
-    AlertAppraiseGoalCb := MaterialSwitch(mg, 214, 334, WEBHOOK["webhook_alert_appraise_goal"], pal.surface, pal)
-    mg.AddText("x256 y335 w140 h19 c" pal.text " +Background" pal.surface, "Appraise Goal").SetFont("s9")
-
-    AlertQuestDoneCb := MaterialSwitch(mg, 26, 362, WEBHOOK["webhook_alert_quest_done"], pal.surface, pal)
-    mg.AddText("x68 y363 w200 h19 c" pal.text " +Background" pal.surface, "Quest Completed").SetFont("s9")
-
-    mg.AddText("x26 y393 w74 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
-    AlertFishNamesEdit := AddMaterialEdit(mg, 102, 390, 294, 21, "", "", pal, pal.surface)
-    mg.AddText("x26 y414 w370 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
-
-    MainTab.UseTab(4)
     MaterialCard(mg, 12, 50, 400, 170, "Sovereign Recharge", pal)
     mg.AddText("x26 y78 w110 h19 c" pal.text " +Background" pal.surface, "Relic").SetFont("s9")
     AddHelpBadge(mg, 240, 79, "Relic", "Relic used to refill Keeperbound rod power. Only non-mutated relics are used.", pal)
@@ -234,23 +190,6 @@ GetAdvSettingsGui() {
         RechargeRelicDdl.Choose(GetSovereignRechargeRelic())
         RechargeMin.Value := GetSovereignRechargeMinPercent()
         RechargeMax.Value := GetSovereignRechargeMaxPercent()
-
-        WebhookUrlEdit.Value := WEBHOOK["webhook_url"]
-        WebhookEnabled.Value := WEBHOOK["webhook_enabled"]
-        WebhookInterval.Value := WEBHOOK["webhook_summary_interval_min"]
-
-        SummaryFishCb.Value := WEBHOOK["webhook_summary_fish"]
-        SummarySuccessRateCb.Value := WEBHOOK["webhook_summary_success_rate"]
-        SummaryRodCb.Value := WEBHOOK["webhook_summary_rod"]
-        SummaryConfigCb.Value := WEBHOOK["webhook_summary_config"]
-        SummaryTotemStateCb.Value := WEBHOOK["webhook_summary_totem_state"]
-        SummaryTotemPopsCb.Value := WEBHOOK["webhook_summary_totem_pops"]
-        SummarySessionTimeCb.Value := WEBHOOK["webhook_summary_session_time"]
-        SummaryCastTimeoutsCb.Value := WEBHOOK["webhook_summary_cast_timeouts"]
-        AlertTotemFailedCb.Value := WEBHOOK["webhook_alert_totem_failed"]
-        AlertAppraiseGoalCb.Value := WEBHOOK["webhook_alert_appraise_goal"]
-        AlertQuestDoneCb.Value := WEBHOOK["webhook_alert_quest_done"]
-        AlertFishNamesEdit.Value := WEBHOOK["webhook_alert_fish_names"]
     }
 
     RefreshTotemDdl(preferredName := "", interactive := false) {
@@ -415,59 +354,6 @@ GetAdvSettingsGui() {
         try SaveTotemBtn.ctrl.Value := "Save"
     }
 
-    SendTestWebhook(*) {
-        url := Trim(WebhookUrlEdit.Value)
-        if (url = "") {
-            MsgBox("Enter a webhook URL first.", "Webhook")
-            return
-        }
-        try {
-            payload := '{"flags":32768,"components":[{"type":17,"accent_color":5763719,"components":[{"type":10,"content":"## StockFisch Webhook Test\nYour webhook is configured correctly."}]}]}'
-            wr := ComObject("WinHttp.WinHttpRequest.5.1")
-            wr.Open("POST", url "?with_components=true", false)
-            wr.SetRequestHeader("Content-Type", "application/json")
-            wr.Send(payload)
-            status := wr.Status
-            if (status < 200 || status >= 300)
-                throw Error("HTTP " status ": " wr.ResponseText)
-            TestWebhookBtn.ctrl.Value := "Sent!"
-            SetTimer(RevertTestBtn, -1500)
-        } catch as err {
-            MsgBox("Failed to send: " err.Message, "Webhook Error")
-        }
-    }
-
-    RevertTestBtn(*) {
-        try TestWebhookBtn.ctrl.Value := "Test"
-    }
-
-    SaveWebhookSettings(*) {
-        rawInterval := Trim(WebhookInterval.Value)
-        if !RegExMatch(rawInterval, "^\d+$") || (rawInterval + 0) < 1 {
-            WebhookInterval.Value := WEBHOOK["webhook_summary_interval_min"]
-            MsgBox("Interval must be a whole number greater than 0.", "Invalid Value")
-            return
-        }
-
-        WEBHOOK["webhook_url"] := Trim(WebhookUrlEdit.Value)
-        WEBHOOK["webhook_enabled"] := WebhookEnabled.Value
-        WEBHOOK["webhook_summary_interval_min"] := rawInterval + 0
-        WEBHOOK["webhook_alert_fish_names"] := Trim(AlertFishNamesEdit.Value)
-        SaveSettingsFile()
-
-        SaveWebhookBtn.ctrl.Value := "Saved!"
-        SetTimer(RevertWebhookBtn, -1500)
-    }
-
-    RevertWebhookBtn(*) {
-        try SaveWebhookBtn.ctrl.Value := "Save"
-    }
-
-    PersistWebhookFlag(key, value) {
-        WEBHOOK[key] := value
-        SaveSettingsFile()
-    }
-
     LoadAdvFields()
     RefreshTotemDdl(MAIN["auto_totem_name"])
 
@@ -475,22 +361,6 @@ GetAdvSettingsGui() {
     SaveFishBtn.OnEvent("Click", SaveFishSettings)
     SaveTotemBtn.OnEvent("Click", SaveTotemSettings)
     SaveRechargeBtn.OnEvent("Click", SaveRechargeSettings)
-    TestWebhookBtn.OnEvent("Click", SendTestWebhook)
-    SaveWebhookBtn.OnEvent("Click", SaveWebhookSettings)
-
-    SummaryFishCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_fish", ctrl.Value))
-    SummarySuccessRateCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_success_rate", ctrl.Value))
-    SummaryRodCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_rod", ctrl.Value))
-    SummaryConfigCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_config", ctrl.Value))
-    SummaryTotemStateCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_totem_state", ctrl.Value))
-    SummaryTotemPopsCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_totem_pops", ctrl.Value))
-    SummarySessionTimeCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_session_time", ctrl.Value))
-    SummaryCastTimeoutsCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_summary_cast_timeouts", ctrl.Value))
-    AlertTotemFailedCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_totem_failed", ctrl.Value))
-    AlertAppraiseGoalCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_appraise_goal", ctrl.Value))
-    AlertQuestDoneCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_done", ctrl.Value))
-    AlertFishNamesEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_alert_fish_names", Trim(AlertFishNamesEdit.Value)))
-
     ApplyMaterialControlThemes(mg, pal)
     mg.Show(GuiShowOpts)
     ApplyGuiOpacity(mg, opacityPct, pal)

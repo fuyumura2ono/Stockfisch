@@ -40,9 +40,17 @@ class BuildOffsets {
     }
 
     static Refresh(versionHash) {
-        result := DownloadBuildOffsets(versionHash)
-        this.recent[versionHash] := result
-        return result
+        static fetching := false
+        if fetching
+            throw Error("Already fetching Roblox offsets. Please wait.")
+        fetching := true
+        try {
+            result := DownloadBuildOffsets(versionHash)
+            this.recent[versionHash] := result
+            return result
+        } finally {
+            fetching := false
+        }
     }
 }
 

@@ -23,7 +23,7 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.2.64"
+FULL_VER        := "v0.2.65"
 ; Roblox offset API bases (tried in order; Cloudflare Worker fallback for ISP blocks).
 PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
 PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
@@ -136,9 +136,6 @@ LoadSettings() {
 
     if (!FileExist(settingsPath)) {
         defaults := GetDefaultSettings()
-        ; Fresh install already ships auto_update on; mark the one-time force so
-        ; the fleet migration below never redundantly rewrites this file.
-        defaults["auto_update_forced_on"] := true
         _WriteSettingsFile(settingsPath, defaults)
         return defaults
     }
@@ -179,11 +176,14 @@ LoadSettings() {
             settings["update"] := GetDefaultSettings()["update"]
             changed := true
         }
-        if (settings["update"].Has("auto_update") && settings["update"]["auto_update"]) {
-            settings["update"]["auto_update"] := 0
-            changed := true
+        ; Preserve the user's opt-in across restarts. Missing keys use the
+        ; same defaults as a fresh install, including confirmation prompts.
+        for key, value in GetDefaultSettings()["update"] {
+            if !settings["update"].Has(key) {
+                settings["update"][key] := value
+                changed := true
+            }
         }
-        settings["auto_update_forced_on"] := true
 
         ; One-time schema split: webhook + personal keys used to live in `main`
         ; (so every rod config carried the user's webhook URL — switching configs
@@ -244,7 +244,6 @@ LoadSettings() {
         ; bad file for inspection and start over from defaults.
         try FileMove(settingsPath, settingsPath ".bad", true)
         defaults := GetDefaultSettings()
-        defaults["auto_update_forced_on"] := true
         _WriteSettingsFile(settingsPath, defaults)
         try TrayTip("Settings were unreadable (" err.Message ") and were reset to defaults. The old file was kept as settings.json.bad.", "OpenMacro XTernal")
         return defaults

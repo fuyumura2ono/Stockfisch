@@ -102,11 +102,7 @@ ReleaseInputsOnExit(reason, code) {
 
 HandleSingleInstance()
 
-; When an async update starts, HandleStartupUpdate returns true and OWNS the
-; process: the progress Gui keeps it alive, and it either exits into the update
-; helper or calls StartApp() itself if the update fails.
-if !HandleStartupUpdate()
-    StartApp()
+StartApp()
 
 ; Replaces #SingleInstance Force so an in-flight update can never be killed by
 ; an impatient second double-click ("nothing opened, click it again").
@@ -163,6 +159,7 @@ StartApp() {
 
     ShowPendingPostUpdateDialog()
     GetGui()
+    SetTimer(FinishStartup, -1)
     if (HasCliArg("--autostart-terminus"))
         SetTimer(TryAutoStartTerminus, -1500)
 }
@@ -196,34 +193,27 @@ TryAutoStartTerminus() {
 }
 
 Initialize() {
-    global RBLX_PID, RBLX_BASE, ROD, Macro
-
     EnsureAppDataDirs()
-
     InitTelemetry()
 
-    ; No blocking popups at startup. Roblox now lingers in the tray after a game is
-    ; closed, so it's commonly "running but unattachable" the moment XTernal opens --
-    ; that's not an error worth interrupting the user for. Attempt a silent attach,
-    ; then let RobloxAttachWatcher keep trying every second and attach the instant the
-    ; user is in Fisch. The attach state is surfaced in the UI (see GetAttachStatusText)
-    ; rather than as a dialog.
-    if (GetRobloxPID()) {
-        ; Opened while already in a loaded game: the hotbar is fully settled, so attach
-        ; and read the rod NOW. Reading it here (before the GUI is built) means the rod
-        ; field shows the real rod from the first paint instead of flashing the attach
-        ; status until the first watcher tick. Fresh joins go through the watcher's
-        ; hotbar-settle path instead.
-        if (EnsureRobloxReady(false, true) && IsInFischGame())
-            ReadHotbarRodNow()
-    }
-
-    UpdateRobloxUiState()
-
     SetTimer(MacroLoop, MAIN["update_rate"])
-    SetTimer(RobloxAttachWatcher, ATTACH_WATCHER_INTERVAL_MS)
     SetTimer(RodWatcher, ROD_WATCH_INTERVAL_MS)
+    SetTimer(PollTrackedQuestAlerts, WEBHOOK_ALERT_POLL_MS)
     SyncHarpoonSpearWatcher()
+}
+
+; Paint first. Start the watcher after the initial attempt so it cannot
+; interrupt an in-flight attach. A loaded game can skip the hotbar delay.
+FinishStartup() {
+    global Macro
+    try {
+        if (Macro.phase = "OFF" && EnsureRobloxReady(false, true) && IsInFischGame())
+            ReadHotbarRodNow()
+    } finally {
+        SetTimer(RobloxAttachWatcher, ATTACH_WATCHER_INTERVAL_MS)
+        UpdateRobloxUiState()
+        SetTimer(HandleStartupUpdate, -1)
+    }
 }
 
 ; Keeps the "Rod Equipped" label live after the initial rod has been committed: re-reads
@@ -319,15 +309,14 @@ RobloxAttachWatcher() {
 }
 
 HandleStartupUpdate() {
-    global g_LastApiBase
-
+    global g_LastApiBase, Macro
+    if (Macro.phase != "OFF" || Macro.cycleEnabled || UpdateCheckBusy())
+        return false
     remoteVersion := CheckForAvailableUpdate()
-
-    if (remoteVersion = "")
+    ; A hotkey may have started fishing while the request was pending.
+    if (remoteVersion = "" || Macro.phase != "OFF" || Macro.cycleEnabled)
         return false
 
-    ; Async with a progress window; on failure the app boots normally, exactly
-    ; as the old silent path did (auto-update failures were never dialogs).
     if (UPDATE["auto_update"]) {
         ; Retry breaker: the helper has rolled this exact version back too many
         ; times on this machine -- the swap cannot succeed here (AV locks, a
@@ -345,7 +334,7 @@ HandleStartupUpdate() {
                 "StockFisch")
             return false
         }
-        return StartUpdateWithProgress(remoteVersion, (msg) => StartApp())
+        return StartUpdateWithProgress(remoteVersion)
     }
 
     return GetUpdDialog(FULL_VER, remoteVersion)
