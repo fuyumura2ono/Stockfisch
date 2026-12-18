@@ -239,6 +239,8 @@ StopMacroWithReason(reason) {
 
 RunMacroTick() {
     global Macro
+    if (Macro.phase = "CAGES")
+        return
 
     if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && UpdateFishingTasks()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
@@ -287,10 +289,8 @@ RunMacroTick() {
         (Macro.progressPercent = "" ? "---" : Macro.progressPercent "%")
     )
 
-    if (Macro.phase != "OFF") {
+    if (Macro.phase != "OFF")
         SendSummaryWebhook()
-        PollWebhookGameAlerts()
-    }
 }
 
 ; An open inventory takes every cast press, and the middle of it is the item
@@ -1086,9 +1086,8 @@ EffectiveFishingActionDelayMs() {
 ;       the button down with nothing left running to release it. (The Requiem
 ;       rod forces a 165 ms delay, so this needed no unusual settings to hit.)
 ;
-;  Hence: transitions are atomic, the belief is committed only when the Send
-;  actually succeeded, a forced release always emits the "up" no matter what we
-;  believe, and EnforceInputSafety() sweeps up anything that still slips past.
+; Only release right-click if this controller pressed it. A physical camera
+; drag takes priority over synthetic input, including during shutdown.
 ; ============================================================================
 
 ; How long a button may legitimately stay down while reeling. The PID controller
@@ -1115,9 +1114,17 @@ ApplyMouseButtonState(button, down, force := false) {
     try {
         held := isRight ? Macro.isHoldingRight : Macro.isHolding
 
-        ; A forced release emits the "up" even when we already believe the button
-        ; is up. A redundant up is a no-op for the game; a missed one is the stuck
-        ; input this entire layer exists to prevent, so the asymmetry is deliberate.
+        if (isRight) {
+            if (!held && !down)
+                return false
+            if CameraDragActive() {
+                ; Let the user's physical release lift the button. A later
+                ; cleanup must not interrupt the drag, even on a dual reel.
+                Macro.isHoldingRight := false
+                Macro.holdRightStartedAt := 0
+                return false
+            }
+        }
         if (held = down && !(force && !down))
             return false
 
@@ -1357,8 +1364,14 @@ GuiToScreen(x, y) {
 
 ; A real mouse move, which Roblox registers, so the hotbar slots the wheel left
 ; hovered are cleared before the recast presses.
+CameraDragActive() {
+    return GetKeyState("RButton", "P")
+}
+
 MoveCursorToGameCentre() {
     global ROBLOX_INSTANCE
+    if CameraDragActive()
+        return
 
     hwnd := WinExist("ahk_exe " ROBLOX_INSTANCE)
     if (!hwnd)
@@ -1375,9 +1388,16 @@ MoveCursorToGameCentre() {
 }
 
 GetReelGui() {
+    global Macro, OFFSETS
     playerGui := FindPlayerGui()
     if (!playerGui)
         return 0
+
+    ; Reuse only the active reel in this PlayerGui. A replacement or
+    ; hidden reel still goes through the normal selection below.
+    if (OFFSETS.Has("ScreenGuiEnabled") && IsSet(Macro) && Macro.reelGuiAddr
+        && IsCachedPath(Macro.reelGuiAddr, playerGui, ["reel"]) && IsReelGuiVisible(Macro.reelGuiAddr))
+        return Macro.reelGuiAddr
 
     firstReel := 0
     for child in ReadChildren(playerGui) {

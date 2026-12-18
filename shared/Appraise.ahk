@@ -572,10 +572,13 @@ ReliableScreenClick(x, y) {
 
     try {
         for step in [[0, 0], [CLICK_WIGGLE_PIXELS, 0], [-CLICK_WIGGLE_PIXELS, 0], [0, CLICK_WIGGLE_PIXELS], [0, -CLICK_WIGGLE_PIXELS], [0, 0]] {
+            if CameraDragActive()
+                return
             MouseMove(x + step[1], y + step[2], 0)
             Sleep(CLICK_STEP_DELAY_MS)
         }
-        Click()
+        if !CameraDragActive()
+            Click()
     } finally {
         CoordMode("Mouse", previousMode)
     }

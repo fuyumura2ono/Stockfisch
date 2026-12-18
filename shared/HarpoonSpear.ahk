@@ -177,9 +177,9 @@ JoinWatchLabels(parts) {
 PollHarpoonSpearMemory() {
     global g_HsWatching, ROBLOX_INSTANCE, Macro
 
-    if (!g_HsWatching)
+    if (!g_HsWatching || Macro.phase = "CAGES")
         return
-    if (!WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
+    if (CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
         SetHarpoonPollRate(false)
         return
     }
@@ -244,10 +244,16 @@ FastClickHarpoonButton(btnAddr) {
     CoordMode("Mouse", "Screen")
     try {
         x := Round(point[1]), y := Round(point[2])
+        if CameraDragActive()
+            return false
         MouseMove(x, y, 0)
         Sleep(HARPOON_CLICK_SETTLE_MS)
+        if CameraDragActive()
+            return false
         MouseMove(x + 1, y, 0)
         Sleep(HARPOON_CLICK_SETTLE_MS)
+        if CameraDragActive()
+            return false
         Click()
     } finally {
         CoordMode("Mouse", prevMode)
@@ -327,6 +333,8 @@ ProcessSpearMinigame() {
         g_SpearNextFallbackBtn := (btn = "LButton") ? "RButton" : "LButton"
     }
 
+    if CameraDragActive()
+        return false
     SendInput("{" btn "}")
     g_SpearLastClickAt := now
     g_SpearClickCount += 1

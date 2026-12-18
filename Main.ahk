@@ -39,6 +39,7 @@
 #Include shared\OffsetsRemote.ahk
 #Include shared\Memory.ahk
 #Include shared\Totem.ahk
+#Include shared\CrabCage.ahk
 #Include shared\Appraise.ahk
 #Include shared\Hotkeys.ahk
 #Include shared\BlackFairy.ahk
@@ -53,8 +54,6 @@
 #Include shared\AltarEnchant.ahk
 #Include shared\TerminusAuto.ahk
 #Include shared\Webhook.ahk
-#Include shared\Telemetry.ahk
-#Include shared\YouTube.ahk
 #Include library\Discord\DiscordBuilder.ahk
 #Include ui\Dialogs\UpdateDialog.ahk
 #Include ui\Dialogs\UpdateProgressDialog.ahk
@@ -79,6 +78,7 @@ OnExit(ReleaseInputsOnExit)
 HandleUnhandledError(err, mode) {
     global Macro, ENV
 
+    try StopCrabCages("Stopped on error")
     try ReleaseAllFishingMouse(true)
 
     try {
@@ -95,6 +95,7 @@ HandleUnhandledError(err, mode) {
 }
 
 ReleaseInputsOnExit(reason, code) {
+    try ReleaseCageKey()
     try ReleaseAllFishingMouse(true)
     try StopBlackFairyMacro()
     try StopHarpoonSpearWatcher()
@@ -147,6 +148,8 @@ HandleSingleInstance() {
 StartApp() {
     global SETTINGS
 
+    ; Distinguish physical camera drags from synthetic dual-reel input.
+    InstallMouseHook()
     HotkeyManager.RegisterAll(SETTINGS)
 
     try {
@@ -194,11 +197,12 @@ TryAutoStartTerminus() {
 
 Initialize() {
     EnsureAppDataDirs()
-    InitTelemetry()
 
     SetTimer(MacroLoop, MAIN["update_rate"])
     SetTimer(RodWatcher, ROD_WATCH_INTERVAL_MS)
-    SetTimer(PollTrackedQuestAlerts, WEBHOOK_ALERT_POLL_MS)
+    ; Keep notification scans out of the fishing controller's tick.
+    SetTimer(PollWebhookGameAlerts, WEBHOOK_ALERT_POLL_MS, -1)
+    SetTimer(PollTrackedQuestAlerts, WEBHOOK_ALERT_POLL_MS, -1)
     SyncHarpoonSpearWatcher()
 }
 
@@ -309,7 +313,7 @@ RobloxAttachWatcher() {
 }
 
 HandleStartupUpdate() {
-    global g_LastApiBase, Macro
+    global Macro
     if (Macro.phase != "OFF" || Macro.cycleEnabled || UpdateCheckBusy())
         return false
     remoteVersion := CheckForAvailableUpdate()
@@ -326,8 +330,6 @@ HandleStartupUpdate() {
         ; released version (its own rollback count starts at zero) stay open.
         rollbacks := CountUpdateRollbacks(remoteVersion)
         if (rollbacks >= UPDATE_MAX_ROLLBACKS) {
-            SendUpdateTelemetry(FULL_VER, remoteVersion, false, g_LastApiBase,
-                "Auto-update suppressed after " rollbacks " rollbacks.")
             TrayTip("Updating to " remoteVersion " was rolled back " rollbacks
                 . " times, so automatic updates are paused for this version."
                 . " Please reinstall StockFisch manually from GitHub.",

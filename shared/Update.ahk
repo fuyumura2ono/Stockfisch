@@ -143,8 +143,6 @@ CheckForAvailableUpdate() {
 global g_UpdateDownloadReq := 0
 
 StartUpdateWithProgress(version, onFailed := 0) {
-    global g_LastApiBase
-
     try {
         if (blockReason := GetUpdaterBlockReason()) != ""
             throw Error(blockReason)
@@ -155,7 +153,6 @@ StartUpdateWithProgress(version, onFailed := 0) {
         if (CompareVersions(version, FULL_VER) <= 0)
             throw Error("No newer update is available.")
     } catch as err {
-        SendUpdateTelemetry(FULL_VER, version, false, g_LastApiBase, err.Message)
         return false
     }
 
@@ -271,10 +268,6 @@ _FinishUpdateInstall(version, tempRoot, zipPath, onFailed) {
         ; "update in progress" (the helper relaunches the app itself).
         WriteUpdateLock(helperPid)
         UpdateProgress_Set(100, "Restarting XTernal...")
-
-        ; Sent synchronously: the app exits right after a successful launch, so
-        ; an async dispatch would never run.
-        SendUpdateTelemetry(FULL_VER, version, true, g_LastApiBase, "")
         ExitApp()
     } catch as err {
         CleanupUpdateArtifacts(tempRoot, helperPath)
@@ -283,11 +276,8 @@ _FinishUpdateInstall(version, tempRoot, zipPath, onFailed) {
 }
 
 _FailUpdate(version, message, onFailed) {
-    global g_LastApiBase
-
     ClearUpdateLock()
     UpdateProgress_Close()
-    SendUpdateTelemetry(FULL_VER, version, false, g_LastApiBase, message)
     if (onFailed)
         onFailed(message)
 }

@@ -407,12 +407,12 @@ MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1, t
     useShadow := (pal.cardStyle = "Elevated") ? CARD_SHADOW_PX : 0
     useSheen := (pal.cardStyle = "Elevated")
     hbm := CreateGradientRectHBitmap(w, h, rad, pal.surface, pal.surfaceBot, pal.outline, 1.0, pal.bg, useShadow, useSheen)
-    bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" hbm)
+    bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" hbm)
     DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
 
     if (title != "") {
         barHbm := CreateRoundedRectHBitmap(3, 14, 2, pal.accent, "", 0, pal.surface)
-        guiObj.AddPicture("x" (x + 12) " y" (y + 11) " w3 h14 Disabled", "HBITMAP:*" barHbm)
+        guiObj.AddPicture("x" (x + 12) " y" (y + 11) " w3 h14 Disabled", "HBITMAP:" barHbm)
         guiObj.SetFont("s9 bold c" pal.accent, "Segoe UI")
         tw := (titleWidth > 0) ? titleWidth : (w - 34)
         guiObj.AddText("x" (x + 21) " y" (y + 9) " w" tw " h18 +0x80 +Background" pal.surface, title)
@@ -431,7 +431,7 @@ AddMaterialEdit(guiObj, x, y, w, h, defaultText := "", extraOpts := "", pal := "
     pBg := (parentBg != "") ? NormalizeHexColor(parentBg) : pal.surface
     rad := Min(pal.radius, 7)
     boxHbm := CreateRoundedRectHBitmap(w, h, rad, pal.inputBg, pal.outline, 1.0, pBg)
-    guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" boxHbm)
+    guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" boxHbm)
 
     guiObj.SetFont("s9 norm c" pal.text, "Segoe UI")
     editCtrl := guiObj.AddEdit("x" (x + H_PAD) " y" (y + V_PAD) " w" (w - H_PAD * 2) " h" (h - V_PAD * 2) " -E0x200 -Border " extraOpts, defaultText)
@@ -444,7 +444,7 @@ AddHelpBadge(guiObj, x, y, title, message, pal := "") {
         pal := GetMaterialPalette()
 
     hbm := CreateRoundedRectHBitmap(18, 16, 8, pal.tonal, "", 0, pal.surface)
-    guiObj.AddPicture("x" x " y" y " w18 h16", "HBITMAP:*" hbm)
+    guiObj.AddPicture("x" x " y" y " w18 h16", "HBITMAP:" hbm)
     guiObj.SetFont("s8 bold c" pal.accent, "Segoe UI")
     lbl := guiObj.AddText("x" x " y" y " w18 h16 +0x200 +0x80 Center +BackgroundTrans", "?")
     guiObj.SetFont("s9 norm cDefault", "Segoe UI")
@@ -465,12 +465,12 @@ class MaterialHeader {
 
         topHex := MixHex(this.pal.surface, this.pal.accent, this.pal.backdrop = "Accent Glow" ? 0.14 : 0.04)
         hbm := CreateGradientRectHBitmap(w, HDR_H, Min(this.pal.radius, 12), topHex, this.pal.surface, this.pal.outline, 1.0, this.pal.bg, 2.0, true)
-        bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" HDR_H " Disabled", "HBITMAP:*" hbm)
+        bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" HDR_H " Disabled", "HBITMAP:" hbm)
         DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
 
         iconPath := A_ScriptDir "\images\StockFisch.png"
         if FileExist(iconPath)
-            guiObj.AddPicture("x" (x + 12) " y" (y + 9) " w" ICON_SIZE " h" ICON_SIZE " +Background" topHex, "HBITMAP:*" LoadHQBitmap(iconPath, ICON_SIZE, ICON_SIZE))
+            guiObj.AddPicture("x" (x + 12) " y" (y + 9) " w" ICON_SIZE " h" ICON_SIZE " +Background" topHex, "HBITMAP:" LoadHQBitmap(iconPath, ICON_SIZE, ICON_SIZE))
 
         guiObj.SetFont("s10 bold c" this.pal.text, "Segoe UI")
         guiObj.AddText("x" (x + 38) " y" (y + 8) " w92 h20 +0x80 +BackgroundTrans", title)
@@ -478,7 +478,7 @@ class MaterialHeader {
         verX := x + 136
         verW := Max(56, Min(116, StrLen(versionText) * 7 + 14))
         verHbm := CreateRoundedRectHBitmap(verW, 18, 9, this.pal.tonal, "", 0, topHex)
-        guiObj.AddPicture("x" verX " y" (y + 10) " w" verW " h18 Disabled", "HBITMAP:*" verHbm)
+        guiObj.AddPicture("x" verX " y" (y + 10) " w" verW " h18 Disabled", "HBITMAP:" verHbm)
         guiObj.SetFont("s8 bold c" this.pal.accent, "Segoe UI")
         guiObj.AddText("x" verX " y" (y + 10) " w" verW " h18 +0x200 Center +BackgroundTrans", versionText)
 
@@ -488,7 +488,7 @@ class MaterialHeader {
         this.pillH := PILL_H
         this.pillBg := MixHex(topHex, this.pal.surface, 0.5)
         pHbm := CreateRoundedRectHBitmap(PILL_W, PILL_H, 12, this.pal.inputBg, this.pal.outline, 1.0, this.pillBg)
-        this.pillPic := guiObj.AddPicture("x" pillX " y" pillY " w" PILL_W " h" PILL_H " Disabled", "HBITMAP:*" pHbm)
+        this.pillPic := guiObj.AddPicture("x" pillX " y" pillY " w" PILL_W " h" PILL_H " Disabled", "HBITMAP:" pHbm)
         guiObj.SetFont("s8 bold c" this.pal.subText, "Segoe UI")
         this.pillTxt := guiObj.AddText("x" (pillX + 6) " y" pillY " w" (PILL_W - 12) " h" PILL_H " +0x200 +0x80 Center +BackgroundTrans", "Waiting...")
         guiObj.SetFont("s9 norm cDefault", "Segoe UI")
@@ -507,7 +507,7 @@ class MaterialHeader {
         this.lastColor := col
         stroke := (stateKind = "ok") ? MixHex(col, this.pal.outline, 0.45) : this.pal.outline
         pHbm := CreateRoundedRectHBitmap(this.pillW, this.pillH, 12, this.pal.inputBg, stroke, 1.0, this.pillBg)
-        this.pillPic.Value := "HBITMAP:*" pHbm
+        this.pillPic.Value := "HBITMAP:" pHbm
         this.pillTxt.SetFont("s8 bold c" col, "Segoe UI")
         this.pillTxt.Value := badgeText
     }
@@ -519,9 +519,11 @@ class MaterialProgressBar {
         this.parentBg := (parentBg != "") ? NormalizeHexColor(parentBg) : this.pal.surface
         this.w := w
         this.h := h
-        this.lastStep := -1
+        ; Each render returns a new handle. Transfer ownership to the picture
+        ; so replacing the image releases the old one, even on long sessions.
+        this.lastStep := 0
 
-        this.pic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" this._Render(0))
+        this.pic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" this._Render(0))
     }
 
     SetPercent(pct) {
@@ -529,8 +531,17 @@ class MaterialProgressBar {
         step := (clamped = 0 || clamped = 100) ? clamped : (Round(clamped / 2) * 2)
         if (step = this.lastStep)
             return
-        this.lastStep := step
-        this.pic.Value := "HBITMAP:*" this._Render(step)
+        ; A failed display update must not interrupt fishing. Keep the last
+        ; good image and allow the next progress change to retry.
+        bitmap := this._Render(step)
+        if !bitmap
+            return
+        try {
+            this.pic.Value := "HBITMAP:" bitmap
+            this.lastStep := step
+        } catch ValueError {
+            return
+        }
     }
 
     _Render(pct) {
@@ -572,7 +583,7 @@ class MaterialSwitch {
         this.callbacks := []
 
         hbm := this._RenderBitmap()
-        this.ctrl := guiObj.AddPicture("x" x " y" y " w" MaterialSwitch.SWITCH_W " h" MaterialSwitch.SWITCH_H, "HBITMAP:*" hbm)
+        this.ctrl := guiObj.AddPicture("x" x " y" y " w" MaterialSwitch.SWITCH_W " h" MaterialSwitch.SWITCH_H, "HBITMAP:" hbm)
         this.ctrl.OnEvent("Click", (*) => this._HandleClick())
     }
 
@@ -583,7 +594,7 @@ class MaterialSwitch {
             if (next = this.val)
                 return
             this.val := next
-            this.ctrl.Value := "HBITMAP:*" this._RenderBitmap()
+            this.ctrl.Value := "HBITMAP:" this._RenderBitmap()
         }
     }
 
@@ -660,7 +671,7 @@ class MaterialTabs {
         this.pillStates := []
 
         barHbm := CreateGradientRectHBitmap(w, BAR_H, Min(this.pal.radius, 12), this.pal.surfaceAlt, this.pal.surfaceBot, this.pal.outline, 1.0, this.pal.bg, 1.5, true)
-        guiObj.AddPicture("x" x " y" y " w" w " h" BAR_H " Disabled", "HBITMAP:*" barHbm)
+        guiObj.AddPicture("x" x " y" y " w" w " h" BAR_H " Disabled", "HBITMAP:" barHbm)
 
         count := labels.Length
         slotW := (w - TAB_PAD * 2) / count
@@ -675,7 +686,7 @@ class MaterialTabs {
             this.tabControls.Push([])
 
             pillHbm := CreateRoundedRectHBitmap(tw, th, Min(this.pal.radius, 9), this.pal.surfaceAlt, "", 0, this.pal.surfaceAlt)
-            pic := guiObj.AddPicture("x" tx " y" ty " w" tw " h" th, "HBITMAP:*" pillHbm)
+            pic := guiObj.AddPicture("x" tx " y" ty " w" tw " h" th, "HBITMAP:" pillHbm)
             guiObj.SetFont("s9 bold c" this.pal.subText, "Segoe UI")
             txt := guiObj.AddText("x" tx " y" ty " w" tw " h" th " +0x200 +0x80 Center +BackgroundTrans", labels[idx])
             guiObj.SetFont("s9 norm cDefault", "Segoe UI")
@@ -700,7 +711,7 @@ class MaterialTabs {
         p := this.pills[idx]
         fill := entering ? MixHex(this.pal.surfaceAlt, this.pal.text, 0.09) : this.pal.surfaceAlt
         hbm := CreateRoundedRectHBitmap(p.w, p.h, Min(this.pal.radius, 9), fill, "", 0.0, this.pal.surfaceAlt)
-        p.pic.Value := "HBITMAP:*" hbm
+        p.pic.Value := "HBITMAP:" hbm
     }
 
     _SnapshotExistingControls() {
@@ -773,7 +784,7 @@ class MaterialTabs {
         } else {
             hbm := CreateRoundedRectHBitmap(p.w, p.h, Min(this.pal.radius, 9), this.pal.surfaceAlt, "", 0.0, this.pal.surfaceAlt)
         }
-        p.pic.Value := "HBITMAP:*" hbm
+        p.pic.Value := "HBITMAP:" hbm
         p.txt.SetFont((active ? "s9 bold c" : "s9 norm c") (active ? this.pal.text : this.pal.subText), "Segoe UI")
         p.txt.Redraw()
     }

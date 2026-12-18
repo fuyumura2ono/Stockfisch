@@ -191,12 +191,16 @@ ReadChildren(instanceAddr) {
     if (numChildren < 0 || numChildren > 1000)
         return children
 
-    currentAddr := arrayStart
+    ; Snapshot the contiguous entries in one call. If the array moves
+    ; mid-read, fall back to the original per-entry reads.
+    if !numChildren
+        return children
+    entries := ReadBytes(arrayStart, numChildren * entrySize)
     Loop numChildren {
-        childPtr := ReadPointer(currentAddr)
+        offset := (A_Index - 1) * entrySize
+        childPtr := entries ? NumGet(entries, offset, "UPtr") : ReadPointer(arrayStart + offset)
         if childPtr
             children.Push(childPtr)
-        currentAddr += entrySize
     }
 
     return children

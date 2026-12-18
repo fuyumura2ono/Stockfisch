@@ -330,9 +330,8 @@ GetDefaultSettings() {
     )
 
     defaults["user"] := Map(
+        "crab_cage_count", 10,
         "lullaby_mode", "Prismatic",
-        "youtube_subscribed", 0,
-        "youtube_prompt_shown_at", "",
         "black_fairy_enabled", 0,
         "harpoon_pull_enabled", 0,
         "harpoon_crystal_mode", 0,

@@ -217,11 +217,12 @@ SendInstantAlert(title, desc, color := "") {
 
 global WEBHOOK_ALERT_POLL_MS := 750
 global WEBHOOK_ALERT_DEDUP_MS := 15000
-global g_WebhookLastAlertPoll := 0
 global g_WebhookSeenAlerts := Map()
 
 PollWebhookGameAlerts() {
-    global WEBHOOK, WEBHOOK_ALERT_POLL_MS, g_WebhookLastAlertPoll
+    global WEBHOOK, Macro
+    if (Macro.phase = "OFF" || Macro.phase = "CAGES")
+        return
 
     if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = "")
         return
@@ -230,9 +231,6 @@ PollWebhookGameAlerts() {
         return
 
     now := A_TickCount
-    if ((now - g_WebhookLastAlertPoll) < WEBHOOK_ALERT_POLL_MS)
-        return
-    g_WebhookLastAlertPoll := now
     if (!IsMemoryReady())
         return
 
@@ -241,10 +239,15 @@ PollWebhookGameAlerts() {
         if (!pg)
             return
         fishTokens := ParseWebhookFishTokens(fishFilter)
-        for containerName in ["hud", "notifications", "toasts", "announcements", "QuestGui", "AnglerQuest"] {
-            root := FindChildByName(pg, containerName)
-            if (root)
-                ScanWebhookAlertsSubtree(root, 0, 4, fishTokens, now)
+        ; Scan the PlayerGui child list once per poll, even if most of the
+        ; notification containers are absent.
+        for root in ReadChildren(pg) {
+            try {
+                switch ReadInstanceName(root) {
+                    case "hud", "notifications", "toasts", "announcements", "QuestGui", "AnglerQuest":
+                        ScanWebhookAlertsSubtree(root, 0, 4, fishTokens, now)
+                }
+            }
         }
     } catch {
     }

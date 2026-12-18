@@ -77,7 +77,7 @@ SetAutoHarpoonStatus(msg) {
 UpdateAutoHarpoonPhase() {
     global Macro, g_AutoHarpoon, ROBLOX_INSTANCE, AUTO_HARPOON_SHOT_COOLDOWN_MS
 
-    if (!Macro.cycleEnabled || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady())
+    if (!Macro.cycleEnabled || CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady())
         return
 
     try {
@@ -113,10 +113,14 @@ FireAutoHarpoonAt(sx, sy) {
     prevMode := A_CoordModeMouse
     CoordMode("Mouse", "Screen")
     try {
+        if CameraDragActive()
+            return
         MouseMove(Round(sx), Round(sy), 0)
         now := A_TickCount
         if ((now - g_AutoHarpoon.lastShotAt) >= AUTO_HARPOON_SHOT_COOLDOWN_MS) {
             Sleep(12)
+            if CameraDragActive()
+                return
             Click()
             g_AutoHarpoon.lastShotAt := A_TickCount
             g_AutoHarpoon.shotsFired += 1

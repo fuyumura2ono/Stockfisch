@@ -32,7 +32,11 @@ _FlagBuildUnsupported(tipText) {
 }
 
 StartMacro() {
-    global Macro
+    global Macro, CagePanel
+    if CagePanel {
+        ToggleCrabCages()
+        return
+    }
 
     if (Macro.cycleEnabled) {
         Macro.cycleEnabled := false
@@ -95,6 +99,7 @@ StartMacro() {
 }
 
 FixRoblox() {
+    StopCrabCages("Stopped for Roblox reattachment.")
     ; Re-attaching empties OFFSETS, which makes every memory read throw until it
     ; is repopulated. This runs on a hotkey thread that can land mid-tick, so drop
     ; the inputs before touching attachment state rather than leaving a held
@@ -141,7 +146,7 @@ EnsureRobloxForegroundCursor() {
     try {
         MouseGetPos(&mx, &my)
         WinGetClientPos(&cx, &cy, &cw, &ch, hwnd)
-        if (cw > 0 && ch > 0 && (mx < cx || mx > cx + cw || my < cy || my > cy + ch))
+        if (!CameraDragActive() && cw > 0 && ch > 0 && (mx < cx || mx > cx + cw || my < cy || my > cy + ch))
             MouseMove(cx + cw // 2, cy + ch // 2, 0)
     } finally {
         CoordMode("Mouse", previousMode := prevMode)

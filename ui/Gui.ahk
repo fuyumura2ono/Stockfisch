@@ -198,7 +198,7 @@ BuildHomeTab(mg, pal, MainTab) {
 
 AddStatTile(mg, x, y, w, h, label, valueText, pal) {
     tileHbm := CreateRoundedRectHBitmap(w, h, Min(pal.radius, 8), pal.inputBg, pal.outline, 1.0, pal.surface)
-    mg.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:*" tileHbm)
+    mg.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" tileHbm)
     mg.SetFont("s7 bold c" pal.subText, "Segoe UI")
     mg.AddText("x" x " y" (y + 4) " w" w " h12 Center +BackgroundTrans", label)
     mg.SetFont("s11 bold c" pal.text, "Segoe UI")
@@ -348,7 +348,9 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     mg.AddText("x26 y569 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
     RefreshMainTotemDdls(false)
 
-    MaterialCard(mg, 12, 597, 480, 174, "Harpoon & Spear", pal)
+    MaterialCard(mg, 12, 597, 480, 174, "Harpoon & Spear", pal, -1, 200)
+    cagesBtn := button(mg, "Crab Cages", 354, 600, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    cagesBtn.OnEvent("Click", (*) => OpenCrabCages())
     AutoHarpoonToggle := MaterialSwitch(mg, 26, 622, MAIN["auto_harpoon_enabled"], pal.surface, pal)
     AutoHarpoonToggle.OnEvent("Click", SaveAutoHarpoonEnabled)
     mg.AddText("x68 y623 w369 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Harpoon (" HOTKEYS["start_macro"] " aims, shoots & pulls)").SetFont("s9 bold")
@@ -592,7 +594,7 @@ BuildSettingsTab(mg, pal, MainTab) {
         mg.AddText("x26 y" cy " w182 h18 c" pal.text " +Background" pal.surface, spec.label).SetFont("s9")
         hexEdit := AddMaterialEdit(mg, 318, cy - 2, 99, 21, hexVal, "Limit6", pal, pal.surface)
         swHbm := CreateRoundedRectHBitmap(38, 21, Min(pal.radius, 6), hexVal, pal.outline, 1.0, pal.surface)
-        swatch := mg.AddPicture("x436 y" (cy - 2) " w38 h21", "HBITMAP:*" swHbm)
+        swatch := mg.AddPicture("x436 y" (cy - 2) " w38 h21", "HBITMAP:" swHbm)
         field := { key: spec.key, ctrl: hexEdit, swatch: swatch, label: spec.label }
         appearanceFields.Push(field)
         BindColorFieldEvents(mg, field, ThemeDDL, pal)
@@ -679,7 +681,7 @@ OnHexTyped(field, ThemeDDL, pal) {
 
 UpdateSwatchBitmap(swatch, hexVal, pal) {
     hbm := CreateRoundedRectHBitmap(38, 21, Min(pal.radius, 6), hexVal, pal.outline, 1.0, pal.surface)
-    swatch.Value := "HBITMAP:*" hbm
+    swatch.Value := "HBITMAP:" hbm
 }
 
 ApplyLiveOpacity(mg, ctrl) {
@@ -743,7 +745,7 @@ BuildCreditsTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 102, "", pal)
     omLogoPath := A_ScriptDir "\images\StockFisch.png"
     if FileExist(omLogoPath)
-        mg.AddPicture("x26 y116 w42 h42 +Background" pal.surface, "HBITMAP:*" LoadHQBitmap(omLogoPath, 42, 42))
+        mg.AddPicture("x26 y116 w42 h42 +Background" pal.surface, "HBITMAP:" LoadHQBitmap(omLogoPath, 42, 42))
     mg.AddText("x94 y107 w384 h26 c" pal.text " +Background" pal.surface, "StockFisch").SetFont("s14 bold")
     mg.AddText("x94 y135 w384 h19 +0x80 c" pal.accent " +Background" pal.surface, "By feedyjk").SetFont("s8 bold")
     mg.AddText("x94 y156 w384 h19 +0x80 c" pal.subText " +Background" pal.surface, "Based on OpenMacro XTernal (Misery & Shinkting)").SetFont("s8")

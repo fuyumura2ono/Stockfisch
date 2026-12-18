@@ -208,19 +208,16 @@ LoadOffsetsForBuild(runningHash, fetched) {
     }
 
     g_AttachFailReason := "api"
-    SendOffsetHealthTelemetry(runningHash, false, false, false, "", g_LastApiBase)
     throw Error("Can't reach OpenMacro servers to load offsets for this Roblox version.")
 }
 
 ; The DataModel resolves even on the Roblox menu, so reading the tree right is not
 ; "in the game": GameId must also read Fisch's id.
 ProbeLoadedOffsets(runningHash, fetched, parsed) {
-    global g_AttachFailReason, g_LastApiBase
+    global g_AttachFailReason
 
-    fetchedOk := (fetched.status = 200)
     if (!TestOffsetsInMemory()) {
         g_AttachFailReason := "offsets"
-        SendOffsetHealthTelemetry(runningHash, fetchedOk, true, false, TryGetPlaceId(), g_LastApiBase)
         throw Error("The offsets for this Roblox version don't work yet.")
     }
 
@@ -228,7 +225,6 @@ ProbeLoadedOffsets(runningHash, fetched, parsed) {
     if (!IsInFischGame())
         throw Error("You're not in Fisch yet. Open Fisch, then start the macro.")
 
-    SendOffsetHealthTelemetry(runningHash, fetchedOk, true, true, TryGetPlaceId(), g_LastApiBase)
     SaveOffsetsFile(parsed)
 }
 
@@ -252,6 +248,8 @@ OffsetRenameMap() {
         ["Instance",       "Parent",             "Parent"],
         ["Misc",           "StringLength",       "StringLength"],
         ["Misc",           "Value",              "Value"],
+        ["ProximityPrompt", "ActionText", "CageAction"],
+        ["ProximityPrompt", "Enabled", "CageEnabled"],
         ["GuiObject",      "Text",               "TextLabelText"],
         ["GuiObject",      "TextColor3",         "TextColor3"],
         ["GuiObject",      "Visible",            "TextLabelVisible"],

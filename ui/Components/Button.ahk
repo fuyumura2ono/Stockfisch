@@ -70,7 +70,7 @@ class button {
         this.parentHex := parentHex
 
         hbm := CreateGradientRectHBitmap(w, h, radius, this.topHex, this.botHex, strokeHex, 1.0, parentHex, 0, this.isFilled)
-        this.bgCtrl := gui.AddPicture("x" x " y" y " w" w " h" h, "HBITMAP:*" hbm)
+        this.bgCtrl := gui.AddPicture("x" x " y" y " w" w " h" h, "HBITMAP:" hbm)
 
         gui.SetFont("s" fontSize " bold c" textHex, font)
         this.ctrl := gui.AddText("x" x " y" y " w" w " h" h " +0x200 +0x80 Center +BackgroundTrans", text)
@@ -85,7 +85,7 @@ class button {
         tHex := hovered ? this.hoverTopHex : this.topHex
         bHex := hovered ? this.hoverBotHex : this.botHex
         hbm := CreateGradientRectHBitmap(this.w, this.h, this.radius, tHex, bHex, this.strokeHex, 1.0, this.parentHex, 0, this.isFilled)
-        try this.bgCtrl.Value := "HBITMAP:*" hbm
+        try this.bgCtrl.Value := "HBITMAP:" hbm
     }
 
     OnEvent(eventName, callback) {
