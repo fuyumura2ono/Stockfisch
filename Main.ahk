@@ -99,6 +99,7 @@ ReleaseInputsOnExit(reason, code) {
     try ReleaseAllFishingMouse(true)
     try StopBlackFairyMacro()
     try StopHarpoonSpearWatcher()
+    try FlushTerminusDeepLog()
 }
 
 HandleSingleInstance()

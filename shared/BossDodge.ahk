@@ -69,7 +69,7 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "") {
 
         barHalfW := BOSS_FALLBACK_BAR_HALF_W
         if (ctx.playerbar) {
-            pSize := ReadFrameSize(ctx.playerbar)
+            pSize := ctx.playerSize
             if (IsReasonableGuiScale(pSize.X) && pSize.X > 0.02 && pSize.X < 0.90)
                 barHalfW := pSize.X / 2.0
         }
@@ -83,7 +83,7 @@ CollectActiveBossHazards(ctx) {
     global Macro, g_TerminusAuto
 
     hazards := []
-    CollectBarAndLaserHazards(ctx.bar, hazards)
+    CollectBarAndLaserHazards(ctx, hazards)
 
     reelGui := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
     if (reelGui)
@@ -105,11 +105,11 @@ CollectSkolopendraWarnings(reelGui, hazards) {
     }
 }
 
-ShouldDodgeCharybdisWhirlpool(barInst) {
+ShouldDodgeCharybdisWhirlpool(ctx) {
     static WHIRLPOOL_DODGE_DANGER := 0.45
     static WHIRLPOOL_DODGE_MIN_PROG := 25.0
 
-    st := ReadCharybdisDangerState(barInst)
+    st := TickCharybdisState(ctx)
     if (!st || st.fill = "")
         return true
     prog := GetFishingCompletionPercent()
@@ -118,15 +118,15 @@ ShouldDodgeCharybdisWhirlpool(barInst) {
     return (st.fill >= WHIRLPOOL_DODGE_DANGER) || st.warn
 }
 
-CollectBarAndLaserHazards(barInst, hazards) {
-    for ch in ReadChildren(barInst) {
-        nm := ReadInstanceName(ch)
+CollectBarAndLaserHazards(ctx, hazards) {
+    for node in ReelChildren(ctx, "bar") {
+        ch := node.addr, nm := node.name
         if (nm = "laserContainer" || nm = "wyvernContainer") {
             CollectContainerWarnings(ch, hazards)
             continue
         }
         if (nm = "whirlpoolContainer") {
-            if (ShouldDodgeCharybdisWhirlpool(barInst))
+            if (ShouldDodgeCharybdisWhirlpool(ctx))
                 CollectContainerWarnings(ch, hazards)
             continue
         }

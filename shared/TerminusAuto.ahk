@@ -82,6 +82,7 @@ CreateTerminusAutoState() {
 }
 
 ResetTerminusAutoState() {
+    FlushTerminusDeepLog()
     global g_TerminusAuto
     g_TerminusAuto := CreateTerminusAutoState()
 }
@@ -198,6 +199,7 @@ UpdateTerminusAutoSpam() {
 }
 
 UpdateTerminusAutoIdle() {
+    FlushTerminusDeepLog()
     global g_TerminusAuto, Macro, TERMINUS_REOPEN_IDLE_MS, TERMINUS_LOBBY_VISIBLE_MS
 
     if (!IsTerminusLobbyReady()) {
@@ -428,13 +430,27 @@ StopTerminusAutoSpam(reason) {
     UpdateMacroStatus(reason, "---", "---")
 }
 
-AppendTerminusDeepLog(text) {
-    global TERMINUS_DEEP_LOG_PATH
+global g_TerminusDeepBuffer := ""
 
+AppendTerminusDeepLog(text, defer := false) {
+    global g_TerminusDeepBuffer
     if (text = "")
         return
-    EnsureRodDataDir()
-    try FileAppend(text "`n", TERMINUS_DEEP_LOG_PATH, "UTF-8")
+    g_TerminusDeepBuffer .= text "`n"
+    if (!defer || StrLen(g_TerminusDeepBuffer) >= 65536)
+        FlushTerminusDeepLog()
+}
+
+FlushTerminusDeepLog(*) {
+    global g_TerminusDeepBuffer, TERMINUS_DEEP_LOG_PATH
+    if (g_TerminusDeepBuffer = "")
+        return
+    batch := g_TerminusDeepBuffer
+    g_TerminusDeepBuffer := ""
+    try {
+        EnsureRodDataDir()
+        FileAppend(batch, TERMINUS_DEEP_LOG_PATH, "UTF-8")
+    }
 }
 
 IsTerminusCosmeticClass(cls) {
@@ -555,7 +571,7 @@ PollTerminusDeepUiLogger(ctx) {
     AppendTerminusBloopTelemetry(ctx, tMs, lines)
     AppendTerminusCharybdisTelemetry(ctx, tMs, lines)
     if (lines.Length > 0)
-        AppendTerminusDeepLog(JoinTerminusLines(lines))
+        AppendTerminusDeepLog(JoinTerminusLines(lines), true)
 }
 
 AppendTerminusBloopTelemetry(ctx, tMs, lines) {
@@ -563,7 +579,7 @@ AppendTerminusBloopTelemetry(ctx, tMs, lines) {
 
     if (!IsObject(ctx) || !ctx.playerbar)
         return
-    st := ReadBloopChargeState(ctx.playerbar)
+    st := TickBloopState(ctx)
     if (!st)
         return
     fillStr := (st.fill = "" ? "n/a" : Round(st.fill, 3))
@@ -577,7 +593,7 @@ AppendTerminusCharybdisTelemetry(ctx, tMs, lines) {
 
     if (!IsObject(ctx) || !ctx.bar)
         return
-    st := ReadCharybdisDangerState(ctx.bar)
+    st := TickCharybdisState(ctx)
     if (!st)
         return
     fillStr := (st.fill = "" ? "n/a" : Round(st.fill, 3))

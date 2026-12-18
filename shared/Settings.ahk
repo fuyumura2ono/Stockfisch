@@ -34,9 +34,7 @@ SaveSettingsFile() {
     global SETTINGS
 
     try {
-        file := FileOpen(APPDATA_DIR "\settings.json", "w")
-        file.Write(JSON.stringify(SETTINGS, 4))
-        file.Close()
+        _WriteSettingsFile(APPDATA_DIR "\settings.json", SETTINGS)
     } catch as err {
         MsgBox("Failed to save settings: " err.Message, "Settings Error")
     }
@@ -112,9 +110,7 @@ SaveConfig(name, useDefaults := false) {
     data["config_version"] := CONFIG_SCHEMA_VERSION
 
     try {
-        file := FileOpen(CONFIGS_DIR "\" name ".json", "w")
-        file.Write(JSON.stringify(data, 4))
-        file.Close()
+        _WriteSettingsFile(CONFIGS_DIR "\" name ".json", data)
     } catch as err {
         MsgBox("Failed to save config: " err.Message, "Config Error")
     }

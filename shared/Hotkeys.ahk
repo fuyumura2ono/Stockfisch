@@ -39,15 +39,7 @@ StartMacro() {
     }
 
     if (Macro.cycleEnabled) {
-        Macro.cycleEnabled := false
-        if (Macro.phase = "APPRAISE")
-            StopAppraiseCycle()
-        else if (Macro.phase = "ALTAR_ENCHANT")
-            StopAltarEnchantCycle()
-        else if (Macro.phase = "AUTO_HARPOON")
-            StopAutoHarpoonCycle()
-        else
-            StopMacroCycle("OFF")
+        StopActiveMacroCycle()
         return
     }
 
@@ -98,7 +90,23 @@ StartMacro() {
         StartMacroCycle()
 }
 
+StopActiveMacroCycle() {
+    global Macro
+    Macro.cycleEnabled := false
+    if (Macro.phase = "APPRAISE")
+        StopAppraiseCycle()
+    else if (Macro.phase = "ALTAR_ENCHANT")
+        StopAltarEnchantCycle()
+    else if (Macro.phase = "AUTO_HARPOON")
+        StopAutoHarpoonCycle()
+    else
+        StopMacroCycle("OFF")
+}
+
 FixRoblox() {
+    global Macro
+    if (Macro.cycleEnabled || Macro.phase != "OFF")
+        StopActiveMacroCycle()
     StopCrabCages("Stopped for Roblox reattachment.")
     ; Re-attaching empties OFFSETS, which makes every memory read throw until it
     ; is repopulated. This runs on a hotkey thread that can land mid-tick, so drop
@@ -149,7 +157,7 @@ EnsureRobloxForegroundCursor() {
         if (!CameraDragActive() && cw > 0 && ch > 0 && (mx < cx || mx > cx + cw || my < cy || my > cy + ch))
             MouseMove(cx + cw // 2, cy + ch // 2, 0)
     } finally {
-        CoordMode("Mouse", previousMode := prevMode)
+        CoordMode("Mouse", prevMode)
     }
 }
 

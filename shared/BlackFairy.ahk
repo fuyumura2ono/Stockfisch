@@ -34,6 +34,7 @@ global BF_SHIFT_HOLD_MS := 25
 global g_BfWatching := false
 global g_BfFastMode := false
 global g_BfSkillcheckAddr := 0
+global g_BfParts := 0
 global g_BfHandledAddr := 0
 global g_BfCooldownUntil := 0
 global g_BfLastFullScanAt := 0
@@ -77,10 +78,11 @@ StopBlackFairyMacro() {
 }
 
 ResetBlackFairyTracking() {
-    global g_BfFastMode, g_BfSkillcheckAddr, g_BfHandledAddr
+    global g_BfFastMode, g_BfSkillcheckAddr, g_BfHandledAddr, g_BfParts
     global g_BfPrevIndX, g_BfPrevIndAt, g_BfVelocity
 
     g_BfFastMode := false
+    g_BfParts := 0
     g_BfSkillcheckAddr := 0
     g_BfHandledAddr := 0
     g_BfPrevIndX := ""
@@ -172,19 +174,44 @@ ClearBlackFairyIndicatorHistory() {
     g_BfVelocity := 0.0
 }
 
+BlackFairyParts(skillcheck) {
+    global OFFSETS, g_BfParts
+    ; Burst may be added after the indicator appears. Invalidate when the
+    ; child list grows/shrinks, or a cached control is replaced.
+    list := ReadPointer(skillcheck + OFFSETS["Children"])
+    tail := list ? ReadPointer(list + 8) : 0
+    parts := g_BfParts
+    if (parts && parts.owner = skillcheck && tail && parts.tail = tail
+        && parts.target && parts.indicator && ReadParent(parts.target) = skillcheck
+        && ReadParent(parts.indicator) = skillcheck)
+        return parts
+
+    parts := {owner: skillcheck, tail: tail, burst: 0, target: 0, indicator: 0}
+    for child in ReadChildren(skillcheck) {
+        switch ReadInstanceName(child) {
+            case "Burst": parts.burst := child
+            case "PC_Shift": parts.target := child
+            case "Indicator": parts.indicator := child
+        }
+    }
+    g_BfParts := parts
+    return parts
+}
+
 ProcessBlackFairySkillcheck(skillcheck) {
     global g_BfPrevIndX, g_BfPrevIndAt, g_BfVelocity
     global g_BfHandledAddr, g_BfCooldownUntil, g_BfHitCount
     global BF_HIT_HALF_WINDOW, BF_LEAD_MS, BF_MAX_LEAD_SCALE, BF_COOLDOWN_MS
     static MIN_FRAME_DX := 0.0001
 
-    if (FindChildByName(skillcheck, "Burst")) {
+    parts := BlackFairyParts(skillcheck)
+    if (parts.burst) {
         g_BfHandledAddr := skillcheck
         return
     }
 
-    target := FindChildByName(skillcheck, "PC_Shift")
-    indicator := FindChildByName(skillcheck, "Indicator")
+    target := parts.target
+    indicator := parts.indicator
     if (!target || !indicator)
         return
     if (!ReadGuiObjectVisible(target) || !ReadGuiObjectVisible(indicator)) {
@@ -282,11 +309,12 @@ ReleaseBlackFairyShift() {
 }
 
 FindBlackFairySkillcheck() {
-    global g_BfSkillcheckAddr, g_BfLastFullScanAt, BF_FULL_SCAN_INTERVAL_MS
+    global g_BfSkillcheckAddr, g_BfParts, g_BfLastFullScanAt, BF_FULL_SCAN_INTERVAL_MS
 
     if (IsSkillcheckNodeActive(g_BfSkillcheckAddr))
         return g_BfSkillcheckAddr
 
+    g_BfParts := 0
     g_BfSkillcheckAddr := 0
     pg := FindPlayerGui()
     if (!pg)

@@ -721,12 +721,12 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "StockFisch opens before checking updates and connecting to Roblox.",
-        "Slow downloads and Discord alerts no longer block the main window.",
-        "The new Webhook tab contains all Discord settings and alerts.",
-        "Quest alerts now follow pinned objectives and announce completion once.",
-        "The wider window fits all seven tabs and the full Rod Data Collector.",
-        "Auto-Update now remembers your choice after a restart."
+        "Reeling and Bellona reuse readings within each tick.",
+        "Terminus batches debug log writes during active stages.",
+        "Black Fairy reuses controls while tracking a skillcheck.",
+        "Quest alerts pause when the macro is off. Webhook URLs can include query parameters.",
+        "Fix Roblox stops the active cycle before reconnecting.",
+        "Settings and profiles are saved through temporary files."
     ]
 
     y := 126

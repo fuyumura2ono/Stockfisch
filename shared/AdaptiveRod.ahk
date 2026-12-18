@@ -117,7 +117,7 @@ ReadLiveControllerBarWidth(controller, ctx) {
 
     if (IsObject(ctx) && ctx.playerbar) {
         try {
-            bSize := ReadFrameSize(ctx.playerbar)
+            bSize := ctx.HasOwnProp("playerSize") ? ctx.playerSize : ReadFrameSize(ctx.playerbar)
             if (IsReasonableGuiScale(bSize.X) && bSize.X >= ADAPT_MIN_BAR_WIDTH && bSize.X <= ADAPT_MAX_BAR_WIDTH) {
                 controller.adaptLastBarWidth := bSize.X
                 return bSize.X

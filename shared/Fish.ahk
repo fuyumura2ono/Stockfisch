@@ -485,6 +485,7 @@ StopMacroCycle(nextPhase := "OFF") {
     ; phase left that would ever release it.
     ReleaseAllFishingMouse(true)
     Controller.Reset()
+    FlushTerminusDeepLog()
 
     Macro.powerPercent := ""
     Macro.castStartedAt := 0
@@ -648,15 +649,18 @@ UpdateCastedPhase() {
     Macro.phase := "SHAKE"
 }
 
-DetectActiveMinigamePhase() {
+DetectActiveMinigamePhase(&bellonaContexts := 0) {
     global ROD
 
     if (IsTranquilityRodText(ROD) && GetTranquilityLaneContainer())
         return "TRANQUILITY"
     if (IsLullabyRodText(ROD) && IsMetronomeActive())
         return "LULLABY"
-    if (IsBellonaRodText(ROD) && (HasActiveBellonaContext() || (IsReelGuiVisible() && HasActiveFishingContext())))
-        return "BELLONA"
+    if (IsBellonaRodText(ROD)) {
+        bellonaContexts := GetReelContexts()
+        if (HasActiveBellonaContext(bellonaContexts) || (IsReelGuiVisible() && HasActiveFishingContext()))
+            return "BELLONA"
+    }
     if (IsReelGuiVisible() && HasActiveFishingContext())
         return "FISHING"
     return ""
@@ -821,7 +825,8 @@ UpdateTerminusPhase() {
     global Macro, Controller, ROD
 
     Macro.powerPercent := ""
-    active := DetectActiveMinigamePhase()
+    bellonaContexts := 0
+    active := DetectActiveMinigamePhase(&bellonaContexts)
     if (active = "") {
         ResetTerminusBetweenStages()
         if (IsTerminusAutoSpamEnabled())
@@ -838,7 +843,7 @@ UpdateTerminusPhase() {
     if (active = "FISHING")
         UpdateTerminusFishingStage()
     else
-        UpdateTerminusSpecialPhase(active)
+        UpdateTerminusSpecialPhase(active, bellonaContexts)
 }
 
 ResetTerminusBetweenStages() {
@@ -897,17 +902,20 @@ UpdateTerminusFishingStage() {
         ReleaseMouse()
 }
 
-UpdateTerminusSpecialPhase(active) {
+UpdateTerminusSpecialPhase(active, bellonaContexts) {
     global Macro, Controller
 
     if (active = "BELLONA") {
-        progress := Controller.GetProgressPercent()
+        progress := Controller.GetProgressPercent(bellonaContexts)
         Macro.progressPercent := (progress = "" ? "" : Round(progress))
     } else if (active = "TRANQUILITY") {
         progress := ReadTranquilityProgressPercent(GetTranquilityRoot())
         Macro.progressPercent := (progress = "" ? "" : Round(progress))
     }
-    Controller.Update()
+    if (active = "BELLONA")
+        Controller.Update(bellonaContexts)
+    else
+        Controller.Update()
 }
 
 UpdateBellonaPhase() {
@@ -918,9 +926,9 @@ UpdateBellonaPhase() {
     threshold := MAIN["completion_threshold"] + 0.0
     contexts := GetReelContexts()
 
-    Controller.UpdateCompletionState(threshold)
+    Controller.UpdateCompletionState(threshold, contexts)
 
-    progress := Controller.GetProgressPercent()
+    progress := Controller.GetProgressPercent(contexts)
     Macro.progressPercent := (progress = "" ? "" : Round(progress))
 
     if (Macro.completionReached) {
@@ -931,9 +939,9 @@ UpdateBellonaPhase() {
             Macro.fishingLostAt := 0
             return
         }
-    } else if (contexts.Length > 0 && Controller.HasActiveContext()) {
+    } else if (contexts.Length > 0 && HasActiveBellonaContext(contexts)) {
         Macro.fishingLostAt := 0
-        Controller.Update()
+        Controller.Update(contexts)
         return
     }
 
@@ -1559,19 +1567,16 @@ GetReelBarContext() {
     if (!barFrame)
         return 0
 
-    fishAddr := FindChildByName(barFrame, "fish")
-    playerbarAddr := FindChildByName(barFrame, "playerbar")
+    ctx := {bar: barFrame}
+    ctx.fish := ReelChild(ctx, "bar", "fish")
+    ctx.playerbar := ReelChild(ctx, "bar", "playerbar")
 
     Macro.reelGuiAddr := reelGui
     Macro.reelBarAddr := barFrame
-    Macro.fishAddr := fishAddr
-    Macro.playerbarAddr := playerbarAddr
+    Macro.fishAddr := ctx.fish
+    Macro.playerbarAddr := ctx.playerbar
 
-    return {
-        bar: barFrame,
-        fish: fishAddr,
-        playerbar: playerbarAddr
-    }
+    return ctx
 }
 
 HasActiveFishingContext(ctx := "") {
@@ -1591,19 +1596,15 @@ BuildReelContext(reelGui) {
     if (!barFrame)
         return 0
 
-    progressFrame := FindChildByName(barFrame, "progress")
+    ctx := {reel: reelGui, bar: barFrame}
+    progressFrame := ReelChild(ctx, "bar", "progress")
     progressBar := progressFrame ? FindChildByName(progressFrame, "bar") : 0
-    barPos := ReadFramePosition(barFrame)
-
-    return {
-        reel: reelGui,
-        bar: barFrame,
-        fish: FindChildByName(barFrame, "fish"),
-        playerbar: FindChildByName(barFrame, "playerbar"),
-        progress: progressFrame,
-        progressBar: progressBar,
-        barX: barPos.X
-    }
+    ctx.barX := ReadFramePosition(barFrame).X
+    ctx.fish := ReelChild(ctx, "bar", "fish")
+    ctx.playerbar := ReelChild(ctx, "bar", "playerbar")
+    ctx.progress := progressFrame
+    ctx.progressBar := progressBar
+    return ctx
 }
 
 GetReelContexts() {
@@ -1641,8 +1642,8 @@ SortByProp(items, prop) {
     }
 }
 
-HasActiveBellonaContext() {
-    for ctx in GetReelContexts() {
+HasActiveBellonaContext(contexts) {
+    for ctx in contexts {
         if (ctx && ctx.fish && ctx.playerbar)
             return true
     }
@@ -1653,7 +1654,9 @@ ReadReelCompletionPercent(ctx) {
     if (!ctx || !ctx.progressBar)
         return ""
 
-    return ReadProgressBarPercent(ctx.progressBar)
+    if (!ctx.HasOwnProp("reelProgress"))
+        ctx.reelProgress := ReadProgressBarPercent(ctx.progressBar)
+    return ctx.reelProgress
 }
 
 GetReelProgressContext() {
@@ -1721,24 +1724,37 @@ IsFishingCompletionReached(threshold := 99.7) {
     return (percent != "" && percent >= threshold)
 }
 
-IsIndicatorSafe(ctx := "") {
-    if (ctx = "")
-        ctx := GetReelBarContext()
-    if (!ctx || !ctx.playerbar || !ctx.fish)
-        return ""
+; Contexts are created per reel per tick. Cache absent nodes too, and retain
+; duplicate names (multiple projectiles can share a name).
+ReelChildren(ctx, parent) {
+    key := parent "Children"
+    if (!ctx.HasOwnProp(key)) {
+        nodes := []
+        for addr in ReadChildren(ctx.%parent%)
+            nodes.Push({addr: addr, name: ReadInstanceName(addr)})
+        ctx.%key% := nodes
+    }
+    return ctx.%key%
+}
 
-    playerbarPos := ReadFramePosition(ctx.playerbar)
-    playerbarSize := ReadFrameSize(ctx.playerbar)
-    fishPos := ReadFramePosition(ctx.fish)
-    fishSize := ReadFrameSize(ctx.fish)
+ReelChild(ctx, parent, name) {
+    for node in ReelChildren(ctx, parent) {
+        if (node.name = name)
+            return node.addr
+    }
+    return 0
+}
 
-    fishCenter := fishPos.X + (fishSize.X / 2)
+TickBloopState(ctx) {
+    if (!ctx.HasOwnProp("bloopState"))
+        ctx.bloopState := ReadBloopChargeState(ctx)
+    return ctx.bloopState
+}
 
-    halfWidth := playerbarSize.X / 2
-    safeZoneLeft := playerbarPos.X - halfWidth
-    safeZoneRight := playerbarPos.X + halfWidth
-
-    return (fishCenter >= safeZoneLeft && fishCenter <= safeZoneRight)
+TickCharybdisState(ctx) {
+    if (!ctx.HasOwnProp("charybdisState"))
+        ctx.charybdisState := ReadCharybdisDangerState(ctx)
+    return ctx.charybdisState
 }
 
 ResolvePowerBarPath() {
@@ -1820,22 +1836,9 @@ ReadNotePosition(frameAddr) {
     }
 }
 
-GetNoteContainer() {
-    global Macro
-
-    if (IsCachedAddrValid(Macro.reelBarAddr, "bar"))
-        return FindChildByName(Macro.reelBarAddr, "noteContainer")
-
-    ctx := GetReelBarContext()
-    if (!ctx || !ctx.bar)
-        return 0
-    return FindChildByName(ctx.bar, "noteContainer")
-}
-
-; Prefer the lowest note on the screen.
-; It could have checked the Y relative to the bar itself, but this was a quick and dirty modification
-GetActiveNoteTarget() {
-	noteContainer := GetNoteContainer()
+; Prefer the lowest note on screen.
+GetActiveNoteTarget(ctx) {
+	noteContainer := ReelChild(ctx, "bar", "noteContainer")
 	if (!noteContainer)
 		return ""
 
@@ -1893,11 +1896,15 @@ class FishingController {
 
         if (ctx = "")
             ctx := GetReelBarContext()
-        if (IsIndicatorSafe(ctx) = "") {
+        if (!ctx || !ctx.playerbar || !ctx.fish) {
             this.Release()
             return
         }
 
+        ctx.playerPos := ReadFramePosition(ctx.playerbar)
+        ctx.playerSize := ReadFrameSize(ctx.playerbar)
+        ctx.fishPos := ReadFramePosition(ctx.fish)
+        ctx.fishSize := ReadFrameSize(ctx.fish)
         playerbarPos := this.GetPlayerbarPosition(ctx)
         rawFishPos := (this.__Class = "LullabyController") ? this.GetFishPosition(ctx) : this.GetRawFishPosition(ctx)
         targetInfo := this.ResolveControlTarget(ctx, rawFishPos, playerbarPos)
@@ -1943,8 +1950,8 @@ class FishingController {
             return { pos: bossTarget, mode: "DODGE", isDodging: true }
 
         if (this.__Class = "HalibutController") {
-            hazardX := (ctx && ctx.bar) ? GetHalibutHazardX(ctx.bar) : ""
-            halTarget := ResolveHalibutTargetX(rawFishPos, hazardX, ctx.playerbar, this)
+            hazardX := (ctx && ctx.bar) ? GetHalibutHazardX(ctx) : ""
+            halTarget := ResolveHalibutTargetX(rawFishPos, hazardX, ctx, this)
         } else if (this.__Class = "FishingController") {
             halTarget := ResolveHalibutFallbackTarget(this, ctx, rawFishPos)
         } else {
@@ -1961,8 +1968,8 @@ class FishingController {
         if (!ctx || !ctx.fish)
             return ""
 
-        fishPos := ReadFramePosition(ctx.fish)
-        fishSize := ReadFrameSize(ctx.fish)
+        fishPos := ctx.HasOwnProp("fishPos") ? ctx.fishPos : ReadFramePosition(ctx.fish)
+        fishSize := ctx.HasOwnProp("fishSize") ? ctx.fishSize : ReadFrameSize(ctx.fish)
         if (!IsReasonableGuiScale(fishPos.X))
             return ""
 
@@ -1980,7 +1987,7 @@ class FishingController {
         if (!ctx || !ctx.playerbar)
             return ""
 
-        playerbarPos := ReadFramePosition(ctx.playerbar)
+        playerbarPos := ctx.HasOwnProp("playerPos") ? ctx.playerPos : ReadFramePosition(ctx.playerbar)
         return IsReasonableGuiScale(playerbarPos.X) ? playerbarPos.X : ""
     }
 
@@ -2190,7 +2197,7 @@ RecoverKrakenFlingHold(controller, ctx) {
     if (controller.button != "LButton" || controller.IsInverted() || !ctx || !ctx.playerbar)
         return false
 
-    cue := FindChildByName(ctx.playerbar, "KrakenTentacleCue")
+    cue := ReelChild(ctx, "playerbar", "KrakenTentacleCue")
     active := (cue && ReadGuiObjectVisible(cue)) ? true : false
     wasActive := controller.HasOwnProp("krakenFlingSeen") && controller.krakenFlingSeen
     controller.krakenFlingSeen := active
@@ -2279,14 +2286,14 @@ RecoverStuckReleaseHold(controller, playerbarPos, barVel, barAccel, error, barWi
     return true
 }
 
-ReadBloopChargeState(playerbar) {
-    if (!playerbar)
+ReadBloopChargeState(ctx) {
+    if (!ctx.playerbar)
         return 0
-    bloopBar := FindChildByName(playerbar, "BloopChargeBar")
+    bloopBar := ReelChild(ctx, "playerbar", "BloopChargeBar")
     if (!bloopBar || !ReadGuiObjectVisible(bloopBar))
         return 0
 
-    cue := FindChildByName(playerbar, "BloopLockCue")
+    cue := ReelChild(ctx, "playerbar", "BloopLockCue")
     locked := (cue && ReadGuiObjectVisible(cue)) ? true : false
 
     bg := FindChildByName(bloopBar, "Background")
@@ -2308,8 +2315,8 @@ PickBloopDipTargetX(controller, ctx, fallbackFishX) {
 
     rawFishX := fallbackFishX
     if (ctx && ctx.fish) {
-        fp := ReadFramePosition(ctx.fish)
-        fs := ReadFrameSize(ctx.fish)
+        fp := ctx.fishPos
+        fs := ctx.fishSize
         if (IsReasonableGuiScale(fp.X)) {
             hw := (IsReasonableGuiScale(fs.X) && fs.X > 0.0 && fs.X < 0.5) ? (fs.X / 2.0) : 0.0
             rawFishX := fp.X + hw
@@ -2320,7 +2327,7 @@ PickBloopDipTargetX(controller, ctx, fallbackFishX) {
 
     barHalfW := 0.20
     if (ctx && ctx.playerbar) {
-        ps := ReadFrameSize(ctx.playerbar)
+        ps := ctx.playerSize
         if (IsReasonableGuiScale(ps.X) && ps.X > 0.04 && ps.X < 0.90)
             barHalfW := ps.X / 2.0
     }
@@ -2395,7 +2402,7 @@ ResolveBloopFishTarget(controller, ctx, fallbackFishX) {
     }
     if (!ctx || !ctx.playerbar)
         return ""
-    state := ReadBloopChargeState(ctx.playerbar)
+    state := TickBloopState(ctx)
     if (!state)
         return ""
 
@@ -2439,10 +2446,10 @@ ResolveBloopFishTarget(controller, ctx, fallbackFishX) {
     return PickBloopDipTargetX(controller, ctx, fallbackFishX)
 }
 
-ReadCharybdisDangerState(barInst) {
-    if (!barInst)
+ReadCharybdisDangerState(ctx) {
+    if (!ctx.bar)
         return 0
-    danger := FindChildByName(barInst, "danger")
+    danger := ReelChild(ctx, "bar", "danger")
     if (!danger || !ReadGuiObjectVisible(danger))
         return 0
 
@@ -2455,10 +2462,10 @@ ReadCharybdisDangerState(barInst) {
     return { fill: validFill, warn: warnVis }
 }
 
-GetActiveWhirlpoolBounds(barInst) {
-    if (!barInst)
+GetActiveWhirlpoolBounds(ctx) {
+    if (!ctx.bar)
         return 0
-    container := FindChildByName(barInst, "whirlpoolContainer")
+    container := ReelChild(ctx, "bar", "whirlpoolContainer")
     if (!container || !ReadGuiObjectVisible(container))
         return 0
     wp := FindChildByName(container, "whirlpool")
@@ -2479,14 +2486,14 @@ PickCharybdisDipTargetX(controller, ctx, fallbackFishX) {
 
     barHalfW := 0.20
     if (ctx && ctx.playerbar) {
-        ps := ReadFrameSize(ctx.playerbar)
+        ps := ctx.playerSize
         if (IsReasonableGuiScale(ps.X) && ps.X > 0.04 && ps.X < 0.90)
             barHalfW := ps.X / 2.0
     }
     minC := barHalfW
     maxC := Max(minC, 1.0 - barHalfW)
 
-    wp := (ctx && ctx.bar) ? GetActiveWhirlpoolBounds(ctx.bar) : 0
+    wp := (ctx && ctx.bar) ? GetActiveWhirlpoolBounds(ctx) : 0
     leftHitsWp := IsObject(wp) && (Abs(minC - wp.center) <= (barHalfW + wp.half + HAZARD_PAD))
     rightHitsWp := IsObject(wp) && (Abs(maxC - wp.center) <= (barHalfW + wp.half + HAZARD_PAD))
 
@@ -2521,7 +2528,7 @@ ResolveCharybdisDangerTarget(controller, ctx, fallbackFishX) {
         controller.charybdisDipSide := 0
         return ""
     }
-    state := ReadCharybdisDangerState(ctx.bar)
+    state := TickCharybdisState(ctx)
     if (!state || state.fill = "") {
         controller.charybdisDipUntil := 0
         controller.charybdisDipStartedAt := 0
@@ -2571,12 +2578,7 @@ class BellonaController {
         ReleaseAllFishingMouse(true)
     }
 
-    GetContexts() {
-        return GetReelContexts()
-    }
-
-    GetSideContexts() {
-        contexts := this.GetContexts()
+    GetSideContexts(contexts) {
         leftCtx := 0
         rightCtx := 0
 
@@ -2593,21 +2595,9 @@ class BellonaController {
         return { left: leftCtx, right: rightCtx }
     }
 
-    HasReelGui() {
-        return this.GetContexts().Length > 0
-    }
-
-    HasActiveContext() {
-        for ctx in this.GetContexts() {
-            if (ctx && ctx.fish && ctx.playerbar)
-                return true
-        }
-        return false
-    }
-
-    GetProgressPercent() {
+    GetProgressPercent(contexts) {
         progressValues := []
-        for ctx in this.GetContexts() {
+        for ctx in contexts {
             progress := ReadReelCompletionPercent(ctx)
             if (progress != "")
                 progressValues.Push(progress)
@@ -2624,10 +2614,10 @@ class BellonaController {
         return minProgress
     }
 
-    UpdateCompletionState(threshold) {
+    UpdateCompletionState(threshold, contexts) {
         global Macro
 
-        sides := this.GetSideContexts()
+        sides := this.GetSideContexts(contexts)
         if (sides.left) {
             leftProgress := ReadReelCompletionPercent(sides.left)
             if (leftProgress != "" && leftProgress >= threshold)
@@ -2648,8 +2638,8 @@ class BellonaController {
         return Macro.bellonaLeftCompletionReached && Macro.bellonaRightCompletionReached
     }
 
-    Update() {
-        sides := this.GetSideContexts()
+    Update(contexts := unset) {
+        sides := this.GetSideContexts(contexts ?? GetReelContexts())
 
         if (sides.left && sides.left.fish && sides.left.playerbar) {
             this.left.Update(sides.left)
@@ -2674,8 +2664,8 @@ IsNoteInPlayerBar(x, ctx := "", padding := 0) {
 	if (!ctx || !ctx.playerbar)
 		return false
 
-	playerbarPos := ReadFramePosition(ctx.playerbar)
-	playerbarSize := ReadFrameSize(ctx.playerbar)
+	playerbarPos := ctx.HasOwnProp("playerPos") ? ctx.playerPos : ReadFramePosition(ctx.playerbar)
+	playerbarSize := ctx.HasOwnProp("playerSize") ? ctx.playerSize : ReadFrameSize(ctx.playerbar)
 
 	halfWidth := playerbarSize.X / 2
 
@@ -2746,14 +2736,14 @@ class PinionController extends FishingController {
         fishX := super.GetFishPosition(ctx)
 		if (!ctx || !ctx.playerbar)
 			return fishX
-		playerbarSize := ReadFrameSize(ctx.playerbar)
+		playerbarSize := ctx.HasOwnProp("playerSize") ? ctx.playerSize : ReadFrameSize(ctx.playerbar)
 		halfWidth := playerbarSize.X / 2
 		
 		playerbarX := this.GetPlayerbarPosition(ctx)
 		if (playerbarX = "")
 			return fishX
 
-        note := GetActiveNoteTarget()
+        note := GetActiveNoteTarget(ctx)
         if (note = "")
             return fishX
 			
@@ -2783,19 +2773,19 @@ class PinionController extends FishingController {
 class RequiemController extends FishingController {
 }
 
-GetHalibutHazardX(barInst) {
+GetHalibutHazardX(ctx) {
     static MIN_BAR_X := -0.05
     static MAX_BAR_X := 1.05
 
-    if (!barInst)
+    if (!ctx.bar)
         return ""
 
     warningX := ""
     harpoonSum := 0.0
     harpoonCount := 0
 
-    for child in ReadChildren(barInst) {
-        name := ReadInstanceName(child)
+    for node in ReelChildren(ctx, "bar") {
+        child := node.addr, name := node.name
         if (name != "warningContainer" && name != "harpoonContainer")
             continue
         if (!ReadGuiObjectVisible(child))
@@ -2820,7 +2810,7 @@ GetHalibutHazardX(barInst) {
     return ""
 }
 
-ResolveHalibutTargetX(fishX, hazardX, playerbar, controller := "") {
+ResolveHalibutTargetX(fishX, hazardX, ctx, controller := "") {
     static OVERLAP_RATIO := 0.15
     static MAX_OVERLAP_MARGIN := 0.035
     static FISH_EDGE_PAD := 0.030
@@ -2830,7 +2820,7 @@ ResolveHalibutTargetX(fishX, hazardX, playerbar, controller := "") {
     wasActive := IsObject(controller) && controller.HasOwnProp("halibutReachActive") && controller.halibutReachActive
     if (IsObject(controller))
         controller.halibutReachActive := false
-    playerbarSize := (fishX != "" && hazardX != "" && playerbar) ? ReadFrameSize(playerbar) : 0
+    playerbarSize := (fishX != "" && hazardX != "" && ctx.playerbar) ? (ctx.HasOwnProp("playerSize") ? ctx.playerSize : ReadFrameSize(ctx.playerbar)) : 0
     if (!playerbarSize || !IsReasonableGuiScale(playerbarSize.X) || playerbarSize.X <= 0)
         return fishX
 
@@ -2864,11 +2854,11 @@ ResolveHalibutFallbackTarget(controller, ctx, fishX) {
         return fishX
 
     controller.lastHalibutProbeAt := now
-    hazardX := GetHalibutHazardX(ctx.bar)
+    hazardX := GetHalibutHazardX(ctx)
     if (hazardX != "")
         controller.halibutSeen := true
 
-    return ResolveHalibutTargetX(fishX, hazardX, ctx.playerbar, controller)
+    return ResolveHalibutTargetX(fishX, hazardX, ctx, controller)
 }
 
 ; Halibut Harpoon spawns warningContainer / harpoonContainer along reel > bar.
@@ -2882,8 +2872,8 @@ class HalibutController extends FishingController {
         if (!ctx || !ctx.bar)
             return fishX
 
-        hazardX := GetHalibutHazardX(ctx.bar)
-        return ResolveHalibutTargetX(fishX, hazardX, ctx.playerbar, this)
+        hazardX := GetHalibutHazardX(ctx)
+        return ResolveHalibutTargetX(fishX, hazardX, ctx, this)
     }
 }
 

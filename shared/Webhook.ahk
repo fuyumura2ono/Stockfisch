@@ -34,7 +34,7 @@ SendWebhookPost(url, payload) {
     try {
         wr := ComObject("WinHttp.WinHttpRequest.5.1")
         wr.SetTimeouts(2500, 2500, 4000, 4000)
-        wr.Open("POST", url "?with_components=true", true)
+        wr.Open("POST", url (InStr(url, "?") ? "&" : "?") "with_components=true", true)
         wr.SetRequestHeader("Content-Type", "application/json")
         wr.Send(payload)
         ; Keep the request alive without making the fishing loop wait for Discord.
@@ -254,17 +254,18 @@ PollWebhookGameAlerts() {
 }
 
 ScanWebhookAlertsSubtree(node, depth, maxDepth, fishTokens, now) {
+    global OFFSETS
     if (depth > maxDepth)
+        return
+    ; ScreenGui roots have no GuiObject.Visible. Both label and frame use the same byte.
+    if (depth > 0 && OFFSETS.Has("FrameVisible") && !ReadByte(node + OFFSETS["FrameVisible"]))
         return
     cls := ReadClassName(node)
     if (cls = "TextLabel") {
-        if (ReadGuiObjectVisible(node))
-            CheckWebhookAlertLabel(ReadGuiText(node), fishTokens, now)
+        CheckWebhookAlertLabel(ReadGuiText(node), fishTokens, now)
         return
     }
     if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder")
-        return
-    if (depth > 0 && cls != "Folder" && !ReadGuiObjectVisible(node))
         return
     for ch in ReadChildren(node)
         ScanWebhookAlertsSubtree(ch, depth + 1, maxDepth, fishTokens, now)
@@ -286,15 +287,24 @@ TryClaimWebhookAlert(key, now) {
     if (g_WebhookSeenAlerts.Has(key) && (now - g_WebhookSeenAlerts[key]) < WEBHOOK_ALERT_DEDUP_MS)
         return false
     g_WebhookSeenAlerts[key] := now
-    if (g_WebhookSeenAlerts.Count > 64)
-        g_WebhookSeenAlerts := Map(key, now)
+    if (g_WebhookSeenAlerts.Count > 64) {
+        expired := []
+        for id, seenAt in g_WebhookSeenAlerts {
+            if (now - seenAt >= WEBHOOK_ALERT_DEDUP_MS)
+                expired.Push(id)
+        }
+        for id in expired
+            g_WebhookSeenAlerts.Delete(id)
+    }
     return true
 }
 
 ; Only visible frames are pinned. Fisch keeps many inactive quests and
 ; templates under this same parent, including ones already completed.
 PollTrackedQuestAlerts() {
-    global WEBHOOK, OFFSETS
+    global WEBHOOK, OFFSETS, Macro
+    if (Macro.phase = "OFF")
+        return
     static states := Map(), lastGui := 0
     if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = ""
         || !WEBHOOK["webhook_alert_quest_done"] || !IsMemoryReady()) {

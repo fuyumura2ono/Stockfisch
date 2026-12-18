@@ -136,7 +136,7 @@ RecorderCaptureFrameWidths(ctx) {
         return
     if (ctx.playerbar) {
         try {
-            bSize := ReadFrameSize(ctx.playerbar)
+            bSize := ctx.HasOwnProp("playerSize") ? ctx.playerSize : ReadFrameSize(ctx.playerbar)
             if (IsReasonableGuiScale(bSize.X) && bSize.X > 0.02 && bSize.X < 0.95) {
                 bw := Round(bSize.X, 4)
                 if (g_RodRecCast.barWidth <= 0)
@@ -149,7 +149,7 @@ RecorderCaptureFrameWidths(ctx) {
     }
     if (g_RodRecCast.fishWidth <= 0 && ctx.fish) {
         try {
-            fSize := ReadFrameSize(ctx.fish)
+            fSize := ctx.HasOwnProp("fishSize") ? ctx.fishSize : ReadFrameSize(ctx.fish)
             if (IsReasonableGuiScale(fSize.X) && fSize.X > 0)
                 g_RodRecCast.fishWidth := Round(fSize.X, 4)
         }
