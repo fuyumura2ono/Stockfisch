@@ -11,6 +11,7 @@ obj/
 # local runtime output
 *.bak
 *.log
+/StockFisch.lnk
 
 .projectmem/
 .codegraph/

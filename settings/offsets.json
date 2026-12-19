@@ -33,7 +33,7 @@
       "Massless":290,
       "Primitive":376,
       "Reflectance":244,
-      "Shape":0,
+      "Shape":448,
       "Transparency":280
     },
     "Beam":{
@@ -110,7 +110,7 @@
       "PlaceId":424,
       "PlaceVersion":452,
       "PrimitiveCount":1120,
-      "ScriptContext":1088,
+      "ScriptContext":1104,
       "ServerIP":1488,
       "ToRenderView1":480,
       "ToRenderView2":8,
@@ -138,7 +138,7 @@
       "Responsiveness":648
     },
     "FakeDataModel":{
-      "Pointer":164176976,
+      "Pointer":155243344,
       "RealDataModel":504
     },
     "FileMeshData":{
@@ -363,7 +363,7 @@
     "Primitive":{
       "AssemblyAngularVelocity":236,
       "AssemblyLinearVelocity":224,
-      "Flags":5707,
+      "Flags":896,
       "Material":598,
       "Owner":544,
       "Position":212,
@@ -472,7 +472,7 @@
       "JobName":24,
       "JobStart":200,
       "MaxFPS":176,
-      "Pointer":163719928
+      "Pointer":154786280
     },
     "Team":{
       "BrickColor":160
@@ -515,7 +515,7 @@
     "VisualEngine":{
       "Dimensions":2832,
       "FakeDataModel":2800,
-      "Pointer":149453048,
+      "Pointer":149452920,
       "RenderView":3152,
       "ViewMatrix":432
     },
@@ -542,5 +542,5 @@
     }
   },
   "source":"https://offsets.imtheo.lol",
-  "version":"version-dd5930ab197f4590"
+  "version":"version-c1f9d027352b4852"
 }

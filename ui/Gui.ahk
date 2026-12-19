@@ -90,7 +90,7 @@ SetGuiIcons(mg, pal := "") {
 }
 
 FitMainTab(mg, tabs) {
-    static heights := [640, 380, 879, 492, 652, 490, 512]
+    static heights := [640, 380, 791, 492, 652, 490, 512]
     mg.Show("w504 h" heights[tabs.Value])
     ClearInputFocus(mg)
 }
@@ -279,116 +279,109 @@ OnAddMutationClicked(ddl) {
 }
 
 BuildMoreFeaturesTab(mg, pal, MainTab) {
-    global MAIN, HOTKEYS, AltarEnchantToggle, TerminusModeToggle, TerminusAutoSpamToggle, AutoHarpoonToggle, BlackFairyStatusText, AltarEnchantStatusText, HarpoonSpearStatusText, RodRecorderStatusText
+    global MAIN, HOTKEYS, AltarEnchantToggle, TerminusModeToggle, TerminusAutoSpamToggle, AutoHarpoonToggle, AltarEnchantStatusText, HarpoonSpearStatusText, RodRecorderStatusText
     global MainTotem1Ddl, MainTotem2Ddl, MainTotemModeDdl, MainTotemIntervalEdit, MainTotemEnableCb, MainTotemPublicCb, MainTotemSaveBtn, MainTotemStatusText
 
     MainTab.UseTab(3)
 
-    MaterialCard(mg, 12, 94, 480, 82, "Black Fairy", pal)
-    bfSw := MaterialSwitch(mg, 26, 119, IsBlackFairyEnabled(), pal.surface, pal)
-    bfSw.OnEvent("Click", (ctrl, *) => SetBlackFairyEnabled(ctrl.Value))
-    mg.AddText("x82 y120 w389 h19 c" pal.text " +Background" pal.surface, "Enable Black Fairy Macro (runs with " HOTKEYS["start_macro"] ")").SetFont("s9")
-    BlackFairyStatusText := mg.AddText("x26 y141 w450 h18 c" pal.accent " +Background" pal.surface, "")
-    BlackFairyStatusText.SetFont("s9 bold")
-    UpdateBlackFairyStatusUi()
-    mg.AddText("x26 y158 w450 h15 c" pal.subText " +Background" pal.surface, "Pure-memory skillcheck reader (works with all rod skins).").SetFont("s8")
-
-    MaterialCard(mg, 12, 182, 480, 137, "Boss & Terminus Modes", pal)
-    huntSw := MaterialSwitch(mg, 26, 209, IsHuntBossQuirksEnabled(), pal.surface, pal)
+    MaterialCard(mg, 12, 94, 480, 137, "Boss & Terminus Modes", pal)
+    huntSw := MaterialSwitch(mg, 26, 121, IsHuntBossQuirksEnabled(), pal.surface, pal)
     huntSw.OnEvent("Click", (ctrl, *) => SetHuntBossQuirksEnabled(ctrl.Value))
-    mg.AddText("x82 y210 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Hunt & Boss Quirks (Dodge & Meters)").SetFont("s9")
-    AddHelpBadge(mg, 454, 210, "Hunt & Boss Quirks", "Auto-dodges boss hazards (lasers, wyverns, SunRay, whirlpools, projectiles) and handles special meters (Bloop, Charybdis, Kraken). Turn off for pure vanilla tracking.", pal)
-    TerminusModeToggle := MaterialSwitch(mg, 26, 237, MAIN["terminus_mode_enabled"], pal.surface, pal)
+    mg.AddText("x82 y122 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Hunt & Boss Quirks (Dodge & Meters)").SetFont("s9")
+    AddHelpBadge(mg, 454, 122, "Hunt & Boss Quirks", "Auto-dodges boss hazards (lasers, wyverns, SunRay, whirlpools, projectiles) and handles special meters (Bloop, Charybdis, Kraken). Turn off for pure vanilla tracking.", pal)
+    TerminusModeToggle := MaterialSwitch(mg, 26, 149, MAIN["terminus_mode_enabled"], pal.surface, pal)
     TerminusModeToggle.OnEvent("Click", SaveTerminusModeEnabled)
-    mg.AddText("x82 y238 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Terminus Mode (" HOTKEYS["start_macro"] " keeps reeling only)").SetFont("s9")
-    AddHelpBadge(mg, 454, 238, "Terminus Mode (Master Switch)", "When on, " HOTKEYS["start_macro"] " waits for any active reel bar and keeps playing it without casting, shaking, or stopping at 100%. Turn off for normal fishing.", pal)
-    TerminusAutoSpamToggle := MaterialSwitch(mg, 26, 265, IsTerminusAutoSpamEnabled(), pal.surface, pal)
+    mg.AddText("x82 y150 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Terminus Mode (" HOTKEYS["start_macro"] " keeps reeling only)").SetFont("s9")
+    AddHelpBadge(mg, 454, 150, "Terminus Mode (Master Switch)", "When on, " HOTKEYS["start_macro"] " waits for any active reel bar and keeps playing it without casting, shaking, or stopping at 100%. Turn off for normal fishing.", pal)
+    TerminusAutoSpamToggle := MaterialSwitch(mg, 26, 177, IsTerminusAutoSpamEnabled(), pal.surface, pal)
     TerminusAutoSpamToggle.OnEvent("Click", (ctrl, *) => SetTerminusAutoSpamEnabled(ctrl.Value))
-    mg.AddText("x82 y266 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Terminus Runner (Beta)").SetFont("s9")
-    AddHelpBadge(mg, 454, 266, "Auto Terminus Runner (Beta)", "Automatically equips and uses Terminus from hotbar or inventory, retries after each fail, and logs boss UI to rod-data\terminus_deep_ui.log. Results vary. A full 25-stage clear remains unverified.", pal)
-    mg.AddText("x26 y295 w450 h16 +0x80 c" pal.subText " +Background" pal.surface, "Quirks handles dodges & meters; Auto Terminus re-runs stages.").SetFont("s8")
+    mg.AddText("x82 y178 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Terminus Runner (Beta)").SetFont("s9")
+    AddHelpBadge(mg, 454, 178, "Auto Terminus Runner (Beta)", "Automatically equips and uses Terminus from hotbar or inventory, retries after each fail, and logs boss UI to rod-data\terminus_deep_ui.log. Results vary. A full 25-stage clear remains unverified.", pal)
+    mg.AddText("x26 y207 w450 h16 +0x80 c" pal.subText " +Background" pal.surface, "Quirks handles dodges & meters; Auto Terminus re-runs stages.").SetFont("s8")
 
-    MaterialCard(mg, 12, 325, 480, 84, "Altar Enchant (Master Switch)", pal)
-    AltarEnchantToggle := MaterialSwitch(mg, 26, 350, MAIN["altar_enchant_enabled"], pal.surface, pal)
+    MaterialCard(mg, 12, 237, 480, 84, "Altar Enchant (Master Switch)", pal)
+    AltarEnchantToggle := MaterialSwitch(mg, 26, 262, MAIN["altar_enchant_enabled"], pal.surface, pal)
     AltarEnchantToggle.OnEvent("Click", SaveAltarEnchantEnabled)
-    mg.AddText("x82 y351 w316 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] " enchants at Altar)").SetFont("s9")
-    AddHelpBadge(mg, 454, 352, "Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips Enchant Relics via ``, enchants at Keepers Altar, and stops at maximum power.", pal)
-    AltarEnchantStatusText := mg.AddText("x26 y373 w450 h18 c" pal.accent " +Background" pal.surface, "Status: Ready.")
+    mg.AddText("x82 y263 w316 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] " enchants at Altar)").SetFont("s9")
+    AddHelpBadge(mg, 454, 264, "Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips Enchant Relics via ``, enchants at Keepers Altar, and stops at maximum power.", pal)
+    AltarEnchantStatusText := mg.AddText("x26 y285 w450 h18 c" pal.accent " +Background" pal.surface, "Status: Ready.")
     AltarEnchantStatusText.SetFont("s9 bold")
-    mg.AddText("x26 y390 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Stand at Keepers Altar, press " HOTKEYS["start_macro"] " (auto-picks & stops full).").SetFont("s8")
+    mg.AddText("x26 y302 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Stand at Keepers Altar, press " HOTKEYS["start_macro"] " (auto-picks & stops full).").SetFont("s8")
 
-    MaterialCard(mg, 12, 415, 480, 176, "Auto Totem (Multi-Totem)", pal)
-    mg.AddText("x26 y441 w68 h18 c" pal.text " +Background" pal.surface, "Totem 1").SetFont("s9")
-    MainTotem1Ddl := mg.AddDDL("x99 y438 w238 h180")
-    scanBtn := button(mg, "Scan", 347, 438, {w: 129, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    MaterialCard(mg, 12, 327, 480, 176, "Auto Totem (Multi-Totem)", pal)
+    mg.AddText("x26 y353 w68 h18 c" pal.text " +Background" pal.surface, "Totem 1").SetFont("s9")
+    MainTotem1Ddl := mg.AddDDL("x99 y350 w238 h180")
+    scanBtn := button(mg, "Scan", 347, 350, {w: 129, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     scanBtn.OnEvent("Click", (*) => RefreshMainTotemDdls(true))
 
-    mg.AddText("x26 y468 w68 h18 c" pal.text " +Background" pal.surface, "Totem 2").SetFont("s9")
-    MainTotem2Ddl := mg.AddDDL("x99 y465 w238 h180")
-    AddHelpBadge(mg, 347, 468, "Multi-Totem", "Pick Totem 1 and optional Totem 2. On Expire checks live weather/cycle; Interval pops every N seconds.", pal)
+    mg.AddText("x26 y380 w68 h18 c" pal.text " +Background" pal.surface, "Totem 2").SetFont("s9")
+    MainTotem2Ddl := mg.AddDDL("x99 y377 w238 h180")
+    AddHelpBadge(mg, 347, 380, "Multi-Totem", "Pick Totem 1 and optional Totem 2. On Expire checks live weather/cycle; Interval pops every N seconds.", pal)
 
-    mg.AddText("x26 y495 w68 h18 c" pal.text " +Background" pal.surface, "Mode").SetFont("s9")
-    MainTotemModeDdl := mg.AddDDL("x99 y492 w134 h100", ["On Expire", "Interval"])
-    mg.AddText("x242 y495 w71 h18 c" pal.text " +Background" pal.surface, "Every (s)").SetFont("s9")
-    MainTotemIntervalEdit := AddMaterialEdit(mg, 318, 492, 75, 21, MAIN["auto_totem_interval_sec"], "", pal, pal.surface)
+    mg.AddText("x26 y407 w68 h18 c" pal.text " +Background" pal.surface, "Mode").SetFont("s9")
+    MainTotemModeDdl := mg.AddDDL("x99 y404 w134 h100", ["On Expire", "Interval"])
+    mg.AddText("x242 y407 w71 h18 c" pal.text " +Background" pal.surface, "Every (s)").SetFont("s9")
+    MainTotemIntervalEdit := AddMaterialEdit(mg, 318, 404, 75, 21, MAIN["auto_totem_interval_sec"], "", pal, pal.surface)
 
-    MainTotemEnableCb := MaterialSwitch(mg, 26, 522, MAIN["auto_totem_enabled"], pal.surface, pal)
-    mg.AddText("x68 y523 w65 h18 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
-    MainTotemPublicCb := MaterialSwitch(mg, 143, 522, MAIN["public_server_enabled"], pal.surface, pal)
-    mg.AddText("x185 y523 w113 h18 c" pal.text " +Background" pal.surface, "Public Server").SetFont("s9")
-    MainTotemSaveBtn := button(mg, "Save", 347, 519, {w: 129, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    MainTotemEnableCb := MaterialSwitch(mg, 26, 434, MAIN["auto_totem_enabled"], pal.surface, pal)
+    mg.AddText("x68 y435 w65 h18 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
+    MainTotemPublicCb := MaterialSwitch(mg, 143, 434, MAIN["public_server_enabled"], pal.surface, pal)
+    mg.AddText("x185 y435 w113 h18 c" pal.text " +Background" pal.surface, "Public Server").SetFont("s9")
+    MainTotemSaveBtn := button(mg, "Save", 347, 431, {w: 129, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
     MainTotemSaveBtn.OnEvent("Click", SaveMainTotemSettings)
     MainTotem1Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
     MainTotem2Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
     MainTotemModeDdl.OnEvent("Change", AutoSaveMainTotemSelection)
     MainTotemEnableCb.OnEvent("Click", AutoSaveMainTotemSelection)
     MainTotemPublicCb.OnEvent("Click", AutoSaveMainTotemSelection)
-    MainTotemStatusText := mg.AddText("x26 y551 w450 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
+    MainTotemStatusText := mg.AddText("x26 y463 w450 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
     MainTotemStatusText.SetFont("s9 bold")
-    mg.AddText("x26 y569 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
+    mg.AddText("x26 y481 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
     RefreshMainTotemDdls(false)
 
-    MaterialCard(mg, 12, 597, 480, 174, "Harpoon & Spear", pal, -1, 200)
-    cagesBtn := button(mg, "Crab Cages", 354, 600, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    MaterialCard(mg, 12, 509, 480, 174, "Harpoon & Spear", pal, -1, 200)
+    twigBtn := button(mg, "Splitbranch Twig", 203, 512, {w: 142, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    twigBtn.OnEvent("Click", OpenSplitbranch)
+    cagesBtn := button(mg, "Crab Cages", 354, 512, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     cagesBtn.OnEvent("Click", (*) => OpenCrabCages())
-    AutoHarpoonToggle := MaterialSwitch(mg, 26, 622, MAIN["auto_harpoon_enabled"], pal.surface, pal)
+    AutoHarpoonToggle := MaterialSwitch(mg, 26, 534, MAIN["auto_harpoon_enabled"], pal.surface, pal)
     AutoHarpoonToggle.OnEvent("Click", SaveAutoHarpoonEnabled)
-    mg.AddText("x68 y623 w369 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Harpoon (" HOTKEYS["start_macro"] " aims, shoots & pulls)").SetFont("s9 bold")
-    AddHelpBadge(mg, 454, 623, "Auto Harpoon (Master Switch)", "When on, pressing " HOTKEYS["start_macro"] " scans Workspace roaming fish, filters by name/rarity, aims with 3D lead, shoots, and auto-pulls. Turn off for normal fishing.", pal)
+    mg.AddText("x68 y535 w369 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Harpoon (" HOTKEYS["start_macro"] " aims, shoots & pulls)").SetFont("s9 bold")
+    AddHelpBadge(mg, 454, 535, "Auto Harpoon (Master Switch)", "When on, pressing " HOTKEYS["start_macro"] " scans Workspace roaming fish, filters by name/rarity, aims with 3D lead, shoots, and auto-pulls. Turn off for normal fishing.", pal)
 
-    mg.AddText("x26 y650 w53 h18 c" pal.subText " +Background" pal.surface, "Filter").SetFont("s9")
-    hpFilterEdit := AddMaterialEdit(mg, 84, 647, 304, 20, GetAutoHarpoonFilter(), "", pal, pal.surface)
-    hpFilterBtn := button(mg, "Save", 398, 646, {w: 78, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    mg.AddText("x26 y562 w53 h18 c" pal.subText " +Background" pal.surface, "Filter").SetFont("s9")
+    hpFilterEdit := AddMaterialEdit(mg, 84, 559, 304, 20, GetAutoHarpoonFilter(), "", pal, pal.surface)
+    hpFilterBtn := button(mg, "Save", 398, 558, {w: 78, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     hpFilterBtn.OnEvent("Click", (*) => SetAutoHarpoonFilter(hpFilterEdit.Value))
     hpFilterEdit.OnEvent("LoseFocus", (*) => SetAutoHarpoonFilter(hpFilterEdit.Value))
 
-    hpSw := MaterialSwitch(mg, 26, 676, IsHarpoonPullEnabled(), pal.surface, pal)
+    hpSw := MaterialSwitch(mg, 26, 588, IsHarpoonPullEnabled(), pal.surface, pal)
     hpSw.OnEvent("Click", (ctrl, *) => SetHarpoonPullEnabled(ctrl.Value))
-    mg.AddText("x68 y677 w150 h18 c" pal.text " +Background" pal.surface, "Harpoon Auto-Pull").SetFont("s9")
+    mg.AddText("x68 y589 w150 h18 c" pal.text " +Background" pal.surface, "Harpoon Auto-Pull").SetFont("s9")
 
-    crySw := MaterialSwitch(mg, 233, 676, IsHarpoonCrystalMode(), pal.surface, pal)
+    crySw := MaterialSwitch(mg, 233, 588, IsHarpoonCrystalMode(), pal.surface, pal)
     crySw.OnEvent("Click", (ctrl, *) => SetHarpoonCrystalMode(ctrl.Value))
-    mg.AddText("x275 y677 w201 h18 c" pal.text " +Background" pal.surface, "Crystal Crasher (2x)").SetFont("s9")
+    mg.AddText("x275 y589 w201 h18 c" pal.text " +Background" pal.surface, "Crystal Crasher (2x)").SetFont("s9")
 
-    spSw := MaterialSwitch(mg, 26, 703, IsSpearStabEnabled(), pal.surface, pal)
+    spSw := MaterialSwitch(mg, 26, 615, IsSpearStabEnabled(), pal.surface, pal)
     spSw.OnEvent("Click", (ctrl, *) => SetSpearStabEnabled(ctrl.Value))
-    mg.AddText("x68 y704 w349 h18 c" pal.text " +Background" pal.surface, "Spear Auto-Stab (LMB / RMB)").SetFont("s9")
+    mg.AddText("x68 y616 w349 h18 c" pal.text " +Background" pal.surface, "Spear Auto-Stab (LMB / RMB)").SetFont("s9")
 
-    HarpoonSpearStatusText := mg.AddText("x26 y729 w450 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
+    HarpoonSpearStatusText := mg.AddText("x26 y641 w450 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
     HarpoonSpearStatusText.SetFont("s9 bold")
     UpdateHarpoonSpearStatusUi()
-    mg.AddText("x26 y748 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Separate names or rarities with commas. Leave blank for all.").SetFont("s8")
+    mg.AddText("x26 y660 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Separate names or rarities with commas. Leave blank for all.").SetFont("s8")
 
-    MaterialCard(mg, 12, 777, 480, 90, "Rod Data Collector (JSON)", pal)
-    recSw := MaterialSwitch(mg, 26, 802, IsRodRecorderEnabled(), pal.surface, pal)
+    MaterialCard(mg, 12, 689, 480, 90, "Rod Data Collector (JSON)", pal)
+    recSw := MaterialSwitch(mg, 26, 714, IsRodRecorderEnabled(), pal.surface, pal)
     recSw.OnEvent("Click", (ctrl, *) => SetRodRecorderEnabled(ctrl.Value))
-    mg.AddText("x68 y803 w269 h18 c" pal.text " +Background" pal.surface, "Record Rod Data to JSON").SetFont("s9")
-    openRecBtn := button(mg, "Open Folder", 347, 799, {w: 129, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    mg.AddText("x68 y715 w269 h18 c" pal.text " +Background" pal.surface, "Record Rod Data to JSON").SetFont("s9")
+    openRecBtn := button(mg, "Open Folder", 347, 711, {w: 129, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     openRecBtn.OnEvent("Click", (*) => OpenRodDataFolder())
-    RodRecorderStatusText := mg.AddText("x26 y827 w450 h16 +0x80 c" pal.accent " +Background" pal.surface, "")
+    RodRecorderStatusText := mg.AddText("x26 y739 w450 h16 +0x80 c" pal.accent " +Background" pal.surface, "")
     RodRecorderStatusText.SetFont("s9 bold")
     UpdateRodRecorderStatusUi()
-    mg.AddText("x26 y843 w450 h15 c" pal.subText " +Background" pal.surface, "Buffers in RAM and saves per-rod JSON after each catch.").SetFont("s8")
+    mg.AddText("x26 y755 w450 h15 c" pal.subText " +Background" pal.surface, "Buffers in RAM and saves per-rod JSON after each catch.").SetFont("s8")
 }
 
 BuildWebhookTab(mg, pal, MainTab) {
@@ -721,12 +714,11 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Reeling and Bellona reuse readings within each tick.",
-        "Terminus batches debug log writes during active stages.",
-        "Black Fairy reuses controls while tracking a skillcheck.",
-        "Quest alerts pause when the macro is off. Webhook URLs can include query parameters.",
-        "Fix Roblox stops the active cycle before reconnecting.",
-        "Settings and profiles are saved through temporary files."
+        "More now includes Splitbranch Twig. List fish in priority order.",
+        "If neither fish matches, StockFisch picks one at random.",
+        "Black Fairy skillchecks now run automatically while fishing.",
+        "Auto Totem settings are now in More only.",
+        "Run CreateShortcut.ahk to create a shortcut with the StockFisch logo."
     ]
 
     y := 126

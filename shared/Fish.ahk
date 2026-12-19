@@ -242,6 +242,9 @@ RunMacroTick() {
     if (Macro.phase = "CAGES")
         return
 
+    if ((Macro.phase = "CASTED" || Macro.phase = "SHAKE") && HandleSplitbranchChoice())
+        return
+
     if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && UpdateFishingTasks()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
         return

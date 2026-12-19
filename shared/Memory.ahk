@@ -701,6 +701,7 @@ GetHotbarRodName() {
 
 GetKnownRodNames() {
     static rodNames := [
+        "Splitbranch Twig",
         "Bellona's Waraxe",
         "Pinion's Aria",
         "Tranquility Rod",

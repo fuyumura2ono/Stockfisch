@@ -41,29 +41,17 @@ global g_BfLastFullScanAt := 0
 global g_BfPrevIndX := ""
 global g_BfPrevIndAt := 0
 global g_BfVelocity := 0.0
-global g_BfHitCount := 0
 global g_BfShiftDown := false
 
-IsBlackFairyEnabled() {
-    global USERPREFS
-    return USERPREFS.Has("black_fairy_enabled") && USERPREFS["black_fairy_enabled"]
-}
-
-IsBlackFairyRunning() {
-    global g_BfWatching
-    return g_BfWatching
-}
-
 StartBlackFairyMacro() {
-    global g_BfWatching, BF_IDLE_POLL_MS
+    global g_BfWatching
 
-    if (!IsBlackFairyEnabled() || g_BfWatching)
+    if (g_BfWatching)
         return
 
     ResetBlackFairyTracking()
     g_BfWatching := true
     SetBlackFairyPollRate(false)
-    UpdateBlackFairyStatusUi()
 }
 
 StopBlackFairyMacro() {
@@ -74,7 +62,6 @@ StopBlackFairyMacro() {
     ReleaseBlackFairyShift()
     g_BfWatching := false
     ResetBlackFairyTracking()
-    UpdateBlackFairyStatusUi()
 }
 
 ResetBlackFairyTracking() {
@@ -98,39 +85,6 @@ SetBlackFairyPollRate(fast) {
 
     g_BfFastMode := fast
     SetTimer(PollBlackFairyMemory, fast ? BF_TRACK_POLL_MS : BF_IDLE_POLL_MS)
-}
-
-SetBlackFairyEnabled(enabled) {
-    global USERPREFS, SETTINGS, Macro
-
-    val := enabled ? 1 : 0
-    USERPREFS["black_fairy_enabled"] := val
-    SETTINGS["user"]["black_fairy_enabled"] := val
-    SaveSettingsFile()
-
-    if (IsSet(Macro) && Macro.cycleEnabled && Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT") {
-        if (val)
-            StartBlackFairyMacro()
-        else
-            StopBlackFairyMacro()
-    } else {
-        UpdateBlackFairyStatusUi()
-    }
-}
-
-UpdateBlackFairyStatusUi() {
-    global BlackFairyStatusText, g_BfHitCount
-
-    if !(IsSet(BlackFairyStatusText) && BlackFairyStatusText)
-        return
-
-    hitsSuffix := g_BfHitCount > 0 ? " (Hits: " g_BfHitCount ")" : ""
-    if (!IsBlackFairyEnabled())
-        BlackFairyStatusText.Value := "Status: Disabled"
-    else if (IsBlackFairyRunning())
-        BlackFairyStatusText.Value := "Status: Running (Memory)" hitsSuffix
-    else
-        BlackFairyStatusText.Value := "Status: Enabled (Standby)" hitsSuffix
 }
 
 PollBlackFairyMemory() {
@@ -200,7 +154,7 @@ BlackFairyParts(skillcheck) {
 
 ProcessBlackFairySkillcheck(skillcheck) {
     global g_BfPrevIndX, g_BfPrevIndAt, g_BfVelocity
-    global g_BfHandledAddr, g_BfCooldownUntil, g_BfHitCount
+    global g_BfHandledAddr, g_BfCooldownUntil
     global BF_HIT_HALF_WINDOW, BF_LEAD_MS, BF_MAX_LEAD_SCALE, BF_COOLDOWN_MS
     static MIN_FRAME_DX := 0.0001
 
@@ -258,9 +212,7 @@ ProcessBlackFairySkillcheck(skillcheck) {
         SendBlackFairyShift()
         g_BfHandledAddr := skillcheck
         g_BfCooldownUntil := now + BF_COOLDOWN_MS
-        g_BfHitCount += 1
         ClearBlackFairyIndicatorHistory()
-        UpdateBlackFairyStatusUi()
     }
 }
 

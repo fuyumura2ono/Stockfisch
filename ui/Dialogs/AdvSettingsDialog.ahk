@@ -39,7 +39,7 @@ GetAdvSettingsGui() {
     button.DefaultTextColor := "0x" pal.text
     button.DefaultBg := "0x" pal.accent
 
-    MainTab := MaterialTabs(mg, 12, 8, 400, ["Macro", "Totem", "Sov"], pal)
+    MainTab := MaterialTabs(mg, 12, 8, 400, ["Macro", "Sov"], pal)
 
     MainTab.UseTab(1)
     MaterialCard(mg, 12, 50, 400, 204, "Casting", pal)
@@ -88,31 +88,6 @@ GetAdvSettingsGui() {
     SaveFishBtn := button(mg, "Save", 296, 400, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
     MainTab.UseTab(2)
-    MaterialCard(mg, 12, 50, 400, 170, "Auto Totem Settings", pal)
-
-    mg.AddText("x26 y78 w90 h19 c" pal.text " +Background" pal.surface, "Primary Totem").SetFont("s9")
-    TotemDdlCheckBtn := button(mg, "Scan", 216, 75, {w: 58, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    TotemDdlCheckBtn.OnEvent("Click", (*) => RefreshTotemDdl("", true))
-    TotemDdl := mg.AddDropDownList("x284 y75 w112 h140")
-
-    mg.AddText("x26 y106 w90 h19 c" pal.text " +Background" pal.surface, "Use Mode").SetFont("s9")
-    AddHelpBadge(mg, 216, 107, "Use Mode", "On Expire checks live weather/cycle; Interval pops every N seconds between catches.", pal)
-    UseModeDdl := mg.AddDDL("x284 y104 w112 h100", ["On Expire", "Interval"])
-    UseModeDdl.Choose(1)
-
-    mg.AddText("x26 y134 w110 h19 c" pal.text " +Background" pal.surface, "Interval (sec)").SetFont("s9")
-    AddHelpBadge(mg, 216, 135, "Interval (sec)", "Cooldown between totem pops in Interval mode.", pal)
-    TotemInterval := AddMaterialEdit(mg, 284, 131, 112, 21, "15", "", pal, pal.surface)
-
-    Border(mg, 26, 162, 370, 1, pal.outline)
-    AutoTotemEnabled := MaterialSwitch(mg, 26, 177, MAIN["auto_totem_enabled"], pal.surface, pal)
-    mg.AddText("x68 y178 w52 h19 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
-    PublicServerEnabled := MaterialSwitch(mg, 130, 177, MAIN["public_server_enabled"], pal.surface, pal)
-    mg.AddText("x172 y178 w96 h19 c" pal.text " +Background" pal.surface, "Public Server").SetFont("s9")
-    SaveTotemBtn := button(mg, "Save", 296, 174, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-    mg.AddText("x26 y228 w372 h18 c" pal.subText " +Background" pal.bg, "Supports all hotbar totems (Totem 1 + 2 also editable in More tab).").SetFont("s8")
-
-    MainTab.UseTab(3)
     MaterialCard(mg, 12, 50, 400, 170, "Sovereign Recharge", pal)
     mg.AddText("x26 y78 w110 h19 c" pal.text " +Background" pal.surface, "Relic").SetFont("s9")
     AddHelpBadge(mg, 240, 79, "Relic", "Relic used to refill Keeperbound rod power. Only non-mutated relics are used.", pal)
@@ -152,12 +127,6 @@ GetAdvSettingsGui() {
 
     CastMode.OnEvent("Change", (*) => ApplyCastMode(true))
 
-    ApplyUseMode(*) {
-        TotemInterval.Enabled := (UseModeDdl.Value = 2)
-    }
-
-    UseModeDdl.OnEvent("Change", ApplyUseMode)
-
     LoadAdvFields() {
         switch MAIN["cast_mode"] {
             case "short":  CastMode.Choose(2)
@@ -180,69 +149,10 @@ GetAdvSettingsGui() {
         catch
             LullabyMode.Choose(1)
 
-        AutoTotemEnabled.Value := MAIN["auto_totem_enabled"]
-        PublicServerEnabled.Value := MAIN["public_server_enabled"]
-        UseModeDdl.Choose(MAIN["auto_totem_mode"] = "interval" ? 2 : 1)
-        TotemInterval.Value := MAIN["auto_totem_interval_sec"]
-        ApplyUseMode()
-
         RechargeEnabled.Value := MAIN["sovereign_recharge_enabled"]
         RechargeRelicDdl.Choose(GetSovereignRechargeRelic())
         RechargeMin.Value := GetSovereignRechargeMinPercent()
         RechargeMax.Value := GetSovereignRechargeMaxPercent()
-    }
-
-    RefreshTotemDdl(preferredName := "", interactive := false) {
-        currentName := preferredName != "" ? preferredName : TotemDdl.Text
-        if (currentName = "No Totems found" || currentName = "")
-            currentName := GetPrimaryAutoTotemName()
-
-        if (interactive)
-            EnsureRobloxReady(true, true)
-
-        totems := GetAvailableAutoTotemList(false)
-        try TotemDdl.Delete()
-        TotemDdl.Add(totems)
-
-        if (currentName != "") {
-            try ControlChooseString(currentName, TotemDdl)
-            catch
-                TotemDdl.Choose(1)
-        } else {
-            TotemDdl.Choose(1)
-        }
-    }
-
-    SaveTotemSettings(*) {
-        rawInterval := Trim(TotemInterval.Value)
-        previousInterval := MAIN["auto_totem_interval_sec"]
-
-        if !RegExMatch(rawInterval, "^\d+$") || (rawInterval + 0) < 1 {
-            TotemInterval.Value := previousInterval
-            MsgBox("Interval must be a whole number greater than 0.", "Invalid Value")
-            return
-        }
-
-        selectedTotem := (TotemDdl.Text = "" || TotemDdl.Text = "No Totems found") ? "Aurora Totem" : TotemDdl.Text
-        selectedMode := (UseModeDdl.Value = 2) ? "interval" : "expire"
-        intervalSec := rawInterval + 0
-
-        for key, val in Map(
-            "auto_totem_enabled", AutoTotemEnabled.Value,
-            "public_server_enabled", PublicServerEnabled.Value,
-            "auto_totem_name", selectedTotem,
-            "auto_totem_mode", selectedMode,
-            "auto_totem_interval_sec", intervalSec
-        ) {
-            MAIN[key] := val
-            SETTINGS["main"][key] := val
-        }
-
-        PersistMainSettings()
-        RefreshTotemDdl(selectedTotem)
-        SyncMainTotemUi()
-        SaveTotemBtn.ctrl.Value := "Saved!"
-        SetTimer(RevertTotemBtn, -1500)
     }
 
     PersistMainSettings() {
@@ -350,16 +260,10 @@ GetAdvSettingsGui() {
         try SaveFishBtn.ctrl.Value := "Save"
     }
 
-    RevertTotemBtn(*) {
-        try SaveTotemBtn.ctrl.Value := "Save"
-    }
-
     LoadAdvFields()
-    RefreshTotemDdl(MAIN["auto_totem_name"])
 
     SaveCastBtn.OnEvent("Click", SaveCastSettings)
     SaveFishBtn.OnEvent("Click", SaveFishSettings)
-    SaveTotemBtn.OnEvent("Click", SaveTotemSettings)
     SaveRechargeBtn.OnEvent("Click", SaveRechargeSettings)
     ApplyMaterialControlThemes(mg, pal)
     mg.Show(GuiShowOpts)

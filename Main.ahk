@@ -40,6 +40,7 @@
 #Include shared\Memory.ahk
 #Include shared\Totem.ahk
 #Include shared\CrabCage.ahk
+#Include shared\Splitbranch.ahk
 #Include shared\Appraise.ahk
 #Include shared\Hotkeys.ahk
 #Include shared\BlackFairy.ahk
