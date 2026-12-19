@@ -145,7 +145,10 @@ BlackFairyParts(skillcheck) {
         switch ReadInstanceName(child) {
             case "Burst": parts.burst := child
             case "PC_Shift": parts.target := child
-            case "Indicator": parts.indicator := child
+            case "Indicator":
+                ; The first Indicator moves. Later siblings are stationary trail copies.
+                if (!parts.indicator)
+                    parts.indicator := child
         }
     }
     g_BfParts := parts

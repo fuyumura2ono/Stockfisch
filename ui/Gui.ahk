@@ -714,11 +714,7 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "More now includes Splitbranch Twig. List fish in priority order.",
-        "If neither fish matches, StockFisch picks one at random.",
-        "Black Fairy skillchecks now run automatically while fishing.",
-        "Auto Totem settings are now in More only.",
-        "Run CreateShortcut.ahk to create a shortcut with the StockFisch logo."
+        "Fixed late Black Fairy Shift presses by tracking the moving indicator and ignoring its trail."
     ]
 
     y := 126
