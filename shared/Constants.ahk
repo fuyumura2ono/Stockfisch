@@ -232,10 +232,6 @@ LoadSettings() {
             changed := true
         }
 
-        if (changed)
-            _WriteSettingsFile(settingsPath, settings)
-
-        return settings
     } catch as err {
         ; No settings.json state may ever brick startup: it lives in %APPDATA%,
         ; so a reinstall never replaces it and a hard throw here means the app
@@ -248,6 +244,13 @@ LoadSettings() {
         try TrayTip("Settings were unreadable (" err.Message ") and were reset to defaults. The old file was kept as settings.json.bad.", "OpenMacro XTernal")
         return defaults
     }
+    ; A failed migration save does not mean the original JSON was corrupt.
+    if (changed) {
+        try _WriteSettingsFile(settingsPath, settings)
+        catch as err
+            TrayTip(err.Message, "StockFisch settings could not be updated")
+    }
+    return settings
 }
 
 GetDefaultSettings() {
@@ -457,17 +460,33 @@ _WriteSettingsFile(path, data) {
     if (!DirExist(dir))
         DirCreate(dir)
 
+    ; Serialize hotkey/timer saves and isolate temporary files across processes.
+    tmpPath := path "." DllCall("GetCurrentProcessId", "UInt") ".tmp"
+    prevCritical := Critical("On")
     try {
-        ; Write-then-rename: FileOpen("w") truncates in place, so a crash or
-        ; power loss mid-write used to leave a half-written settings.json that
-        ; failed to parse on every later launch.
-        tmpPath := path ".tmp"
+        jsonText := JSON.stringify(data, 4)
         file := FileOpen(tmpPath, "w")
-        file.Write(JSON.stringify(data, 4))
-        file.Close()
-        FileMove(tmpPath, path, true)
+        try {
+            if (file.Write(jsonText) != StrLen(jsonText))
+                throw Error("Incomplete write to " tmpPath)
+        } finally {
+            file.Close()
+        }
+
+        ; A reader may briefly deny replacement. Keep the original intact.
+        Loop 5 {
+            if DllCall("MoveFileExW", "Str", tmpPath, "Str", path, "UInt", 1)
+                return
+            code := A_LastError
+            if (A_Index = 5 || (code != 5 && code != 32 && code != 33))
+                throw OSError(code)
+            Sleep(15 * A_Index)
+        }
     } catch as err {
-        throw Error("Failed to write settings file: " err.Message)
+        try FileDelete(tmpPath)
+        throw Error("Could not save " path ". " err.Message)
+    } finally {
+        Critical(prevCritical)
     }
 }
 
