@@ -701,6 +701,7 @@ GetHotbarRodName() {
 
 GetKnownRodNames() {
     static rodNames := [
+        "Chasm Stalker",
         "Splitbranch Twig",
         "Bellona's Waraxe",
         "Pinion's Aria",
@@ -779,6 +780,10 @@ IsStellarwaveRodText(text) {
 
 IsHalibutRodText(text) {
     return InStr(StrLower(NormalizeRodDisplayText(text)), "halibut") ? true : false
+}
+
+IsChasmStalkerRodText(text) {
+    return InStr(StrLower(NormalizeRodDisplayText(text)), "chasm stalker") ? true : false
 }
 
 

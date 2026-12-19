@@ -106,9 +106,12 @@ CollectSkolopendraWarnings(reelGui, hazards) {
 }
 
 ShouldDodgeCharybdisWhirlpool(ctx) {
+    global ROD
     static WHIRLPOOL_DODGE_DANGER := 0.45
     static WHIRLPOOL_DODGE_MIN_PROG := 25.0
 
+    if (IsChasmStalkerRodText(ROD))
+        return false
     st := TickCharybdisState(ctx)
     if (!st || st.fill = "")
         return true
@@ -171,6 +174,9 @@ CollectNamedBarHazard(ch, nm, hazards) {
         if (yScale != "" && IsReasonableGuiScale(p.X) && yScale >= BOSS_SWORD_MIN_Y && yScale <= BOSS_SWORD_MAX_Y)
             hazards.Push([p.X - BOSS_SWORD_HALF_W, p.X + BOSS_SWORD_HALF_W])
     } else if (InStr(nm, "ZeusOrb") = 1 || nm = "warning" || InStr(nm, "Vortex") || InStr(nm, "Whirlpool")) {
+        global ROD
+        if (InStr(nm, "Whirlpool") && IsChasmStalkerRodText(ROD))
+            return
         p := ReadFramePosition(ch), s := ReadFrameSize(ch)
         if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && p.X > 0.0 && p.X < 1.0 && s.X > 0.01 && s.X < 0.45)
             hazards.Push([p.X - (s.X / 2.0), p.X + (s.X / 2.0)])
@@ -227,9 +233,12 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards) {
             if (IsDistantLampreyProjectile(ch, barInst))
                 continue
             hw := Min(PROJ_MAX_HALF_W, Max(PROJ_MIN_HALF_W, (s.X / barSz.X) * PROJ_WIDTH_SCALE))
-        } else if (InStr(nm, "Vortex") || InStr(nm, "Whirlpool"))
+        } else if (InStr(nm, "Vortex") || InStr(nm, "Whirlpool")) {
+            global ROD
+            if (InStr(nm, "Whirlpool") && IsChasmStalkerRodText(ROD))
+                continue
             hw := Max(0.03, (s.X / barSz.X) / 2.0)
-        else
+        } else
             continue
         hazards.Push([bx - hw, bx + hw])
     }
