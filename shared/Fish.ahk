@@ -294,6 +294,7 @@ RunMacroTick() {
 
     if (Macro.phase != "OFF")
         SendSummaryWebhook()
+        CheckNoCatchAlert()
 }
 
 ; An open inventory takes every cast press, and the middle of it is the item

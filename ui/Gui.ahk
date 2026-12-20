@@ -426,7 +426,10 @@ BuildWebhookTab(mg, pal, MainTab) {
     mg.AddText("x296 y379 w180 h19 c" pal.text " +Background" pal.surface, "Appraise Goal").SetFont("s9")
 
     AlertQuestDoneCb := MaterialSwitch(mg, 26, 406, WEBHOOK["webhook_alert_quest_done"], pal.surface, pal)
-    mg.AddText("x68 y407 w252 h19 c" pal.text " +Background" pal.surface, "Quest Completed").SetFont("s9")
+    mg.AddText("x68 y407 w174 h19 c" pal.text " +Background" pal.surface, "Quest Completed").SetFont("s9")
+
+    AlertNoCatchCb := MaterialSwitch(mg, 254, 406, WEBHOOK["webhook_alert_no_catch"], pal.surface, pal)
+    mg.AddText("x296 y407 w180 h19 c" pal.text " +Background" pal.surface, "No Catch (5 min)").SetFont("s9")
 
     mg.AddText("x26 y437 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
     AlertFishNamesEdit := AddMaterialEdit(mg, 118, 434, 358, 21, "", "", pal, pal.surface)
@@ -505,6 +508,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertTotemFailedCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_totem_failed", ctrl.Value))
     AlertAppraiseGoalCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_appraise_goal", ctrl.Value))
     AlertQuestDoneCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_done", ctrl.Value))
+    AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
     AlertFishNamesEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_alert_fish_names", Trim(AlertFishNamesEdit.Value)))
 }
 

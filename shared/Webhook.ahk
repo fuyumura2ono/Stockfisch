@@ -184,6 +184,34 @@ SendSummaryWebhook() {
     WebhookSession.lastSummaryAt := A_TickCount
 }
 
+CheckNoCatchAlert() {
+    global WEBHOOK, Macro, WebhookSession
+    static NO_CATCH_ALERT_MS := 300000
+    static lastCount := -1, lastCatchAt := 0, alerted := false, lastStartedAt := 0
+
+    if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = ""
+        || !WEBHOOK.Has("webhook_alert_no_catch") || !WEBHOOK["webhook_alert_no_catch"])
+        return
+
+    if (!Macro.cycleEnabled || Macro.phase = "OFF" || Macro.phase = "APPRAISE"
+        || Macro.phase = "ALTAR_ENCHANT" || Macro.phase = "CAGES")
+        return
+
+    now := A_TickCount
+    if (lastStartedAt != WebhookSession.startedAt || lastCount != Macro.fishCaughtCount) {
+        lastStartedAt := WebhookSession.startedAt
+        lastCount := Macro.fishCaughtCount
+        lastCatchAt := now
+        alerted := false
+        return
+    }
+
+    if (!alerted && lastCatchAt && (now - lastCatchAt) >= NO_CATCH_ALERT_MS) {
+        alerted := true
+        SendInstantAlert("No Fish Caught Alert", "Macro has been running for 5 minutes with no fish caught.`nPhase: **" Macro.phase "** | Caught: " Macro.fishCaughtCount " | Lost: " Macro.fishLostCount, 0xFF9F43)
+    }
+}
+
 SendInstantAlert(title, desc, color := "") {
     global WEBHOOK
 
