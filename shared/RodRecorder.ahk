@@ -54,6 +54,205 @@ OpenRodDataFolder() {
     Run("explorer.exe `"" ROD_DATA_DIR "`"")
 }
 
+ExportRodList(*) {
+    global ROD_DATA_DIR, ROBLOX_INSTANCE
+
+    if (!IsMemoryReady() || !IsInFischGame()) {
+        MsgBox("Attach to Fisch first before exporting your rod list.", "Export Rods")
+        return
+    }
+
+    found := Map()
+    skip := Map("unequip", 1, "equip", 1, "baits", 1, "bobbers", 1, "lanterns", 1, "accessories", 1)
+    addBracketOrText(raw) {
+        t := Trim(NormalizeRodDisplayText(raw))
+        if (t = "")
+            return false
+        if (RegExMatch(t, "^\[([^\[\]]+)\]$", &m)) {
+            name := Trim(m[1])
+            key := StrLower(name)
+            if (name != "" && StrLen(name) <= 48 && !skip.Has(key)) {
+                isNew := !found.Has(key)
+                found[key] := name
+                return isNew
+            }
+        }
+        return false
+    }
+    scanRodScrollFrame(sf) {
+        s2 := [sf]
+        v2 := 0
+        added := 0
+        while (s2.Length && v2 < 50000) {
+            n := s2.Pop()
+            v2 += 1
+            c := ReadClassName(n)
+            if (c = "TextLabel" || c = "TextButton") {
+                nmLow := StrLower(ReadInstanceName(n))
+                if (InStr(nmLow, "enchant") || InStr(nmLow, "bait") || InStr(nmLow, "skin") || InStr(nmLow, "mutat"))
+                    continue
+                if (addBracketOrText(ReadGuiText(n)))
+                    added += 1
+            } else if (c = "Frame" || c = "ImageLabel" || c = "ImageButton" || c = "CanvasGroup" || c = "ScrollingFrame") {
+                for ch in ReadChildren(n)
+                    s2.Push(ch)
+            }
+        }
+        return { added: added, visited: v2 }
+    }
+    addIfRod(text) {
+        name := ExtractPureRodName(text)
+        if (name != "")
+            found[StrLower(name)] := name
+    }
+
+    debugLines := ""
+    rodSf := 0
+    try {
+        pg := FindPlayerGui()
+        if (pg) {
+            for top in ReadChildren(pg) {
+                topName := ReadInstanceName(top)
+                topLow := StrLower(topName)
+                if (topLow = "chat" || topLow = "bubblechat" || topLow = "freecam" || topLow = "topbar" || topLow = "reel")
+                    continue
+                if (!IsTopGuiVisible(top))
+                    continue
+                rodLists := []
+                isRodGui := false
+                stack := [top]
+                visited := 0
+                while (stack.Length && visited < 20000) {
+                    node := stack.Pop()
+                    visited += 1
+                    cls := ReadClassName(node)
+                    if (cls = "TextLabel" || cls = "TextButton" || cls = "TextBox") {
+                        txt := Trim(ReadGuiText(node))
+                        if (InStr(txt, "Fishing Rods") || InStr(txt, "Search Rods"))
+                            isRodGui := true
+                        continue
+                    }
+                    if (cls = "ScrollingFrame") {
+                        if (ReadGuiObjectVisible(node))
+                            rodLists.Push(node)
+                        continue
+                    }
+                    if (cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton" || cls = "ScreenGui") {
+                        if (cls != "ScreenGui" && !ReadGuiObjectVisible(node))
+                            continue
+                        for ch in ReadChildren(node)
+                            stack.Push(ch)
+                    }
+                }
+                if (isRodGui) {
+                    debugLines .= "rodGui=" topName " lists=" rodLists.Length "`n"
+                    for sf in rodLists {
+                        sfName := StrLower(ReadInstanceName(sf))
+                        sfParent := ReadParent(sf)
+                        sfParName := sfParent ? StrLower(ReadInstanceName(sfParent)) : ""
+                        sfPath := sfParName "/" sfName
+                        if (RegExMatch(sfPath, "(bait|bobber|lantern|accessor|skin|crate)")) {
+                            debugLines .= "  SKIP sf=" sfPath "`n"
+                            continue
+                        }
+                        if (!rodSf)
+                            rodSf := sf
+                        res := scanRodScrollFrame(sf)
+                        debugLines .= "  sf=" sfPath " initial_added=" res.added " visited=" res.visited "`n"
+                    }
+                }
+            }
+        }
+
+        ; Auto-scroll the Fishing Rods grid to capture virtualized/off-screen tiles.
+        if (rodSf) {
+            b := ReadGuiBounds(rodSf)
+            if (b && b.w > 40 && b.h > 40) {
+                if (WinExist("ahk_exe " ROBLOX_INSTANCE)) {
+                    WinActivate("ahk_exe " ROBLOX_INSTANCE)
+                    Sleep(80)
+                    wx := 0, wy := 0
+                    WinGetClientPos(&wx, &wy, , , "ahk_exe " ROBLOX_INSTANCE)
+                    cx := Round(wx + b.x + b.w / 2)
+                    cy := Round(wy + b.y + b.h / 2)
+                    MouseMove(cx, cy, 0)
+                    Sleep(60)
+                    ; Scroll down until 4 consecutive steps add 0 new rods (or 50 steps max).
+                    idle := 0
+                    steps := 0
+                    while (steps < 50 && idle < 4) {
+                        steps += 1
+                        SendInput("{WheelDown 5}")
+                        Sleep(130)
+                        res := scanRodScrollFrame(rodSf)
+                        idle := (res.added > 0) ? 0 : (idle + 1)
+                    }
+                    debugLines .= "  autoscroll steps=" steps " total=" found.Count "`n"
+                }
+            }
+        }
+
+        ; Fallback: hotbar, backpack, and equipped tool.
+        localPlayer := GetLocalPlayer()
+        if (localPlayer) {
+            backpack := FindChildByName(localPlayer, "Backpack")
+            if (backpack) {
+                for ch in ReadChildren(backpack) {
+                    if (ReadClassName(ch) = "Tool")
+                        addIfRod(ReadInstanceName(ch))
+                }
+            }
+            char := GetCharacterModel()
+            if (char) {
+                for ch in ReadChildren(char) {
+                    if (ReadClassName(ch) = "Tool")
+                        addIfRod(ReadInstanceName(ch))
+                }
+            }
+        }
+        hotbar := GetHotbarGui()
+        if (hotbar) {
+            for slot in ReadChildren(hotbar) {
+                if (ReadInstanceName(slot) != "ItemTemplate")
+                    continue
+                nm := FindChildByName(slot, "ItemName")
+                if (nm)
+                    addIfRod(ReadGuiText(nm))
+            }
+        }
+    } catch as err {
+        MsgBox("Failed to read rods: " err.Message, "Export Rods")
+        return
+    }
+
+    if (debugLines != "") {
+        EnsureRodDataDir()
+        FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "`n" debugLines, ROD_DATA_DIR "\export_rods_debug.log", "UTF-8")
+    }
+
+    if (found.Count = 0) {
+        MsgBox("No rods detected. Open the Fishing Rods tab in your Equipment Bag in Fisch and try again.", "Export Rods")
+        return
+    }
+
+    names := []
+    for _, v in found
+        names.Push(v)
+    rawList := ""
+    for i, n in names
+        rawList .= (i > 1 ? "`n" : "") n
+    sortedList := Sort(rawList, "C")
+
+    EnsureRodDataDir()
+    outPath := ROD_DATA_DIR "\rod_list.txt"
+    f := FileOpen(outPath, "w", "UTF-8-RAW")
+    f.Write(sortedList "`n")
+    f.Close()
+    A_Clipboard := sortedList
+
+    MsgBox("Exported " names.Length " rod(s) to:`n" outPath "`n`nAlso copied to clipboard.", "Export Rods")
+}
+
 EnsureRodDataDir() {
     global ROD_DATA_DIR
     if (!DirExist(ROD_DATA_DIR))

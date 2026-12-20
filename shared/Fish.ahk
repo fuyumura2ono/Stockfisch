@@ -2220,11 +2220,11 @@ RecoverKrakenFlingHold(controller, ctx) {
 
 RecoverDroppedFishingHold(controller, playerbarPos, barVel, barAccel := 0.0) {
     global Macro
-    static DROPPED_HOLD_MS := 260
+    static DROPPED_HOLD_MS := 420
     static MAX_HOLD_CHECK_X := 0.85
     static MIN_UPWARD_VEL := 0.0005
     static MIN_CLIMB_ACCEL := -0.0002
-    static MIN_ACCEL_RECOVERY := 0.00012
+    static MIN_ACCEL_RECOVERY := 0.00004
     static ACTIVE_FALL_VEL := -0.002
 
     now := A_TickCount
