@@ -346,6 +346,7 @@ GetDefaultSettings() {
         "boss_dodge_enabled", 1,
         "hunt_boss_quirks_enabled", 1,
         "terminus_auto_spam_enabled", 0,
+        "hunt_tracker_enabled", 0,
         "auto_harpoon_filter", ""
     )
 

@@ -207,6 +207,8 @@ Initialize() {
     SetTimer(PollWebhookGameAlerts, WEBHOOK_ALERT_POLL_MS, -1)
     SetTimer(PollTrackedQuestAlerts, WEBHOOK_ALERT_POLL_MS, -1)
     SyncHarpoonSpearWatcher()
+    if (IsHuntTrackerEnabled())
+        StartHuntTracker()
 }
 
 ; Paint first. Start the watcher after the initial attempt so it cannot
