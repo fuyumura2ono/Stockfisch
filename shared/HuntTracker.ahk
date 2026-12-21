@@ -98,20 +98,21 @@ SetHuntArrowAngle(hwnd, deg) {
         DllCall("user32\SetWindowRgn", "Ptr", hwnd, "Ptr", rgn, "Int", 1)
 }
 
-ReadHuntInstPos(inst) {
+ReadHuntInstPos(inst, depth := 0) {
     global OFFSETS
+    if (depth > 3)
+        return ""
     cls := ReadClassName(inst)
     if (InStr(cls, "Part") || cls = "MeshPart" || cls = "UnionOperation") {
         prim := ReadPointer(inst + (OFFSETS["PartPrimitive"] + 0))
         if (prim)
             return ReadFloats(prim + (OFFSETS["PrimitivePosition"] + 0), 3)
     }
-    for ch in ReadChildren(inst) {
-        c2 := ReadClassName(ch)
-        if (InStr(c2, "Part") || c2 = "MeshPart") {
-            prim := ReadPointer(ch + (OFFSETS["PartPrimitive"] + 0))
-            if (prim)
-                return ReadFloats(prim + (OFFSETS["PrimitivePosition"] + 0), 3)
+    if (cls = "Model" || cls = "Folder" || depth = 0) {
+        for ch in ReadChildren(inst) {
+            p := ReadHuntInstPos(ch, depth + 1)
+            if (IsObject(p))
+                return p
         }
     }
     return ""
