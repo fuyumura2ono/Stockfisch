@@ -724,7 +724,13 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Fixed late Black Fairy Shift presses by tracking the moving indicator and ignoring its trail."
+        "Added Hunt Tracker with anti-aliased GDI+ HUD beacon arrow and last-known cache past streaming range.",
+        "Added Waypoints system with custom names, manual coordinate input, and gold HUD beacon arrow.",
+        "Added Export Rods button (More tab) with auto-scroll for virtualized Fishing Rods grids.",
+        "Added 5-minute No Catch Discord webhook alert and fixed thread URL query strings in Webhook Test.",
+        "Fixed Black Fairy SwordDrop false dodge and heavy-reversal dropped-hold recovery.",
+        "Restored Pinion's Aria note-catching override broken in v0.2.67.",
+        "Skipped whirlpool dodges when using Chasm-Stalker."
     ]
 
     y := 126
