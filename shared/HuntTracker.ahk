@@ -213,8 +213,8 @@ UpdateHuntOverlay() {
             dy := sy - cy
         } else {
             onScreen := false
-            dx := -clipX
-            dy := clipY
+            dx := clipX
+            dy := -clipY
             if (Abs(dx) < 0.001 && Abs(dy) < 0.001)
                 dy := 1.0
         }
