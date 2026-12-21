@@ -118,24 +118,36 @@ FindDisconnectPrompt() {
         prompt := FindChildPath(dm, ["CoreGui", "RobloxPromptGui", "promptOverlay", "ErrorPrompt"])
         if (!prompt || !ReadGuiObjectVisible(prompt))
             return 0
-        btn := FindReconnectButton(prompt)
-        return btn ? btn : prompt
+        return FindReconnectButton(prompt)
     } catch {
         return 0
     }
 }
 
 FindReconnectButton(node, depth := 0) {
-    if (depth > 5)
+    if (depth > 10)
         return 0
     for ch in ReadChildren(node) {
         cls := ReadClassName(ch)
+        nm := StrLower(ReadInstanceName(ch))
+        if ((cls = "TextButton" || cls = "ImageButton") && InStr(nm, "reconnect"))
+            return ch
         if (cls = "TextButton" || cls = "TextLabel") {
             t := StrLower(Trim(ReadGuiText(ch)))
-            if (InStr(t, "reconnect"))
+            if (t = "reconnect" || InStr(t, "reconnect")) {
+                if (cls = "TextButton")
+                    return ch
+                p := ReadParent(ch)
+                while (p) {
+                    pCls := ReadClassName(p)
+                    if (pCls = "TextButton" || pCls = "ImageButton")
+                        return p
+                    p := ReadParent(p)
+                }
                 return ch
+            }
         }
-        if (cls = "Frame" || cls = "TextButton" || cls = "ImageButton") {
+        if (cls = "Frame" || cls = "TextButton" || cls = "ImageButton" || cls = "ImageLabel" || cls = "CanvasGroup") {
             f := FindReconnectButton(ch, depth + 1)
             if (f)
                 return f
@@ -286,13 +298,10 @@ TickAutoReconnect() {
     }
 
     if (g_Reconnect.state = "WATCH") {
-        if (!g_Reconnect.wasRunning)
-            return
-
         rblxAlive := WinExist("ahk_exe " ROBLOX_INSTANCE) ? true : false
         discBtn := (rblxAlive && IsMemoryReady()) ? FindDisconnectPrompt() : 0
 
-        if (!rblxAlive || discBtn) {
+        if ((!rblxAlive && g_Reconnect.wasRunning) || discBtn) {
             if ((now - g_Reconnect.lastLaunchAt) < 20000)
                 return
             g_Reconnect.lastLaunchAt := now
@@ -308,10 +317,18 @@ TickAutoReconnect() {
                     b := ReadGuiBounds(discBtn)
                     if (b && b.w > 10 && b.h > 10) {
                         WinActivate("ahk_exe " ROBLOX_INSTANCE)
-                        Sleep(100)
+                        Sleep(120)
                         wx := 0, wy := 0
                         WinGetClientPos(&wx, &wy, , , "ahk_exe " ROBLOX_INSTANCE)
-                        MouseClick("Left", Round(wx + b.x + b.w / 2), Round(wy + b.y + b.h / 2))
+                        prevMode := A_CoordModeMouse
+                        CoordMode("Mouse", "Screen")
+                        try {
+                            MouseMove(Round(wx + b.x + b.w / 2), Round(wy + b.y + b.h / 2), 0)
+                            Sleep(50)
+                            Click()
+                        } finally {
+                            CoordMode("Mouse", prevMode)
+                        }
                     }
                 }
             }
