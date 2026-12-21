@@ -1910,7 +1910,7 @@ class FishingController {
         ctx.fishPos := ReadFramePosition(ctx.fish)
         ctx.fishSize := ReadFrameSize(ctx.fish)
         playerbarPos := this.GetPlayerbarPosition(ctx)
-        rawFishPos := (this.__Class = "LullabyController") ? this.GetFishPosition(ctx) : this.GetRawFishPosition(ctx)
+        rawFishPos := (this.__Class = "LullabyController" || this.__Class = "PinionController") ? this.GetFishPosition(ctx) : this.GetRawFishPosition(ctx)
         targetInfo := this.ResolveControlTarget(ctx, rawFishPos, playerbarPos)
         fishPos := targetInfo.pos
         if (fishPos = "" || playerbarPos = "" || !IsReasonableGuiScale(fishPos) || !IsReasonableGuiScale(playerbarPos)) {
