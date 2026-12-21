@@ -43,6 +43,7 @@
 #Include shared\Splitbranch.ahk
 #Include shared\HuntTracker.ahk
 #Include shared\Waypoints.ahk
+#Include shared\AutoReconnect.ahk
 #Include shared\Appraise.ahk
 #Include shared\Hotkeys.ahk
 #Include shared\BlackFairy.ahk
@@ -210,6 +211,8 @@ Initialize() {
     SyncHarpoonSpearWatcher()
     if (IsHuntTrackerEnabled())
         StartHuntTracker()
+    if (IsAutoReconnectEnabled())
+        StartAutoReconnect()
 }
 
 ; Paint first. Start the watcher after the initial attempt so it cannot

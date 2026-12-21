@@ -347,6 +347,8 @@ GetDefaultSettings() {
         "hunt_boss_quirks_enabled", 1,
         "terminus_auto_spam_enabled", 0,
         "hunt_tracker_enabled", 0,
+        "auto_reconnect_enabled", 0,
+        "reconnect_private_link", "",
         "auto_harpoon_filter", ""
     )
 
