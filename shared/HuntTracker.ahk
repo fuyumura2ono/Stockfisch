@@ -64,8 +64,8 @@ EnsureHuntOverlayGui() {
     ov.BackColor := "0x010101"
     ov.MarginX := 0
     ov.MarginY := 0
-    arrow := ov.AddText("x0 y0 w240 h28 Center c6cd494 +BackgroundTrans", "▼")
-    arrow.SetFont("s18 bold", "Segoe UI Symbol")
+    arrow := ov.AddText("x0 y0 w240 h28 Center c6cd494 +BackgroundTrans", "v")
+    arrow.SetFont("s15 bold", "Consolas")
     lbl := ov.AddText("x0 y28 w240 h20 Center ceef6f1 +BackgroundTrans", "")
     lbl.SetFont("s9 bold", "Segoe UI")
     WinSetTransColor("0x010101", ov.Hwnd)
@@ -94,56 +94,70 @@ ReadHuntInstPos(inst) {
 }
 
 FindActiveHuntTarget() {
-    static ZONE_KW := "i)(serpent|megalodon|orca|whale|kraken|leviathan|scylla|bloop|isob|shark hunt|nuke|phantom|lovestorm|colossal|mosslurker|narwhal|hunt|event)"
+    static ZONE_KW := "i)(the depths - serpent|megalodon|orca|whale shark|whale migration|kraken|leviathan|scylla|bloop|isob|shark hunt|nuke|phantom|lovestorm|colossal|mosslurker|narwhal|hunt|event)"
+    static SKIP := Map("whales pool", 1, "the depths", 1, "sharksanctuary", 1, "scylladoorarena", 1)
 
     dm := GetDataModel()
     ws := dm ? FindChildByName(dm, "Workspace") : 0
     if (!ws)
         return 0
 
+    ppos := GetCharacterRootPosition()
     best := 0
+    bestDist := 1e12
+    consider(ch, nm) {
+        if (SKIP.Has(StrLower(nm)))
+            return
+        pos := ReadHuntInstPos(ch)
+        if (!IsObject(pos))
+            return
+        dist := 0.0
+        if (IsObject(ppos)) {
+            dx := pos[1] - ppos[1], dy := pos[2] - ppos[2], dz := pos[3] - ppos[3]
+            dist := Sqrt(dx*dx + dy*dy + dz*dz)
+        }
+        if (!IsObject(best) || dist < bestDist) {
+            best := { addr: ch, name: nm, pos: pos }
+            bestDist := dist
+        }
+    }
+
     zones := FindChildPath(ws, ["zones", "fishing"])
     if (zones) {
         for ch in ReadChildren(zones) {
             nm := ReadInstanceName(ch)
-            if (!RegExMatch(nm, ZONE_KW))
-                continue
-            pos := ReadHuntInstPos(ch)
-            if (IsObject(pos)) {
-                best := { addr: ch, name: nm, pos: pos }
-                return best
-            }
+            if (RegExMatch(nm, ZONE_KW))
+                consider(ch, nm)
         }
     }
+    if (IsObject(best))
+        return best
 
     for ch in ReadChildren(ws) {
         nm := ReadInstanceName(ch)
-        if (RegExMatch(nm, "i)(DepthsEvent|MegalodonEvent|KrakenEvent|WhaleEvent|OrcaEvent|ScyllaEvent|HuntEvent)$")) {
-            pos := ReadHuntInstPos(ch)
-            if (IsObject(pos))
-                return { addr: ch, name: nm, pos: pos }
-        }
+        if (RegExMatch(nm, "i)(DepthsEvent|MegalodonEvent|KrakenEvent|WhaleEvent|OrcaEvent|ScyllaEvent|HuntEvent)$"))
+            consider(ch, nm)
     }
-    return 0
+    return best
 }
 
 HuntDirectionArrow(dx, dy) {
     ang := DllCall("msvcrt\atan2", "Double", dy, "Double", dx, "Double") * 57.295779513
     if (ang >= -22.5 && ang < 22.5)
-        return "→"
+        return ">>"
     if (ang >= 22.5 && ang < 67.5)
-        return "↘"
+        return "v>"
     if (ang >= 67.5 && ang < 112.5)
-        return "↓"
+        return "v"
     if (ang >= 112.5 && ang < 157.5)
-        return "↙"
+        return "<v"
     if (ang >= -67.5 && ang < -22.5)
-        return "↗"
+        return "^>"
     if (ang >= -112.5 && ang < -67.5)
-        return "↑"
+        return "^"
     if (ang >= -157.5 && ang < -112.5)
-        return "↖"
-    return "←"
+        return "<^"
+    return "<<"
 }
 
 UpdateHuntOverlay() {
@@ -223,7 +237,7 @@ UpdateHuntOverlay() {
         if (onScreen) {
             px := wx + sx - ovW / 2
             py := wy + sy - ovH
-            arrow := "▼"
+            arrow := "v"
         } else {
             scaleX := (Abs(dx) > 0.001) ? (halfW / Abs(dx)) : 99999.0
             scaleY := (Abs(dy) > 0.001) ? (halfH / Abs(dy)) : 99999.0
