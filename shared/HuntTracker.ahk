@@ -241,13 +241,10 @@ UpdateHuntOverlay() {
             sx := (clipX / depth + 1.0) * ww / 2.0
             sy := (1.0 - clipY / depth) * wh / 2.0
             onScreen := (sx >= marginX && sx <= ww - marginX && sy >= marginY && sy <= wh - marginY)
-            dx := sx - cx
-            dy := sy - cy
         } else {
             onScreen := false
-            dx := clipX
-            ; Behind camera: always anchor arrow to bottom half (turn left/around/right).
-            dy := Max(Abs(clipY), 0.35 * Abs(clipX) + 0.05)
+            sx := cx
+            sy := cy
         }
 
         if (onScreen) {
@@ -257,8 +254,15 @@ UpdateHuntOverlay() {
             py := ay + avS + 2
             angle := 90
         } else {
-            scaleX := (Abs(dx) > 0.001) ? (halfW / Abs(dx)) : 99999.0
-            scaleY := (Abs(dy) > 0.001) ? (halfH / Abs(dy)) : 99999.0
+            ; Use raw view-space (right, -up) for smooth tracking across left/right/top/bottom edges.
+            dx := clipX
+            dy := -clipY
+            if (depth < 0.1 && Abs(dx) < 0.01 && Abs(dy) < 0.01)
+                dy := 1.0
+            else if (depth < 0.1 && Abs(dx) < 0.2 * Abs(depth) && dy < 0.0)
+                dy := -dy
+            scaleX := (Abs(dx) > 0.0001) ? (halfW / Abs(dx)) : 999999.0
+            scaleY := (Abs(dy) > 0.0001) ? (halfH / Abs(dy)) : 999999.0
             s := Min(scaleX, scaleY)
             tx := wx + cx + dx * s
             ty := wy + cy + dy * s
