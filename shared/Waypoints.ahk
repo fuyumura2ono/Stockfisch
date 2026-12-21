@@ -112,18 +112,22 @@ OpenWaypointsDialog(*) {
     ApplyMaterialWindowChrome(panel, pal)
     panel.SetFont("s9 c" pal.text, "Segoe UI")
 
-    MaterialCard(panel, 12, 10, 406, 232, "Waypoints", pal)
+    MaterialCard(panel, 12, 10, 406, 264, "Waypoints", pal)
     panel.AddText("x26 y42 w50 h18 c" pal.subText " +Background" pal.surface, "Name").SetFont("s9")
     nameEdit := AddMaterialEdit(panel, 80, 38, 220, 24, "", "", pal, pal.surface)
     addBtn := button(panel, "Save Here", 308, 37, {w: 96, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
-    lb := panel.AddListBox("x26 y72 w378 h106 -E0x200 +Background" pal.inputBg " c" pal.text)
-    statusTxt := panel.AddText("x26 y184 w378 h16 c" pal.accent " +Background" pal.surface, "")
+    panel.AddText("x26 y74 w50 h18 c" pal.subText " +Background" pal.surface, "Coords").SetFont("s9")
+    coordsEdit := AddMaterialEdit(panel, 80, 70, 220, 24, "", "", pal, pal.surface)
+    addCoordsBtn := button(panel, "Add Coords", 308, 69, {w: 96, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+
+    lb := panel.AddListBox("x26 y104 w378 h106 -E0x200 +Background" pal.inputBg " c" pal.text)
+    statusTxt := panel.AddText("x26 y216 w378 h16 c" pal.accent " +Background" pal.surface, "")
     statusTxt.SetFont("s8 bold")
 
-    trackBtn := button(panel, "Track", 26, 206, {w: 118, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-    stopBtn := button(panel, "Stop", 156, 206, {w: 118, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    delBtn := button(panel, "Delete", 286, 206, {w: 118, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    trackBtn := button(panel, "Track", 26, 238, {w: 118, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    stopBtn := button(panel, "Stop", 156, 238, {w: 118, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    delBtn := button(panel, "Delete", 286, 238, {w: 118, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
 
     updateStatus() {
         if (g_Waypoints.activeIdx >= 1 && g_Waypoints.activeIdx <= g_Waypoints.items.Length)
@@ -160,6 +164,21 @@ OpenWaypointsDialog(*) {
         nameEdit.Value := ""
         refreshList()
     }
+    onAddCoords(*) {
+        raw := Trim(coordsEdit.Value)
+        if !RegExMatch(raw, "(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)", &m) {
+            MsgBox("Enter coordinates as: x, y, z`nExample: 1414, -750, 1252", "Waypoints")
+            return
+        }
+        nm := Trim(nameEdit.Value)
+        if (nm = "")
+            nm := "Waypoint " (g_Waypoints.items.Length + 1)
+        g_Waypoints.items.Push({ name: nm, x: m[1] + 0.0, y: m[2] + 0.0, z: m[3] + 0.0 })
+        SaveWaypoints()
+        nameEdit.Value := ""
+        coordsEdit.Value := ""
+        refreshList()
+    }
     onTrack(*) {
         if (!lb.Value)
             return
@@ -188,6 +207,7 @@ OpenWaypointsDialog(*) {
     }
 
     addBtn.OnEvent("Click", onAdd)
+    addCoordsBtn.OnEvent("Click", onAddCoords)
     lb.OnEvent("DoubleClick", onTrack)
     trackBtn.OnEvent("Click", onTrack)
     stopBtn.OnEvent("Click", onStop)
@@ -197,5 +217,5 @@ OpenWaypointsDialog(*) {
 
     ApplyMaterialControlThemes(panel, pal)
     hwnd := panel.Hwnd
-    panel.Show("w430 h254")
+    panel.Show("w430 h286")
 }
