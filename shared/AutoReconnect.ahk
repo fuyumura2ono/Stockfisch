@@ -313,11 +313,19 @@ TickAutoReconnect() {
     } else if (g_Reconnect.state = "WAITING_JOIN") {
         if ((now - g_Reconnect.lastLaunchAt) < 6000)
             return
-        if (WinExist("ahk_exe " ROBLOX_INSTANCE) && TryAttachRoblox() && IsInFischGame() && !FindDisconnectPrompt()) {
-            Sleep(3000)
-            g_Reconnect.state := "WATCH"
-            g_Reconnect.wasRunning := false
-            ReturnToSavedSpotAndFish()
+        if (WinExist("ahk_exe " ROBLOX_INSTANCE)) {
+            try {
+                if (!IsMemoryReady())
+                    AttachToRoblox()
+            } catch {
+                return
+            }
+            if (IsMemoryReady() && IsInFischGame() && !FindDisconnectPrompt()) {
+                Sleep(3000)
+                g_Reconnect.state := "WATCH"
+                g_Reconnect.wasRunning := false
+                ReturnToSavedSpotAndFish()
+            }
         } else if ((now - g_Reconnect.lastLaunchAt) >= 120000) {
             g_Reconnect.state := "WATCH"
             g_Reconnect.wasRunning := false
