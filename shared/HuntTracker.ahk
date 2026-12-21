@@ -227,10 +227,26 @@ UpdateHuntOverlay() {
             live := FindActiveHuntTarget()
             if (IsObject(live)) {
                 live.cached := false
+                live.cachedAt := 0
                 g_HuntTracker.target := live
             } else if (IsObject(g_HuntTracker.target)) {
-                ; Keep last-known coordinates when StreamingEnabled unloads the hunt >~1k m away.
-                g_HuntTracker.target.cached := true
+                tgtOld := g_HuntTracker.target
+                pposNow := GetCharacterRootPosition()
+                distNow := 999999.0
+                if (IsObject(pposNow) && IsObject(tgtOld.pos)) {
+                    dx0 := tgtOld.pos[1] - pposNow[1], dy0 := tgtOld.pos[2] - pposNow[2], dz0 := tgtOld.pos[3] - pposNow[3]
+                    distNow := Sqrt(dx0*dx0 + dy0*dy0 + dz0*dz0)
+                }
+                ; If gone while inside streaming range (<850m), the hunt ended/was caught.
+                if (distNow < 850.0) {
+                    g_HuntTracker.target := 0
+                } else {
+                    if (!tgtOld.cached)
+                        tgtOld.cachedAt := now
+                    tgtOld.cached := true
+                    if (tgtOld.cachedAt && (now - tgtOld.cachedAt) >= 600000)
+                        g_HuntTracker.target := 0
+                }
             }
         }
 
