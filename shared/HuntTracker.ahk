@@ -168,6 +168,18 @@ FindActiveHuntTarget() {
     if (IsObject(best))
         return best
 
+    ; Check RemoteStreamedInstances for persistent/distant hunt markers.
+    rsi := FindChildByName(ws, "RemoteStreamedInstances")
+    if (rsi) {
+        for ch in ReadChildren(rsi) {
+            nm := ReadInstanceName(ch)
+            if (RegExMatch(nm, ZONE_KW) || RegExMatch(nm, TOP_KW))
+                consider(ch, nm)
+        }
+        if (IsObject(best))
+            return best
+    }
+
     ; Fallback: active / active/bosses folders.
     active := FindChildByName(ws, "active")
     if (active) {
@@ -212,7 +224,14 @@ UpdateHuntOverlay() {
         now := A_TickCount
         if ((now - g_HuntTracker.lastScanAt) >= HUNT_SCAN_INTERVAL_MS || !IsObject(g_HuntTracker.target)) {
             g_HuntTracker.lastScanAt := now
-            g_HuntTracker.target := FindActiveHuntTarget()
+            live := FindActiveHuntTarget()
+            if (IsObject(live)) {
+                live.cached := false
+                g_HuntTracker.target := live
+            } else if (IsObject(g_HuntTracker.target)) {
+                ; Keep last-known coordinates when StreamingEnabled unloads the hunt >~1k m away.
+                g_HuntTracker.target.cached := true
+            }
         }
 
         tgt := g_HuntTracker.target
@@ -221,19 +240,28 @@ UpdateHuntOverlay() {
             return
         }
 
-        pos := ReadHuntInstPos(tgt.addr)
+        if (!tgt.cached) {
+            pos := ReadHuntInstPos(tgt.addr)
+            if (IsObject(pos)) {
+                tgt.pos := pos
+            } else {
+                tgt.cached := true
+                pos := tgt.pos
+            }
+        } else {
+            pos := tgt.pos
+        }
         if (!IsObject(pos)) {
             g_HuntTracker.target := 0
             HideHuntOverlays()
             return
         }
-        tgt.pos := pos
 
         ppos := GetCharacterRootPosition()
         distStr := ""
         if (IsObject(ppos)) {
             dx3 := pos[1] - ppos[1], dy3 := pos[2] - ppos[2], dz3 := pos[3] - ppos[3]
-            distStr := " (" Round(Sqrt(dx3*dx3 + dy3*dy3 + dz3*dz3)) "m)"
+            distStr := " (" (tgt.cached ? "~" : "") Round(Sqrt(dx3*dx3 + dy3*dy3 + dz3*dz3)) "m)"
         }
 
         view := ReadViewMatrix()
