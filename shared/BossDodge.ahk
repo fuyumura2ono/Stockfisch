@@ -145,9 +145,27 @@ CollectBarAndLaserHazards(ctx, hazards) {
     }
 }
 
+LogBlackFairyHazard(src, nm, lo, hi) {
+    global ROD, APPDATA_DIR
+    static seen := Map()
+    if (!InStr(ROD, "Black Fairy"))
+        return
+    key := src "|" nm
+    if (seen.Has(key))
+        return
+    seen[key] := 1
+    try {
+        dir := APPDATA_DIR "\rod-data"
+        if !DirExist(dir)
+            DirCreate(dir)
+        FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " " src " name=" nm " range=[" Round(lo, 3) "," Round(hi, 3) "]`n", dir "\bf_dodge.log", "UTF-8")
+    }
+}
+
 CollectContainerWarnings(container, hazards) {
     global BOSS_LASER_FALLBACK_HALF_W
 
+    cname := ReadInstanceName(container)
     for ch in ReadChildren(container) {
         nm := ReadInstanceName(ch)
         if ((nm != "warning" && nm != "wyvern" && nm != "whirlpool") || !ReadGuiObjectVisible(ch))
@@ -158,6 +176,7 @@ CollectContainerWarnings(container, hazards) {
         s := ReadFrameSize(ch)
         hw := (IsReasonableGuiScale(s.X) && s.X > 0.01 && s.X < 0.80) ? (s.X / 2.0) : BOSS_LASER_FALLBACK_HALF_W
         hazards.Push([p.X - hw, p.X + hw])
+        LogBlackFairyHazard("container:" cname, nm, p.X - hw, p.X + hw)
     }
 }
 
@@ -166,20 +185,26 @@ CollectNamedBarHazard(ch, nm, hazards) {
 
     if (nm = "ScorchMark") {
         p := ReadFramePosition(ch), s := ReadFrameSize(ch)
-        if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && s.X >= BOSS_SCORCH_MIN_WIDTH)
+        if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && s.X >= BOSS_SCORCH_MIN_WIDTH) {
             hazards.Push([p.X - (s.X / 2.0), p.X + (s.X / 2.0)])
+            LogBlackFairyHazard("bar", nm, p.X - (s.X / 2.0), p.X + (s.X / 2.0))
+        }
     } else if (nm = "SwordDrop") {
         p := ReadFramePosition(ch)
         yScale := ReadFrameScaleY(ch)
-        if (yScale != "" && IsReasonableGuiScale(p.X) && yScale >= BOSS_SWORD_MIN_Y && yScale <= BOSS_SWORD_MAX_Y)
+        if (yScale != "" && IsReasonableGuiScale(p.X) && yScale >= BOSS_SWORD_MIN_Y && yScale <= BOSS_SWORD_MAX_Y) {
             hazards.Push([p.X - BOSS_SWORD_HALF_W, p.X + BOSS_SWORD_HALF_W])
+            LogBlackFairyHazard("bar", nm, p.X - BOSS_SWORD_HALF_W, p.X + BOSS_SWORD_HALF_W)
+        }
     } else if (InStr(nm, "ZeusOrb") = 1 || nm = "warning" || InStr(nm, "Vortex") || InStr(nm, "Whirlpool")) {
         global ROD
         if (InStr(nm, "Whirlpool") && IsChasmStalkerRodText(ROD))
             return
         p := ReadFramePosition(ch), s := ReadFrameSize(ch)
-        if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && p.X > 0.0 && p.X < 1.0 && s.X > 0.01 && s.X < 0.45)
+        if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && p.X > 0.0 && p.X < 1.0 && s.X > 0.01 && s.X < 0.45) {
             hazards.Push([p.X - (s.X / 2.0), p.X + (s.X / 2.0)])
+            LogBlackFairyHazard("bar", nm, p.X - (s.X / 2.0), p.X + (s.X / 2.0))
+        }
     } else {
         CollectBangLabelHazard(ch, hazards)
     }
@@ -193,8 +218,10 @@ CollectBangLabelHazard(ch, hazards) {
     if (Trim(ReadGuiText(ch)) != "!")
         return
     p := ReadFramePosition(ch)
-    if (IsReasonableGuiScale(p.X) && p.X >= 0.0 && p.X <= 1.0)
+    if (IsReasonableGuiScale(p.X) && p.X >= 0.0 && p.X <= 1.0) {
         hazards.Push([p.X - BOSS_BANG_HALF_W, p.X + BOSS_BANG_HALF_W])
+        LogBlackFairyHazard("bang", ReadInstanceName(ch), p.X - BOSS_BANG_HALF_W, p.X + BOSS_BANG_HALF_W)
+    }
 }
 
 CollectScreenSpaceHazards(reelGui, barInst, hazards) {
