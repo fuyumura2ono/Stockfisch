@@ -284,9 +284,7 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
 
     MainTab.UseTab(3)
 
-    MaterialCard(mg, 12, 94, 480, 137, "Boss Modes", pal)
-    reconnBtn := button(mg, "Reconnect", 150, 97, {w: 90, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    reconnBtn.OnEvent("Click", OpenReconnectDialog)
+    MaterialCard(mg, 12, 94, 480, 137, "Boss & Terminus Modes", pal)
     wpBtn := button(mg, "Waypoints", 248, 97, {w: 98, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     wpBtn.OnEvent("Click", OpenWaypointsDialog)
     huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", 354, 97, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
