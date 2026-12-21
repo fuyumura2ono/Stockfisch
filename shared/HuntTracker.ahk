@@ -119,7 +119,8 @@ ReadHuntInstPos(inst) {
 
 FindActiveHuntTarget() {
     static ZONE_KW := "i)(the depths - serpent|megalodon|orca|whale shark|whale migration|kraken|leviathan|scylla|bloop|isob|shark hunt|nuke|phantom|lovestorm|colossal|mosslurker|narwhal|hunt|event)"
-    static SKIP := Map("whales pool", 1, "the depths", 1, "sharksanctuary", 1, "scylladoorarena", 1)
+    static TOP_KW := "i)(depthsevent|megalodon|krakenevent|whaleevent|orcaevent|scyllaevent|huntevent|leviathanevent|bloopevent)"
+    static SKIP := Map("whales pool", 1, "the depths", 1, "sharksanctuary", 1, "scylladoorarena", 1, "ancientisle", 1)
 
     dm := GetDataModel()
     ws := dm ? FindChildByName(dm, "Workspace") : 0
@@ -157,10 +158,31 @@ FindActiveHuntTarget() {
     if (IsObject(best))
         return best
 
+    ; Check Workspace top-level event parts (replicated before/independently of zone parts).
     for ch in ReadChildren(ws) {
         nm := ReadInstanceName(ch)
-        if (RegExMatch(nm, "i)(DepthsEvent|MegalodonEvent|KrakenEvent|WhaleEvent|OrcaEvent|ScyllaEvent|HuntEvent)$"))
+        if (RegExMatch(nm, TOP_KW))
             consider(ch, nm)
+    }
+    if (IsObject(best))
+        return best
+
+    ; Fallback: active / active/bosses folders.
+    active := FindChildByName(ws, "active")
+    if (active) {
+        for ch in ReadChildren(active) {
+            nm := ReadInstanceName(ch)
+            if (RegExMatch(nm, ZONE_KW))
+                consider(ch, nm)
+        }
+        bosses := FindChildByName(active, "bosses")
+        if (bosses) {
+            for ch in ReadChildren(bosses) {
+                nm := ReadInstanceName(ch)
+                if (RegExMatch(nm, ZONE_KW))
+                    consider(ch, nm)
+            }
+        }
     }
     return best
 }
