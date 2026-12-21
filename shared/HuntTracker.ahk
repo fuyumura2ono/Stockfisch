@@ -74,6 +74,7 @@ EnsureHuntOverlayGui() {
     av.BackColor := "0x6cd494"
     av.MarginX := 0
     av.MarginY := 0
+    WinSetTransparent(255, av.Hwnd)
 
     g_HuntTracker.gui := ov
     g_HuntTracker.arrowGui := av
