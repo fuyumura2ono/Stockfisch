@@ -3,11 +3,12 @@
 global g_HuntTracker := {
     enabled: false,
     gui: 0,
-    arrowTxt: 0,
+    arrowGui: 0,
     labelTxt: 0,
     target: 0,
     lastScanAt: 0,
-    lastText: ""
+    lastText: "",
+    lastAngle: -999
 }
 
 global HUNT_SCAN_INTERVAL_MS := 1000
@@ -51,9 +52,10 @@ StopHuntTracker() {
     g_HuntTracker.enabled := false
     g_HuntTracker.target := 0
     SetTimer(UpdateHuntOverlay, 0)
-    if (IsObject(g_HuntTracker.gui)) {
+    if (IsObject(g_HuntTracker.gui))
         try g_HuntTracker.gui.Hide()
-    }
+    if (IsObject(g_HuntTracker.arrowGui))
+        try g_HuntTracker.arrowGui.Hide()
 }
 
 EnsureHuntOverlayGui() {
@@ -64,14 +66,35 @@ EnsureHuntOverlayGui() {
     ov.BackColor := "0x010101"
     ov.MarginX := 0
     ov.MarginY := 0
-    arrow := ov.AddText("x0 y0 w240 h28 Center c6cd494 +BackgroundTrans", "v")
-    arrow.SetFont("s15 bold", "Consolas")
-    lbl := ov.AddText("x0 y28 w240 h20 Center ceef6f1 +BackgroundTrans", "")
+    lbl := ov.AddText("x0 y0 w240 h20 Center ceef6f1 +BackgroundTrans", "")
     lbl.SetFont("s9 bold", "Segoe UI")
     WinSetTransColor("0x010101", ov.Hwnd)
+
+    av := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x80000 -DPIScale")
+    av.BackColor := "0x6cd494"
+    av.MarginX := 0
+    av.MarginY := 0
+
     g_HuntTracker.gui := ov
-    g_HuntTracker.arrowTxt := arrow
+    g_HuntTracker.arrowGui := av
     g_HuntTracker.labelTxt := lbl
+}
+
+SetHuntArrowAngle(hwnd, deg) {
+    rad := deg * 0.017453292519943295
+    ca := Cos(rad), sa := Sin(rad)
+    cx := 14.0, cy := 14.0
+    ; Sleek chevron-style arrow pointing along +X (0 deg), rotated to any angle.
+    pts := [[12.0, 0.0], [-9.0, -9.0], [-4.5, 0.0], [-9.0, 9.0]]
+    buf := Buffer(32, 0)
+    for i, pt in pts {
+        rx := Round(cx + pt[1] * ca - pt[2] * sa)
+        ry := Round(cy + pt[1] * sa + pt[2] * ca)
+        NumPut("Int", rx, "Int", ry, buf, (i - 1) * 8)
+    }
+    rgn := DllCall("gdi32\CreatePolygonRgn", "Ptr", buf.Ptr, "Int", 4, "Int", 2, "Ptr")
+    if (rgn)
+        DllCall("user32\SetWindowRgn", "Ptr", hwnd, "Ptr", rgn, "Int", 1)
 }
 
 ReadHuntInstPos(inst) {
@@ -141,31 +164,23 @@ FindActiveHuntTarget() {
     return best
 }
 
-HuntDirectionArrow(dx, dy) {
-    ang := DllCall("msvcrt\atan2", "Double", dy, "Double", dx, "Double") * 57.295779513
-    if (ang >= -22.5 && ang < 22.5)
-        return ">>"
-    if (ang >= 22.5 && ang < 67.5)
-        return "v>"
-    if (ang >= 67.5 && ang < 112.5)
-        return "v"
-    if (ang >= 112.5 && ang < 157.5)
-        return "<v"
-    if (ang >= -67.5 && ang < -22.5)
-        return "^>"
-    if (ang >= -112.5 && ang < -67.5)
-        return "^"
-    if (ang >= -157.5 && ang < -112.5)
-        return "<^"
-    return "<<"
+HuntDirectionAngle(dx, dy) {
+    return Round(DllCall("msvcrt\atan2", "Double", dy, "Double", dx, "Double") * 57.295779513)
+}
+
+HideHuntOverlays() {
+    global g_HuntTracker
+    if (IsObject(g_HuntTracker.gui))
+        try g_HuntTracker.gui.Hide()
+    if (IsObject(g_HuntTracker.arrowGui))
+        try g_HuntTracker.arrowGui.Hide()
 }
 
 UpdateHuntOverlay() {
     global g_HuntTracker, ROBLOX_INSTANCE, HUNT_SCAN_INTERVAL_MS, HUNT_EDGE_MARGIN
 
     if (!g_HuntTracker.enabled || !IsMemoryReady() || !WinActive("ahk_exe " ROBLOX_INSTANCE)) {
-        if (IsObject(g_HuntTracker.gui))
-            try g_HuntTracker.gui.Hide()
+        HideHuntOverlays()
         return
     }
 
@@ -178,14 +193,14 @@ UpdateHuntOverlay() {
 
         tgt := g_HuntTracker.target
         if (!IsObject(tgt)) {
-            g_HuntTracker.gui.Hide()
+            HideHuntOverlays()
             return
         }
 
         pos := ReadHuntInstPos(tgt.addr)
         if (!IsObject(pos)) {
             g_HuntTracker.target := 0
-            g_HuntTracker.gui.Hide()
+            HideHuntOverlays()
             return
         }
         tgt.pos := pos
@@ -200,7 +215,7 @@ UpdateHuntOverlay() {
         view := ReadViewMatrix()
         viewport := ReadViewportSize()
         if (!IsObject(view) || !IsObject(viewport) || viewport[1] <= 0 || viewport[2] <= 0) {
-            g_HuntTracker.gui.Hide()
+            HideHuntOverlays()
             return
         }
 
@@ -215,7 +230,7 @@ UpdateHuntOverlay() {
 
         cx := ww / 2.0
         cy := wh / 2.0
-        ovW := 240, ovH := 48
+        ovW := 240, ovH := 20, avS := 28
         marginX := Max(HUNT_EDGE_MARGIN, ovW // 2 + 8)
         marginY := HUNT_EDGE_MARGIN
         halfW := Max(1.0, ww / 2.0 - marginX)
@@ -235,26 +250,36 @@ UpdateHuntOverlay() {
         }
 
         if (onScreen) {
+            ax := wx + sx - avS / 2
+            ay := wy + sy - avS
             px := wx + sx - ovW / 2
-            py := wy + sy - ovH
-            arrow := "v"
+            py := ay + avS + 2
+            angle := 90
         } else {
             scaleX := (Abs(dx) > 0.001) ? (halfW / Abs(dx)) : 99999.0
             scaleY := (Abs(dy) > 0.001) ? (halfH / Abs(dy)) : 99999.0
             s := Min(scaleX, scaleY)
-            px := wx + cx + dx * s - ovW / 2
-            py := wy + cy + dy * s - ovH / 2
-            arrow := HuntDirectionArrow(dx, dy)
+            tx := wx + cx + dx * s
+            ty := wy + cy + dy * s
+            ax := tx - avS / 2
+            ay := ty - avS / 2
+            px := tx - ovW / 2
+            py := ay + avS + 2
+            angle := HuntDirectionAngle(dx, dy)
         }
 
+        if (Abs(angle - g_HuntTracker.lastAngle) >= 2) {
+            g_HuntTracker.lastAngle := angle
+            SetHuntArrowAngle(g_HuntTracker.arrowGui.Hwnd, angle)
+        }
         text := tgt.name distStr
-        if (g_HuntTracker.lastText != arrow "|" text) {
-            g_HuntTracker.lastText := arrow "|" text
-            g_HuntTracker.arrowTxt.Value := arrow
+        if (g_HuntTracker.lastText != text) {
+            g_HuntTracker.lastText := text
             g_HuntTracker.labelTxt.Value := text
         }
+        g_HuntTracker.arrowGui.Show("NoActivate x" Round(ax) " y" Round(ay) " w" avS " h" avS)
         g_HuntTracker.gui.Show("NoActivate x" Round(px) " y" Round(py) " w" ovW " h" ovH)
     } catch {
-        try g_HuntTracker.gui.Hide()
+        HideHuntOverlays()
     }
 }
