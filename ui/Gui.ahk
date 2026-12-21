@@ -285,10 +285,8 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     MainTab.UseTab(3)
 
     MaterialCard(mg, 12, 94, 480, 137, "Boss & Terminus Modes", pal)
-    huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", 244, 97, {w: 102, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", 354, 97, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     huntTrackBtn.OnEvent("Click", (*) => ToggleHuntTracker(huntTrackBtn))
-    scanHuntBtn := button(mg, "Scan Hunts", 354, 97, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    scanHuntBtn.OnEvent("Click", ScanHuntsOnce)
     huntSw := MaterialSwitch(mg, 26, 121, IsHuntBossQuirksEnabled(), pal.surface, pal)
     huntSw.OnEvent("Click", (ctrl, *) => SetHuntBossQuirksEnabled(ctrl.Value))
     mg.AddText("x82 y122 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Hunt & Boss Quirks (Dodge & Meters)").SetFont("s9")
