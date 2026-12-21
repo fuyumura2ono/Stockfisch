@@ -204,16 +204,104 @@ HuntDirectionAngle(dx, dy) {
     return Round(DllCall("msvcrt\atan2", "Double", dy, "Double", dx, "Double") * 57.295779513)
 }
 
+RenderArrowOverlay(state, pos, text, distPrefix := "") {
+    global ROBLOX_INSTANCE, HUNT_EDGE_MARGIN
+
+    if (!IsObject(pos)) {
+        HideArrowOverlay(state)
+        return
+    }
+
+    ppos := GetCharacterRootPosition()
+    distStr := ""
+    if (IsObject(ppos)) {
+        dx3 := pos[1] - ppos[1], dy3 := pos[2] - ppos[2], dz3 := pos[3] - ppos[3]
+        distStr := " (" distPrefix Round(Sqrt(dx3*dx3 + dy3*dy3 + dz3*dz3)) "m)"
+    }
+
+    view := ReadViewMatrix()
+    viewport := ReadViewportSize()
+    if (!IsObject(view) || !IsObject(viewport) || viewport[1] <= 0 || viewport[2] <= 0) {
+        HideArrowOverlay(state)
+        return
+    }
+
+    depth := view[13] * pos[1] + view[14] * pos[2] + view[15] * pos[3] + view[16]
+    clipX := view[1] * pos[1] + view[2] * pos[2] + view[3] * pos[3] + view[4]
+    clipY := view[5] * pos[1] + view[6] * pos[2] + view[7] * pos[3] + view[8]
+
+    wx := 0, wy := 0, ww := 0, wh := 0
+    WinGetClientPos(&wx, &wy, &ww, &wh, "ahk_exe " ROBLOX_INSTANCE)
+    if (ww <= 0 || wh <= 0)
+        return
+
+    cx := ww / 2.0, cy := wh / 2.0
+    ovW := 240, ovH := 20, avS := 28
+    marginX := Max(HUNT_EDGE_MARGIN, ovW // 2 + 8)
+    marginY := HUNT_EDGE_MARGIN
+    halfW := Max(1.0, ww / 2.0 - marginX)
+    halfH := Max(1.0, wh / 2.0 - marginY)
+
+    if (depth >= 0.1) {
+        sx := (clipX / depth + 1.0) * ww / 2.0
+        sy := (1.0 - clipY / depth) * wh / 2.0
+        onScreen := (sx >= marginX && sx <= ww - marginX && sy >= marginY && sy <= wh - marginY)
+    } else {
+        onScreen := false
+        sx := cx, sy := cy
+    }
+
+    if (onScreen) {
+        ax := wx + sx - avS / 2
+        ay := wy + sy - avS
+        px := wx + sx - ovW / 2
+        py := ay + avS + 2
+        angle := 90
+    } else {
+        dx := clipX, dy := -clipY
+        if (depth < 0.1 && Abs(dx) < 0.01 && Abs(dy) < 0.01)
+            dy := 1.0
+        else if (depth < 0.1 && Abs(dx) < 0.2 * Abs(depth) && dy < 0.0)
+            dy := -dy
+        scaleX := (Abs(dx) > 0.0001) ? (halfW / Abs(dx)) : 999999.0
+        scaleY := (Abs(dy) > 0.0001) ? (halfH / Abs(dy)) : 999999.0
+        s := Min(scaleX, scaleY)
+        tx := wx + cx + dx * s
+        ty := wy + cy + dy * s
+        ax := tx - avS / 2
+        ay := ty - avS / 2
+        px := tx - ovW / 2
+        py := ay + avS + 2
+        angle := HuntDirectionAngle(dx, dy)
+    }
+
+    if (Abs(angle - state.lastAngle) >= 2) {
+        state.lastAngle := angle
+        SetHuntArrowAngle(state.arrowGui.Hwnd, angle)
+    }
+    fullText := text distStr
+    if (state.lastText != fullText) {
+        state.lastText := fullText
+        state.labelTxt.Value := fullText
+    }
+    state.arrowGui.Show("NoActivate x" Round(ax) " y" Round(ay) " w" avS " h" avS)
+    state.gui.Show("NoActivate x" Round(px) " y" Round(py) " w" ovW " h" ovH)
+}
+
+HideArrowOverlay(state) {
+    if (IsObject(state.gui))
+        try state.gui.Hide()
+    if (IsObject(state.arrowGui))
+        try state.arrowGui.Hide()
+}
+
 HideHuntOverlays() {
     global g_HuntTracker
-    if (IsObject(g_HuntTracker.gui))
-        try g_HuntTracker.gui.Hide()
-    if (IsObject(g_HuntTracker.arrowGui))
-        try g_HuntTracker.arrowGui.Hide()
+    HideArrowOverlay(g_HuntTracker)
 }
 
 UpdateHuntOverlay() {
-    global g_HuntTracker, ROBLOX_INSTANCE, HUNT_SCAN_INTERVAL_MS, HUNT_EDGE_MARGIN
+    global g_HuntTracker, ROBLOX_INSTANCE, HUNT_SCAN_INTERVAL_MS
 
     if (!g_HuntTracker.enabled || !IsMemoryReady() || !WinActive("ahk_exe " ROBLOX_INSTANCE)) {
         HideHuntOverlays()
@@ -267,90 +355,7 @@ UpdateHuntOverlay() {
         } else {
             pos := tgt.pos
         }
-        if (!IsObject(pos)) {
-            g_HuntTracker.target := 0
-            HideHuntOverlays()
-            return
-        }
-
-        ppos := GetCharacterRootPosition()
-        distStr := ""
-        if (IsObject(ppos)) {
-            dx3 := pos[1] - ppos[1], dy3 := pos[2] - ppos[2], dz3 := pos[3] - ppos[3]
-            distStr := " (" (tgt.cached ? "~" : "") Round(Sqrt(dx3*dx3 + dy3*dy3 + dz3*dz3)) "m)"
-        }
-
-        view := ReadViewMatrix()
-        viewport := ReadViewportSize()
-        if (!IsObject(view) || !IsObject(viewport) || viewport[1] <= 0 || viewport[2] <= 0) {
-            HideHuntOverlays()
-            return
-        }
-
-        depth := view[13] * pos[1] + view[14] * pos[2] + view[15] * pos[3] + view[16]
-        clipX := view[1] * pos[1] + view[2] * pos[2] + view[3] * pos[3] + view[4]
-        clipY := view[5] * pos[1] + view[6] * pos[2] + view[7] * pos[3] + view[8]
-
-        wx := 0, wy := 0, ww := 0, wh := 0
-        WinGetClientPos(&wx, &wy, &ww, &wh, "ahk_exe " ROBLOX_INSTANCE)
-        if (ww <= 0 || wh <= 0)
-            return
-
-        cx := ww / 2.0
-        cy := wh / 2.0
-        ovW := 240, ovH := 20, avS := 28
-        marginX := Max(HUNT_EDGE_MARGIN, ovW // 2 + 8)
-        marginY := HUNT_EDGE_MARGIN
-        halfW := Max(1.0, ww / 2.0 - marginX)
-        halfH := Max(1.0, wh / 2.0 - marginY)
-
-        if (depth >= 0.1) {
-            sx := (clipX / depth + 1.0) * ww / 2.0
-            sy := (1.0 - clipY / depth) * wh / 2.0
-            onScreen := (sx >= marginX && sx <= ww - marginX && sy >= marginY && sy <= wh - marginY)
-        } else {
-            onScreen := false
-            sx := cx
-            sy := cy
-        }
-
-        if (onScreen) {
-            ax := wx + sx - avS / 2
-            ay := wy + sy - avS
-            px := wx + sx - ovW / 2
-            py := ay + avS + 2
-            angle := 90
-        } else {
-            ; Use raw view-space (right, -up) for smooth tracking across left/right/top/bottom edges.
-            dx := clipX
-            dy := -clipY
-            if (depth < 0.1 && Abs(dx) < 0.01 && Abs(dy) < 0.01)
-                dy := 1.0
-            else if (depth < 0.1 && Abs(dx) < 0.2 * Abs(depth) && dy < 0.0)
-                dy := -dy
-            scaleX := (Abs(dx) > 0.0001) ? (halfW / Abs(dx)) : 999999.0
-            scaleY := (Abs(dy) > 0.0001) ? (halfH / Abs(dy)) : 999999.0
-            s := Min(scaleX, scaleY)
-            tx := wx + cx + dx * s
-            ty := wy + cy + dy * s
-            ax := tx - avS / 2
-            ay := ty - avS / 2
-            px := tx - ovW / 2
-            py := ay + avS + 2
-            angle := HuntDirectionAngle(dx, dy)
-        }
-
-        if (Abs(angle - g_HuntTracker.lastAngle) >= 2) {
-            g_HuntTracker.lastAngle := angle
-            SetHuntArrowAngle(g_HuntTracker.arrowGui.Hwnd, angle)
-        }
-        text := tgt.name distStr
-        if (g_HuntTracker.lastText != text) {
-            g_HuntTracker.lastText := text
-            g_HuntTracker.labelTxt.Value := text
-        }
-        g_HuntTracker.arrowGui.Show("NoActivate x" Round(ax) " y" Round(ay) " w" avS " h" avS)
-        g_HuntTracker.gui.Show("NoActivate x" Round(px) " y" Round(py) " w" ovW " h" ovH)
+        RenderArrowOverlay(g_HuntTracker, pos, tgt.name, tgt.cached ? "~" : "")
     } catch {
         HideHuntOverlays()
     }

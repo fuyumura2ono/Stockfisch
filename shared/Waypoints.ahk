@@ -18,8 +18,7 @@ LoadWaypoints() {
     if (!FileExist(g_Waypoints.path))
         return
     try {
-        raw := FileRead(g_Waypoints.path, "UTF-8")
-        data := JSON.parse(raw)
+        data := JSON.parse(FileRead(g_Waypoints.path, "UTF-8"))
         if (IsObject(data) && data.Has("items")) {
             for item in data["items"] {
                 if (item.Has("name") && item.Has("x") && item.Has("y") && item.Has("z"))
@@ -66,21 +65,13 @@ EnsureWaypointOverlay() {
     g_Waypoints.labelTxt := lbl
 }
 
-HideWaypointOverlay() {
-    global g_Waypoints
-    if (IsObject(g_Waypoints.gui))
-        try g_Waypoints.gui.Hide()
-    if (IsObject(g_Waypoints.arrowGui))
-        try g_Waypoints.arrowGui.Hide()
-}
-
 SetWaypointTracking(idx) {
     global g_Waypoints
     if (idx < 1 || idx > g_Waypoints.items.Length) {
         g_Waypoints.activeIdx := 0
         g_Waypoints.enabled := false
         SetTimer(UpdateWaypointOverlay, 0)
-        HideWaypointOverlay()
+        HideArrowOverlay(g_Waypoints)
         return
     }
     g_Waypoints.activeIdx := idx
@@ -92,94 +83,17 @@ SetWaypointTracking(idx) {
 }
 
 UpdateWaypointOverlay() {
-    global g_Waypoints, ROBLOX_INSTANCE, HUNT_EDGE_MARGIN
-
+    global g_Waypoints, ROBLOX_INSTANCE
     if (!g_Waypoints.enabled || g_Waypoints.activeIdx < 1 || g_Waypoints.activeIdx > g_Waypoints.items.Length
         || !IsMemoryReady() || !WinActive("ahk_exe " ROBLOX_INSTANCE)) {
-        HideWaypointOverlay()
+        HideArrowOverlay(g_Waypoints)
         return
     }
-
     try {
         wp := g_Waypoints.items[g_Waypoints.activeIdx]
-        pos := [wp.x, wp.y, wp.z]
-
-        ppos := GetCharacterRootPosition()
-        distStr := ""
-        if (IsObject(ppos)) {
-            dx3 := pos[1] - ppos[1], dy3 := pos[2] - ppos[2], dz3 := pos[3] - ppos[3]
-            distStr := " (" Round(Sqrt(dx3*dx3 + dy3*dy3 + dz3*dz3)) "m)"
-        }
-
-        view := ReadViewMatrix()
-        viewport := ReadViewportSize()
-        if (!IsObject(view) || !IsObject(viewport) || viewport[1] <= 0 || viewport[2] <= 0) {
-            HideWaypointOverlay()
-            return
-        }
-
-        depth := view[13] * pos[1] + view[14] * pos[2] + view[15] * pos[3] + view[16]
-        clipX := view[1] * pos[1] + view[2] * pos[2] + view[3] * pos[3] + view[4]
-        clipY := view[5] * pos[1] + view[6] * pos[2] + view[7] * pos[3] + view[8]
-
-        wx := 0, wy := 0, ww := 0, wh := 0
-        WinGetClientPos(&wx, &wy, &ww, &wh, "ahk_exe " ROBLOX_INSTANCE)
-        if (ww <= 0 || wh <= 0)
-            return
-
-        cx := ww / 2.0, cy := wh / 2.0
-        ovW := 240, ovH := 20, avS := 28
-        marginX := Max(HUNT_EDGE_MARGIN, ovW // 2 + 8)
-        marginY := HUNT_EDGE_MARGIN
-        halfW := Max(1.0, ww / 2.0 - marginX)
-        halfH := Max(1.0, wh / 2.0 - marginY)
-
-        if (depth >= 0.1) {
-            sx := (clipX / depth + 1.0) * ww / 2.0
-            sy := (1.0 - clipY / depth) * wh / 2.0
-            onScreen := (sx >= marginX && sx <= ww - marginX && sy >= marginY && sy <= wh - marginY)
-        } else {
-            onScreen := false
-            sx := cx, sy := cy
-        }
-
-        if (onScreen) {
-            ax := wx + sx - avS / 2
-            ay := wy + sy - avS
-            px := wx + sx - ovW / 2
-            py := ay + avS + 2
-            angle := 90
-        } else {
-            dx := clipX, dy := -clipY
-            if (depth < 0.1 && Abs(dx) < 0.01 && Abs(dy) < 0.01)
-                dy := 1.0
-            else if (depth < 0.1 && Abs(dx) < 0.2 * Abs(depth) && dy < 0.0)
-                dy := -dy
-            scaleX := (Abs(dx) > 0.0001) ? (halfW / Abs(dx)) : 999999.0
-            scaleY := (Abs(dy) > 0.0001) ? (halfH / Abs(dy)) : 999999.0
-            s := Min(scaleX, scaleY)
-            tx := wx + cx + dx * s
-            ty := wy + cy + dy * s
-            ax := tx - avS / 2
-            ay := ty - avS / 2
-            px := tx - ovW / 2
-            py := ay + avS + 2
-            angle := HuntDirectionAngle(dx, dy)
-        }
-
-        if (Abs(angle - g_Waypoints.lastAngle) >= 2) {
-            g_Waypoints.lastAngle := angle
-            SetHuntArrowAngle(g_Waypoints.arrowGui.Hwnd, angle)
-        }
-        text := wp.name distStr
-        if (g_Waypoints.lastText != text) {
-            g_Waypoints.lastText := text
-            g_Waypoints.labelTxt.Value := text
-        }
-        g_Waypoints.arrowGui.Show("NoActivate x" Round(ax) " y" Round(ay) " w" avS " h" avS)
-        g_Waypoints.gui.Show("NoActivate x" Round(px) " y" Round(py) " w" ovW " h" ovH)
+        RenderArrowOverlay(g_Waypoints, [wp.x, wp.y, wp.z], wp.name)
     } catch {
-        HideWaypointOverlay()
+        HideArrowOverlay(g_Waypoints)
     }
 }
 
@@ -195,27 +109,38 @@ OpenWaypointsDialog(*) {
     pal := GetMaterialPalette(APPEARANCE)
     panel := Gui("+AlwaysOnTop", "StockFisch | Waypoints")
     panel.BackColor := "0x" pal.bg
-    panel.SetFont("s9", "Segoe UI")
     ApplyMaterialWindowChrome(panel, pal)
+    panel.SetFont("s9 c" pal.text, "Segoe UI")
 
-    MaterialCard(panel, 12, 10, 396, 206, "Waypoints", pal)
-    panel.AddText("x26 y39 w60 h18 c" pal.subText " +Background" pal.surface, "Name").SetFont("s9")
-    nameEdit := AddMaterialEdit(panel, 86, 36, 206, 22, "", "", pal, pal.surface)
-    addBtn := button(panel, "Save Here", 300, 35, {w: 94, h: 24, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    MaterialCard(panel, 12, 10, 406, 232, "Waypoints", pal)
+    panel.AddText("x26 y42 w50 h18 c" pal.subText " +Background" pal.surface, "Name").SetFont("s9")
+    nameEdit := AddMaterialEdit(panel, 80, 38, 220, 24, "", "", pal, pal.surface)
+    addBtn := button(panel, "Save Here", 308, 37, {w: 96, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
-    lb := panel.AddListBox("x26 y68 w368 h102 +Background" pal.surface " c" pal.text)
+    lb := panel.AddListBox("x26 y72 w378 h106 -E0x200 +Background" pal.inputBg " c" pal.text)
+    statusTxt := panel.AddText("x26 y184 w378 h16 c" pal.accent " +Background" pal.surface, "")
+    statusTxt.SetFont("s8 bold")
+
+    trackBtn := button(panel, "Track", 26, 206, {w: 118, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    stopBtn := button(panel, "Stop", 156, 206, {w: 118, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    delBtn := button(panel, "Delete", 286, 206, {w: 118, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+
+    updateStatus() {
+        if (g_Waypoints.activeIdx >= 1 && g_Waypoints.activeIdx <= g_Waypoints.items.Length)
+            statusTxt.Value := "Tracking: " g_Waypoints.items[g_Waypoints.activeIdx].name
+        else
+            statusTxt.Value := g_Waypoints.items.Length ? "Double-click a waypoint or press Track." : "No waypoints saved yet."
+    }
+
     refreshList() {
         lb.Delete()
         for it in g_Waypoints.items
             lb.Add([it.name "  (" Round(it.x) ", " Round(it.y) ", " Round(it.z) ")"])
         if (g_Waypoints.activeIdx >= 1 && g_Waypoints.activeIdx <= g_Waypoints.items.Length)
             lb.Choose(g_Waypoints.activeIdx)
+        updateStatus()
     }
     refreshList()
-
-    trackBtn := button(panel, "Track", 26, 178, {w: 112, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-    clearBtn := button(panel, "Stop", 150, 178, {w: 112, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    delBtn := button(panel, "Delete", 274, 178, {w: 120, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
 
     onAdd(*) {
         if (!IsMemoryReady() || !IsInFischGame()) {
@@ -236,12 +161,15 @@ OpenWaypointsDialog(*) {
         refreshList()
     }
     onTrack(*) {
-        if (lb.Value)
-            SetWaypointTracking(lb.Value)
-        else
-            MsgBox("Select a waypoint first.", "Waypoints")
+        if (!lb.Value)
+            return
+        SetWaypointTracking(lb.Value)
+        updateStatus()
     }
-    onStop(*) => SetWaypointTracking(0)
+    onStop(*) {
+        SetWaypointTracking(0)
+        updateStatus()
+    }
     onDelete(*) {
         if (!lb.Value)
             return
@@ -254,13 +182,20 @@ OpenWaypointsDialog(*) {
         SaveWaypoints()
         refreshList()
     }
+    onClose(*) {
+        hwnd := 0
+        panel.Destroy()
+    }
 
     addBtn.OnEvent("Click", onAdd)
+    lb.OnEvent("DoubleClick", onTrack)
     trackBtn.OnEvent("Click", onTrack)
-    clearBtn.OnEvent("Click", onStop)
+    stopBtn.OnEvent("Click", onStop)
     delBtn.OnEvent("Click", onDelete)
+    panel.OnEvent("Escape", onClose)
+    panel.OnEvent("Close", onClose)
 
-    panel.OnEvent("Close", (*) => (hwnd := 0, panel.Destroy()))
+    ApplyMaterialControlThemes(panel, pal)
     hwnd := panel.Hwnd
-    panel.Show("w420 h228")
+    panel.Show("w430 h254")
 }
