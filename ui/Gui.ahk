@@ -285,6 +285,8 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     MainTab.UseTab(3)
 
     MaterialCard(mg, 12, 94, 480, 137, "Boss & Terminus Modes", pal)
+    wpBtn := button(mg, "Waypoints", 248, 97, {w: 98, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    wpBtn.OnEvent("Click", OpenWaypointsDialog)
     huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", 354, 97, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     huntTrackBtn.OnEvent("Click", (*) => ToggleHuntTracker(huntTrackBtn))
     huntSw := MaterialSwitch(mg, 26, 121, IsHuntBossQuirksEnabled(), pal.surface, pal)
