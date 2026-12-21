@@ -202,21 +202,22 @@ UpdateHuntOverlay() {
         cx := ww / 2.0
         cy := wh / 2.0
         ovW := 240, ovH := 48
-        halfW := ww / 2.0 - HUNT_EDGE_MARGIN
-        halfH := wh / 2.0 - HUNT_EDGE_MARGIN
+        marginX := Max(HUNT_EDGE_MARGIN, ovW // 2 + 8)
+        marginY := HUNT_EDGE_MARGIN
+        halfW := Max(1.0, ww / 2.0 - marginX)
+        halfH := Max(1.0, wh / 2.0 - marginY)
 
         if (depth >= 0.1) {
             sx := (clipX / depth + 1.0) * ww / 2.0
             sy := (1.0 - clipY / depth) * wh / 2.0
-            onScreen := (sx >= HUNT_EDGE_MARGIN && sx <= ww - HUNT_EDGE_MARGIN && sy >= HUNT_EDGE_MARGIN && sy <= wh - HUNT_EDGE_MARGIN)
+            onScreen := (sx >= marginX && sx <= ww - marginX && sy >= marginY && sy <= wh - marginY)
             dx := sx - cx
             dy := sy - cy
         } else {
             onScreen := false
             dx := clipX
-            dy := -clipY
-            if (Abs(dx) < 0.001 && Abs(dy) < 0.001)
-                dy := 1.0
+            ; Behind camera: always anchor arrow to bottom half (turn left/around/right).
+            dy := Max(Abs(clipY), 0.35 * Abs(clipX) + 0.05)
         }
 
         if (onScreen) {
