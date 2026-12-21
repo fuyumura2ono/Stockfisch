@@ -254,12 +254,18 @@ ReturnToSavedSpotAndFish() {
     RotateCameraTowardVector(spot.fx, spot.fz, 3500, 5.0)
     Sleep(250)
 
-    ; 3) Equip rod (slot 1) and resume fishing cycle.
+    ; 3) Equip rod (slot 1), sync rod/watchers, and resume full macro cycle (including Black Fairy).
     SendInput("{1}")
     Sleep(450)
+    try ReadHotbarRodNow()
     MoveCursorToGameCentre()
     Macro.cycleEnabled := true
-    StartMacroCycle()
+    StartBlackFairyMacro()
+    SyncHarpoonSpearWatcher()
+    if (IsTerminusModeRuntimeEnabled())
+        StartTerminusCycle()
+    else
+        StartMacroCycle()
     SendInstantAlert("Auto Reconnect", "Reconnected, walked back to spot, aimed at water, and resumed fishing!", 0x6CD494)
     return true
 }
