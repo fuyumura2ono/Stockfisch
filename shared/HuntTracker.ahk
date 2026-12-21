@@ -3,8 +3,7 @@
 global g_HuntTracker := {
     enabled: false,
     gui: 0,
-    arrowGui: 0,
-    labelTxt: 0,
+    accent: 0x6cd494,
     target: 0,
     lastScanAt: 0,
     lastText: "",
@@ -43,7 +42,9 @@ StartHuntTracker() {
     global g_HuntTracker, HUNT_OVERLAY_TICK_MS
     g_HuntTracker.enabled := true
     g_HuntTracker.lastScanAt := 0
-    EnsureHuntOverlayGui()
+    g_HuntTracker.lastText := ""
+    g_HuntTracker.lastAngle := -999
+    EnsureBeaconOverlay(g_HuntTracker)
     SetTimer(UpdateHuntOverlay, HUNT_OVERLAY_TICK_MS)
 }
 
@@ -52,50 +53,126 @@ StopHuntTracker() {
     g_HuntTracker.enabled := false
     g_HuntTracker.target := 0
     SetTimer(UpdateHuntOverlay, 0)
-    if (IsObject(g_HuntTracker.gui))
-        try g_HuntTracker.gui.Hide()
-    if (IsObject(g_HuntTracker.arrowGui))
-        try g_HuntTracker.arrowGui.Hide()
+    HideArrowOverlay(g_HuntTracker)
 }
 
-EnsureHuntOverlayGui() {
-    global g_HuntTracker
-    if (IsObject(g_HuntTracker.gui))
+EnsureBeaconOverlay(state) {
+    if (IsObject(state.gui))
         return
     ov := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x80000 -DPIScale")
-    ov.BackColor := "0x010101"
-    ov.MarginX := 0
-    ov.MarginY := 0
-    lbl := ov.AddText("x0 y0 w240 h20 Center ceef6f1 +BackgroundTrans", "")
-    lbl.SetFont("s9 bold", "Segoe UI")
-    WinSetTransColor("0x010101", ov.Hwnd)
-
-    av := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x80000 -DPIScale")
-    av.BackColor := "0x6cd494"
-    av.MarginX := 0
-    av.MarginY := 0
-    WinSetTransparent(255, av.Hwnd)
-
-    g_HuntTracker.gui := ov
-    g_HuntTracker.arrowGui := av
-    g_HuntTracker.labelTxt := lbl
+    ov.Show("NoActivate x-9999 y-9999 w260 h72")
+    ov.Hide()
+    state.gui := ov
 }
 
-SetHuntArrowAngle(hwnd, deg) {
-    rad := deg * 0.017453292519943295
+AddRoundedRectPath(path, x, y, w, h, r) {
+    d := r * 2
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x, "Float", y, "Float", d, "Float", d, "Float", 180.0, "Float", 90.0)
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x + w - d, "Float", y, "Float", d, "Float", d, "Float", 270.0, "Float", 90.0)
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x + w - d, "Float", y + h - d, "Float", d, "Float", d, "Float", 0.0, "Float", 90.0)
+    DllCall("gdiplus\GdipAddPathArc", "Ptr", path, "Float", x, "Float", y + h - d, "Float", d, "Float", d, "Float", 90.0, "Float", 90.0)
+    DllCall("gdiplus\GdipClosePathFigure", "Ptr", path)
+}
+
+DrawBeaconOverlay(hwnd, w, h, posX, posY, angleDeg, title, distText, accentRgb) {
+    EnsureGdipToken()
+
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", &pBmp := 0)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBmp, "Ptr*", &g := 0)
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", g, "Int", 4)
+    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", g, "Int", 5)
+    DllCall("gdiplus\GdipGraphicsClear", "Ptr", g, "UInt", 0x00000000)
+
+    ; 1) Sleek anti-aliased chevron arrow centered at (w/2, 18) with soft outer halo.
+    acx := w / 2.0, acy := 18.0
+    rad := angleDeg * 0.017453292519943295
     ca := Cos(rad), sa := Sin(rad)
-    cx := 14.0, cy := 14.0
-    ; Sleek chevron-style arrow pointing along +X (0 deg), rotated to any angle.
-    pts := [[12.0, 0.0], [-9.0, -9.0], [-4.5, 0.0], [-9.0, 9.0]]
-    buf := Buffer(32, 0)
+    pts := [[12.0, 0.0], [-8.0, -9.5], [-3.5, 0.0], [-8.0, 9.5]]
+    ptBuf := Buffer(32, 0)
     for i, pt in pts {
-        rx := Round(cx + pt[1] * ca - pt[2] * sa)
-        ry := Round(cy + pt[1] * sa + pt[2] * ca)
-        NumPut("Int", rx, "Int", ry, buf, (i - 1) * 8)
+        NumPut("Float", acx + pt[1] * ca - pt[2] * sa, "Float", acy + pt[1] * sa + pt[2] * ca, ptBuf, (i - 1) * 8)
     }
-    rgn := DllCall("gdi32\CreatePolygonRgn", "Ptr", buf.Ptr, "Int", 4, "Int", 2, "Ptr")
-    if (rgn)
-        DllCall("user32\SetWindowRgn", "Ptr", hwnd, "Ptr", rgn, "Int", 1)
+    DllCall("gdiplus\GdipCreatePen1", "UInt", 0x55000000, "Float", 5.0, "Int", 2, "Ptr*", &glowDark := 0)
+    DllCall("gdiplus\GdipDrawPolygon", "Ptr", g, "Ptr", glowDark, "Ptr", ptBuf.Ptr, "Int", 4)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", glowDark)
+
+    DllCall("gdiplus\GdipCreatePen1", "UInt", 0x44000000 | accentRgb, "Float", 3.5, "Int", 2, "Ptr*", &glowAcc := 0)
+    DllCall("gdiplus\GdipDrawPolygon", "Ptr", g, "Ptr", glowAcc, "Ptr", ptBuf.Ptr, "Int", 4)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", glowAcc)
+
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFF000000 | accentRgb, "Ptr*", &arrowBrush := 0)
+    DllCall("gdiplus\GdipFillPolygon", "Ptr", g, "Ptr", arrowBrush, "Ptr", ptBuf.Ptr, "Int", 4, "Int", 0)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", arrowBrush)
+
+    ; 2) Measure label text to size the pill snugly.
+    full := distText != "" ? (title "  " distText) : title
+    DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &fam := 0)
+    DllCall("gdiplus\GdipCreateFont", "Ptr", fam, "Float", 12.0, "Int", 1, "Int", 2, "Ptr*", &font := 0)
+    DllCall("gdiplus\GdipCreateStringFormat", "Int", 0, "UShort", 0, "Ptr*", &fmt := 0)
+    DllCall("gdiplus\GdipSetStringFormatAlign", "Ptr", fmt, "Int", 1)
+    DllCall("gdiplus\GdipSetStringFormatLineAlign", "Ptr", fmt, "Int", 1)
+
+    layout := Buffer(16, 0)
+    NumPut("Float", 0.0, "Float", 0.0, "Float", w - 16.0, "Float", 26.0, layout)
+    bbox := Buffer(16, 0)
+    DllCall("gdiplus\GdipMeasureString", "Ptr", g, "WStr", full, "Int", -1, "Ptr", font, "Ptr", layout.Ptr, "Ptr", fmt, "Ptr", bbox.Ptr, "Int*", 0, "Int*", 0)
+    textW := NumGet(bbox, 8, "Float")
+
+    pillW := Max(68.0, Min(w - 8.0, textW + 24.0))
+    pillH := 24.0
+    pillX := (w - pillW) / 2.0
+    pillY := 38.0
+
+    ; Soft pill shadow.
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &shPath := 0)
+    AddRoundedRectPath(shPath, pillX, pillY + 2.0, pillW, pillH, 12.0)
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0x66000000, "Ptr*", &shBrush := 0)
+    DllCall("gdiplus\GdipFillPath", "Ptr", g, "Ptr", shBrush, "Ptr", shPath)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", shBrush)
+    DllCall("gdiplus\GdipDeletePath", "Ptr", shPath)
+
+    ; Frosted dark pill + subtle accent border.
+    DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &pPath := 0)
+    AddRoundedRectPath(pPath, pillX, pillY, pillW, pillH, 12.0)
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xDC0C1511, "Ptr*", &pillBrush := 0)
+    DllCall("gdiplus\GdipFillPath", "Ptr", g, "Ptr", pillBrush, "Ptr", pPath)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", pillBrush)
+
+    DllCall("gdiplus\GdipCreatePen1", "UInt", 0x99000000 | accentRgb, "Float", 1.2, "Int", 2, "Ptr*", &pillPen := 0)
+    DllCall("gdiplus\GdipDrawPath", "Ptr", g, "Ptr", pillPen, "Ptr", pPath)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", pillPen)
+    DllCall("gdiplus\GdipDeletePath", "Ptr", pPath)
+
+    ; Crisp text inside pill.
+    tRect := Buffer(16, 0)
+    NumPut("Float", pillX + 6.0, "Float", pillY, "Float", pillW - 12.0, "Float", pillH, tRect)
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", 0xFFEEF6F1, "Ptr*", &txtBrush := 0)
+    DllCall("gdiplus\GdipDrawString", "Ptr", g, "WStr", full, "Int", -1, "Ptr", font, "Ptr", tRect.Ptr, "Ptr", fmt, "Ptr", txtBrush)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", txtBrush)
+
+    DllCall("gdiplus\GdipDeleteStringFormat", "Ptr", fmt)
+    DllCall("gdiplus\GdipDeleteFont", "Ptr", font)
+    DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", fam)
+
+    ; Push ARGB bitmap to layered window.
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBmp, "Ptr*", &hbm := 0, "UInt", 0)
+    hdcScr := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
+    hdcMem := DllCall("gdi32\CreateCompatibleDC", "Ptr", hdcScr, "Ptr")
+    oldBm := DllCall("gdi32\SelectObject", "Ptr", hdcMem, "Ptr", hbm, "Ptr")
+
+    ptDst := Buffer(8, 0), NumPut("Int", Round(posX), "Int", Round(posY), ptDst)
+    szWnd := Buffer(8, 0), NumPut("Int", w, "Int", h, szWnd)
+    ptSrc := Buffer(8, 0)
+    blend := Buffer(4, 0), NumPut("UChar", 0, "UChar", 0, "UChar", 255, "UChar", 1, blend)
+
+    DllCall("user32\UpdateLayeredWindow", "Ptr", hwnd, "Ptr", hdcScr, "Ptr", ptDst.Ptr, "Ptr", szWnd.Ptr, "Ptr", hdcMem, "Ptr", ptSrc.Ptr, "UInt", 0, "Ptr", blend.Ptr, "UInt", 2)
+
+    DllCall("gdi32\SelectObject", "Ptr", hdcMem, "Ptr", oldBm)
+    DllCall("gdi32\DeleteObject", "Ptr", hbm)
+    DllCall("gdi32\DeleteDC", "Ptr", hdcMem)
+    DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", hdcScr)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", g)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBmp)
 }
 
 ReadHuntInstPos(inst, depth := 0) {
@@ -213,10 +290,10 @@ RenderArrowOverlay(state, pos, text, distPrefix := "") {
     }
 
     ppos := GetCharacterRootPosition()
-    distStr := ""
+    distText := ""
     if (IsObject(ppos)) {
         dx3 := pos[1] - ppos[1], dy3 := pos[2] - ppos[2], dz3 := pos[3] - ppos[3]
-        distStr := " (" distPrefix Round(Sqrt(dx3*dx3 + dy3*dy3 + dz3*dz3)) "m)"
+        distText := distPrefix Round(Sqrt(dx3*dx3 + dy3*dy3 + dz3*dz3)) "m"
     }
 
     view := ReadViewMatrix()
@@ -236,7 +313,7 @@ RenderArrowOverlay(state, pos, text, distPrefix := "") {
         return
 
     cx := ww / 2.0, cy := wh / 2.0
-    ovW := 240, ovH := 20, avS := 28
+    ovW := 260, ovH := 72
     marginX := Max(HUNT_EDGE_MARGIN, ovW // 2 + 8)
     marginY := HUNT_EDGE_MARGIN
     halfW := Max(1.0, ww / 2.0 - marginX)
@@ -252,10 +329,8 @@ RenderArrowOverlay(state, pos, text, distPrefix := "") {
     }
 
     if (onScreen) {
-        ax := wx + sx - avS / 2
-        ay := wy + sy - avS
         px := wx + sx - ovW / 2
-        py := ay + avS + 2
+        py := wy + sy - 26
         angle := 90
     } else {
         dx := clipX, dy := -clipY
@@ -266,33 +341,26 @@ RenderArrowOverlay(state, pos, text, distPrefix := "") {
         scaleX := (Abs(dx) > 0.0001) ? (halfW / Abs(dx)) : 999999.0
         scaleY := (Abs(dy) > 0.0001) ? (halfH / Abs(dy)) : 999999.0
         s := Min(scaleX, scaleY)
-        tx := wx + cx + dx * s
-        ty := wy + cy + dy * s
-        ax := tx - avS / 2
-        ay := ty - avS / 2
-        px := tx - ovW / 2
-        py := ay + avS + 2
+        px := wx + cx + dx * s - ovW / 2
+        py := wy + cy + dy * s - ovH / 2
         angle := HuntDirectionAngle(dx, dy)
     }
 
-    if (Abs(angle - state.lastAngle) >= 2) {
-        state.lastAngle := angle
-        SetHuntArrowAngle(state.arrowGui.Hwnd, angle)
-    }
-    fullText := text distStr
-    if (state.lastText != fullText) {
+    EnsureBeaconOverlay(state)
+    fullText := text "|" distText
+    if (state.lastText != fullText || Abs(angle - state.lastAngle) >= 2) {
         state.lastText := fullText
-        state.labelTxt.Value := fullText
+        state.lastAngle := angle
+        DrawBeaconOverlay(state.gui.Hwnd, ovW, ovH, px, py, angle, text, distText, state.accent)
+    } else {
+        DllCall("user32\SetWindowPos", "Ptr", state.gui.Hwnd, "Ptr", -1, "Int", Round(px), "Int", Round(py), "Int", 0, "Int", 0, "UInt", 0x0015)
     }
-    state.arrowGui.Show("NoActivate x" Round(ax) " y" Round(ay) " w" avS " h" avS)
     state.gui.Show("NoActivate x" Round(px) " y" Round(py) " w" ovW " h" ovH)
 }
 
 HideArrowOverlay(state) {
     if (IsObject(state.gui))
         try state.gui.Hide()
-    if (IsObject(state.arrowGui))
-        try state.arrowGui.Hide()
 }
 
 HideHuntOverlays() {

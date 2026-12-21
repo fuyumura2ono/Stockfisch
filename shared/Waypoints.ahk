@@ -6,8 +6,7 @@ global g_Waypoints := {
     activeIdx: 0,
     enabled: false,
     gui: 0,
-    arrowGui: 0,
-    labelTxt: 0,
+    accent: 0xffd166,
     lastText: "",
     lastAngle: -999
 }
@@ -42,29 +41,6 @@ SaveWaypoints() {
     }
 }
 
-EnsureWaypointOverlay() {
-    global g_Waypoints
-    if (IsObject(g_Waypoints.gui))
-        return
-    ov := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x80000 -DPIScale")
-    ov.BackColor := "0x010101"
-    ov.MarginX := 0
-    ov.MarginY := 0
-    lbl := ov.AddText("x0 y0 w240 h20 Center cffd166 +BackgroundTrans", "")
-    lbl.SetFont("s9 bold", "Segoe UI")
-    WinSetTransColor("0x010101", ov.Hwnd)
-
-    av := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x80000 -DPIScale")
-    av.BackColor := "0xffd166"
-    av.MarginX := 0
-    av.MarginY := 0
-    WinSetTransparent(255, av.Hwnd)
-
-    g_Waypoints.gui := ov
-    g_Waypoints.arrowGui := av
-    g_Waypoints.labelTxt := lbl
-}
-
 SetWaypointTracking(idx) {
     global g_Waypoints
     if (idx < 1 || idx > g_Waypoints.items.Length) {
@@ -78,7 +54,7 @@ SetWaypointTracking(idx) {
     g_Waypoints.enabled := true
     g_Waypoints.lastAngle := -999
     g_Waypoints.lastText := ""
-    EnsureWaypointOverlay()
+    EnsureBeaconOverlay(g_Waypoints)
     SetTimer(UpdateWaypointOverlay, 33)
 }
 
