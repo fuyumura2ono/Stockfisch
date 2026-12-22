@@ -2882,41 +2882,82 @@ class HalibutController extends FishingController {
 }
 
 class TranquilityController {
-    static HIT_Y_MIN := 0.78
-    static HIT_Y_MAX := 0.90
-    static KEY_COOLDOWN_MS := 30
+    static HIT_Y_TARGET := 0.84
+    static HIT_Y_MIN := 0.77
+    static HIT_Y_MAX := 0.92
+    static LEAD_MS := 14
+    static MAX_LEAD_Y := 0.12
+    static KEY_HOLD_MS := 22
+    static KEY_COOLDOWN_MS := 20
 
     __New() {
         this.hitNotes := Map()
+        this.noteHist := Map()
         this.lastKeySentAt := Map()
+        this.heldKeys := Map()
+        this.cachedRoot := 0
+        this.cachedContainer := 0
+        this.cachedLanes := []
+        this.cachedKeys := []
     }
 
     Reset() {
         ReleaseMouse(true)
+        this.ReleaseAllHeldKeys()
         this.hitNotes := Map()
+        this.noteHist := Map()
         this.lastKeySentAt := Map()
+        this.cachedRoot := 0
+        this.cachedContainer := 0
+        this.cachedLanes := []
+        this.cachedKeys := []
+    }
+
+    ReleaseAllHeldKeys() {
+        for key, _ in this.heldKeys {
+            try SendInput("{" key " up}")
+        }
+        this.heldKeys := Map()
+    }
+
+    EnsureCache() {
+        if (this.cachedContainer && IsCachedAddrValid(this.cachedContainer, "LaneContainer") && this.cachedLanes.Length = 4)
+            return true
+        root := GetTranquilityRoot()
+        container := root ? GetTranquilityLaneContainer(root) : 0
+        if (!root || !container) {
+            this.cachedRoot := 0
+            this.cachedContainer := 0
+            this.cachedLanes := []
+            this.cachedKeys := []
+            return false
+        }
+        lanes := []
+        keys := []
+        Loop 4 {
+            lane := GetTranquilityLane(A_Index, container)
+            lanes.Push(lane)
+            keys.Push(lane ? GetTranquilityLaneKey(A_Index, root, lane) : "")
+        }
+        this.cachedRoot := root
+        this.cachedContainer := container
+        this.cachedLanes := lanes
+        this.cachedKeys := keys
+        return true
     }
 
     Update(ctx := "") {
         ReleaseMouse(true)
-
-        root := GetTranquilityRoot()
-        if (!root)
+        if (!this.EnsureCache())
             return
 
-        container := GetTranquilityLaneContainer(root)
-        if (!container)
-            return
-
+        now := A_TickCount
         seenNotes := Map()
 
         Loop 4 {
-            lane := GetTranquilityLane(A_Index, container)
-            if (!lane || !ReadGuiObjectVisible(lane))
-                continue
-
-            key := GetTranquilityLaneKey(A_Index, root, lane)
-            if (key = "")
+            lane := this.cachedLanes[A_Index]
+            key := this.cachedKeys[A_Index]
+            if (!lane || key = "" || !ReadGuiObjectVisible(lane))
                 continue
 
             for noteAddr in ReadChildren(lane) {
@@ -2931,19 +2972,41 @@ class TranquilityController {
                 if (!IsReasonableGuiScale(pos.sy))
                     continue
 
-                if (pos.sy >= TranquilityController.HIT_Y_MIN && pos.sy <= TranquilityController.HIT_Y_MAX)
+                predY := pos.sy
+                crossed := false
+                if (this.noteHist.Has(noteAddr)) {
+                    prev := this.noteHist[noteAddr]
+                    dt := now - prev.at
+                    if (dt > 0 && dt <= 250 && pos.sy > prev.y) {
+                        vel := (pos.sy - prev.y) / dt
+                        lead := Min(TranquilityController.MAX_LEAD_Y, vel * TranquilityController.LEAD_MS)
+                        predY := pos.sy + lead
+                    }
+                    crossed := (prev.y <= TranquilityController.HIT_Y_TARGET && predY >= TranquilityController.HIT_Y_TARGET)
+                }
+                this.noteHist[noteAddr] := { y: pos.sy, at: now }
+
+                inZone := (predY >= TranquilityController.HIT_Y_MIN && predY <= TranquilityController.HIT_Y_MAX)
+                if (crossed || inZone)
                     this.PressLaneKey(key, noteAddr)
             }
         }
 
-        staleNotes := []
-        for noteAddr, _ in this.hitNotes {
+        for noteAddr in this.CloneKeys(this.hitNotes) {
             if (!seenNotes.Has(noteAddr))
-                staleNotes.Push(noteAddr)
+                this.hitNotes.Delete(noteAddr)
         }
+        for noteAddr in this.CloneKeys(this.noteHist) {
+            if (!seenNotes.Has(noteAddr))
+                this.noteHist.Delete(noteAddr)
+        }
+    }
 
-        for _, noteAddr in staleNotes
-            this.hitNotes.Delete(noteAddr)
+    CloneKeys(m) {
+        out := []
+        for k, _ in m
+            out.Push(k)
+        return out
     }
 
     PressLaneKey(key, noteAddr) {
@@ -2952,10 +3015,23 @@ class TranquilityController {
         if (lastSentAt && (now - lastSentAt) < TranquilityController.KEY_COOLDOWN_MS)
             return false
 
-        SendInput("{" key "}")
+        if (this.heldKeys.Has(key)) {
+            SendInput("{" key " up}")
+            Sleep(1)
+        }
+        this.heldKeys[key] := now
+        SendInput("{" key " down}")
+        SetTimer(this.ReleaseLaneKey.Bind(this, key), -TranquilityController.KEY_HOLD_MS)
         this.lastKeySentAt[key] := now
         this.hitNotes[noteAddr] := now
         return true
+    }
+
+    ReleaseLaneKey(key) {
+        if (!this.heldKeys.Has(key))
+            return
+        this.heldKeys.Delete(key)
+        try SendInput("{" key " up}")
     }
 }
 
