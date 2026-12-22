@@ -3010,7 +3010,7 @@ class TranquilityController {
     ClickStabCircles(now) {
         global APPDATA_DIR, ROBLOX_INSTANCE
         static KW := "i)(stab|circle|yellow|target|bonus|click|orb)"
-        static SKIP := Map("lanecontainer", 1, "note", 1, "healthbar", 1, "progress", 1)
+        static SKIP := Map("note", 1, "healthbar", 1, "progress", 1)
 
         if (this.lastStabClickAt && (now - this.lastStabClickAt) < TranquilityController.STAB_COOLDOWN_MS)
             return
@@ -3066,6 +3066,31 @@ class TranquilityController {
             if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton") {
                 for ch in ReadChildren(node)
                     stack.Push(ch)
+            }
+        }
+
+        ; Also check inside Lane1..4 for non-Note children (e.g. yellow stab notes/circles).
+        Loop 4 {
+            lane := this.cachedLanes.Length >= A_Index ? this.cachedLanes[A_Index] : 0
+            if (!lane)
+                continue
+            for ch in ReadChildren(lane) {
+                nm := ReadInstanceName(ch)
+                cls := ReadClassName(ch)
+                if (nm = "Note" && cls = "ImageLabel")
+                    continue
+                if (InStr(cls, "UI") = 1 || RegExMatch(StrLower(nm), "^keylabel"))
+                    continue
+                key := "lane:" nm ":" cls
+                if (!this.seenUiNames.Has(key)) {
+                    this.seenUiNames[key] := 1
+                    try {
+                        dir := APPDATA_DIR "\rod-data"
+                        b := ReadGuiBounds(ch)
+                        bs := b ? (" w=" Round(b.w) " h=" Round(b.h) " x=" Round(b.x) " y=" Round(b.y)) : ""
+                        FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " LANE/" nm " [" cls "] vis=" ReadGuiObjectVisible(ch) bs "`n", dir "\tranquility_ui.log", "UTF-8")
+                    }
+                }
             }
         }
     }
