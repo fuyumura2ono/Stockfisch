@@ -2889,6 +2889,7 @@ class TranquilityController {
     static MAX_LEAD_Y := 0.12
     static KEY_HOLD_MS := 22
     static KEY_COOLDOWN_MS := 20
+    static STAB_COOLDOWN_MS := 120
 
     __New() {
         this.hitNotes := Map()
@@ -2899,6 +2900,8 @@ class TranquilityController {
         this.cachedContainer := 0
         this.cachedLanes := []
         this.cachedKeys := []
+        this.lastStabClickAt := 0
+        this.seenUiNames := Map()
     }
 
     Reset() {
@@ -2999,6 +3002,71 @@ class TranquilityController {
         for noteAddr in this.CloneKeys(this.noteHist) {
             if (!seenNotes.Has(noteAddr))
                 this.noteHist.Delete(noteAddr)
+        }
+
+        this.ClickStabCircles(now)
+    }
+
+    ClickStabCircles(now) {
+        global APPDATA_DIR, ROBLOX_INSTANCE
+        static KW := "i)(stab|circle|yellow|target|bonus|click|orb)"
+        static SKIP := Map("lanecontainer", 1, "note", 1, "healthbar", 1, "progress", 1)
+
+        if (this.lastStabClickAt && (now - this.lastStabClickAt) < TranquilityController.STAB_COOLDOWN_MS)
+            return
+        gui := GetTranquilityGui()
+        if (!gui)
+            return
+
+        stack := [gui]
+        visited := 0
+        while (stack.Length && visited < 200) {
+            node := stack.Pop()
+            visited += 1
+            cls := ReadClassName(node)
+            if (InStr(cls, "UI") = 1)
+                continue
+            nm := ReadInstanceName(node)
+            nmLow := StrLower(nm)
+            if (SKIP.Has(nmLow) || RegExMatch(nmLow, "^(lane|keylabel)\d+$"))
+                continue
+            if (node != gui && !ReadGuiObjectVisible(node))
+                continue
+
+            if ((cls = "ImageButton" || cls = "TextButton") && RegExMatch(nmLow, KW)) {
+                b := ReadGuiBounds(node)
+                if (b && b.w > 12 && b.h > 12) {
+                    wx := 0, wy := 0
+                    WinGetClientPos(&wx, &wy, , , "ahk_exe " ROBLOX_INSTANCE)
+                    prevMode := A_CoordModeMouse
+                    CoordMode("Mouse", "Screen")
+                    try {
+                        MouseMove(Round(wx + b.x + b.w / 2), Round(wy + b.y + b.h / 2), 0)
+                        Click()
+                        this.lastStabClickAt := now
+                    } finally {
+                        CoordMode("Mouse", prevMode)
+                    }
+                    return
+                }
+            }
+
+            if (!this.seenUiNames.Has(nmLow ":" cls)) {
+                this.seenUiNames[nmLow ":" cls] := 1
+                try {
+                    dir := APPDATA_DIR "\rod-data"
+                    if !DirExist(dir)
+                        DirCreate(dir)
+                    b := ReadGuiBounds(node)
+                    bs := b ? (" w=" Round(b.w) " h=" Round(b.h) " x=" Round(b.x) " y=" Round(b.y)) : ""
+                    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " " nm " [" cls "]" bs "`n", dir "\tranquility_ui.log", "UTF-8")
+                }
+            }
+
+            if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton") {
+                for ch in ReadChildren(node)
+                    stack.Push(ch)
+            }
         }
     }
 
