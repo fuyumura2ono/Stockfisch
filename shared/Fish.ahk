@@ -2882,11 +2882,11 @@ class HalibutController extends FishingController {
 }
 
 class TranquilityController {
-    static HIT_Y_TARGET := 0.84
-    static HIT_Y_MIN := 0.77
-    static HIT_Y_MAX := 0.92
-    static LEAD_MS := 14
-    static MAX_LEAD_Y := 0.12
+    static FALLBACK_RECEPTOR_Y := 0.84
+    static HIT_HALF_WINDOW := 0.045
+    static LEAD_MS := 10
+    static MAX_LEAD_Y := 0.05
+    static MAX_NOTE_VEL := 0.0025
     static KEY_HOLD_MS := 22
     static KEY_COOLDOWN_MS := 20
 
@@ -2899,6 +2899,7 @@ class TranquilityController {
         this.cachedContainer := 0
         this.cachedLanes := []
         this.cachedKeys := []
+        this.cachedReceptors := []
     }
 
     Reset() {
@@ -2911,6 +2912,7 @@ class TranquilityController {
         this.cachedContainer := 0
         this.cachedLanes := []
         this.cachedKeys := []
+        this.cachedReceptors := []
     }
 
     ReleaseAllHeldKeys() {
@@ -2930,19 +2932,23 @@ class TranquilityController {
             this.cachedContainer := 0
             this.cachedLanes := []
             this.cachedKeys := []
+            this.cachedReceptors := []
             return false
         }
         lanes := []
         keys := []
+        receptors := []
         Loop 4 {
             lane := GetTranquilityLane(A_Index, container)
             lanes.Push(lane)
             keys.Push(lane ? GetTranquilityLaneKey(A_Index, root, lane) : "")
+            receptors.Push(lane ? FindChildByName(lane, "Receptor") : 0)
         }
         this.cachedRoot := root
         this.cachedContainer := container
         this.cachedLanes := lanes
         this.cachedKeys := keys
+        this.cachedReceptors := receptors
         return true
     }
 
@@ -2959,6 +2965,14 @@ class TranquilityController {
             key := this.cachedKeys[A_Index]
             if (!lane || key = "" || !ReadGuiObjectVisible(lane))
                 continue
+
+            targetY := TranquilityController.FALLBACK_RECEPTOR_Y
+            rec := (this.cachedReceptors.Length >= A_Index) ? this.cachedReceptors[A_Index] : 0
+            if (rec) {
+                rpos := ReadNotePosition(rec)
+                if (IsReasonableGuiScale(rpos.sy) && rpos.sy > 0.5 && rpos.sy < 1.05)
+                    targetY := rpos.sy
+            }
 
             for noteAddr in ReadChildren(lane) {
                 noteName := ReadInstanceName(noteAddr)
@@ -2978,16 +2992,18 @@ class TranquilityController {
                 if (this.noteHist.Has(noteAddr)) {
                     prev := this.noteHist[noteAddr]
                     dt := now - prev.at
-                    if (dt > 0 && dt <= 250 && pos.sy > prev.y) {
-                        vel := (pos.sy - prev.y) / dt
+                    dy := pos.sy - prev.y
+                    ; Only apply lead on genuine downward motion to ignore shake/jitter quirks.
+                    if (dt > 0 && dt <= 250 && dy >= 0.001) {
+                        vel := Min(TranquilityController.MAX_NOTE_VEL, dy / dt)
                         lead := Min(TranquilityController.MAX_LEAD_Y, vel * TranquilityController.LEAD_MS)
                         predY := pos.sy + lead
                     }
-                    crossed := (prev.y <= TranquilityController.HIT_Y_TARGET && predY >= TranquilityController.HIT_Y_TARGET)
+                    crossed := (prev.y <= targetY && predY >= targetY)
                 }
                 this.noteHist[noteAddr] := { y: pos.sy, at: now }
 
-                inZone := (predY >= TranquilityController.HIT_Y_MIN && predY <= TranquilityController.HIT_Y_MAX)
+                inZone := (Abs(predY - targetY) <= TranquilityController.HIT_HALF_WINDOW)
                 if (crossed || inZone)
                     this.PressLaneKey(key, noteAddr)
             }
