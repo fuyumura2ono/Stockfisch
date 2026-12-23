@@ -61,9 +61,34 @@ SetAltarTargetEnchants(val) {
     SaveSettingsFile()
 }
 
+GetAltarRelicName() {
+    global USERPREFS
+    nm := USERPREFS.Has("altar_relic_name") ? Trim(USERPREFS["altar_relic_name"]) : ""
+    return (nm != "") ? nm : "Enchant Relic"
+}
+
+ApplyAltarRelicGlobals(relicName) {
+    global ALTAR_RELIC_NAME, ALTAR_SEARCH_STACK_QUERY, ALTAR_SEARCH_FALLBACK_QUERY
+    nm := (Trim(relicName) != "") ? Trim(relicName) : "Enchant Relic"
+    low := StrLower(nm)
+    ALTAR_RELIC_NAME := nm
+    ALTAR_SEARCH_STACK_QUERY := low " stack:>=100"
+    ALTAR_SEARCH_FALLBACK_QUERY := "mutation:no " low
+}
+
+SetAltarRelicName(val) {
+    global USERPREFS, SETTINGS
+    clean := (Trim(val) != "") ? Trim(val) : "Enchant Relic"
+    USERPREFS["altar_relic_name"] := clean
+    SETTINGS["user"]["altar_relic_name"] := clean
+    ApplyAltarRelicGlobals(clean)
+    SaveSettingsFile()
+}
+
 ClearAltarEnchantCache() {
     global Macro, ALTAR_SEARCH_STACK_QUERY
 
+    ApplyAltarRelicGlobals(GetAltarRelicName())
     Macro.altarState := "IDLE"
     Macro.altarStateSince := 0
     Macro.altarLastInteractAt := 0
@@ -109,7 +134,7 @@ StartAltarEnchantCycle() {
     Macro.phase := "ALTAR_ENCHANT"
     SetAltarState("ALTAR_ENCHANT")
     Macro.cycleEnabled := true
-    SetAltarEnchantStatus("Running (auto-equipping Enchant Relic).")
+    SetAltarEnchantStatus("Running (auto-equipping " ALTAR_RELIC_NAME ").")
     UpdateMacroStatus("ALTAR ENCHANT", "---", "---")
 }
 

@@ -353,6 +353,7 @@ GetDefaultSettings() {
         "target_reel_mutation", "",
         "mut_filter_hunt_only", 0,
         "altar_target_enchants", "",
+        "altar_relic_name", "Enchant Relic",
         "auto_harpoon_filter", ""
     )
 

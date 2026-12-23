@@ -322,11 +322,17 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     altarTargetEdit.OnEvent("LoseFocus", (*) => SetAltarTargetEnchants(altarTargetEdit.Value))
     AltarEnchantToggle := MaterialSwitch(mg, 26, 262, MAIN["altar_enchant_enabled"], pal.surface, pal)
     AltarEnchantToggle.OnEvent("Click", SaveAltarEnchantEnabled)
-    mg.AddText("x82 y263 w316 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] " enchants at Altar)").SetFont("s9")
-    AddHelpBadge(mg, 454, 264, "Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips Enchant Relics via ``, enchants at Keepers Altar, and stops at maximum power.", pal)
+    mg.AddText("x82 y263 w160 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] ")").SetFont("s9")
+    relicItems := ["Enchant Relic", "Exalted Relic", "Cosmic Relic", "Crystalized Relic", "Hexed Relic", "Abyssal Relic", "Atlantean Relic", "Fossilized Relic", "Greedy Relic", "Mosaic Relic", "Translucent Relic", "Twisted Relic"]
+    altarRelicDdl := mg.AddDDL("x250 y261 w192 h200", relicItems)
+    try ControlChooseString(GetAltarRelicName(), altarRelicDdl)
+    catch
+        altarRelicDdl.Choose(1)
+    altarRelicDdl.OnEvent("Change", (ctrl, *) => SetAltarRelicName(ctrl.Text))
+    AddHelpBadge(mg, 454, 264, "Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips the selected Relic via ``, enchants at Keepers Altar, and stops on Target enchant or max power.", pal)
     AltarEnchantStatusText := mg.AddText("x26 y285 w450 h18 c" pal.accent " +Background" pal.surface, "Status: Ready.")
     AltarEnchantStatusText.SetFont("s9 bold")
-    mg.AddText("x26 y302 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Stand at Keepers Altar, press " HOTKEYS["start_macro"] " (auto-picks & stops full).").SetFont("s8")
+    mg.AddText("x26 y302 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Stand at Keepers Altar, press " HOTKEYS["start_macro"] " (auto-picks & re-equips selected relic).").SetFont("s8")
 
     MaterialCard(mg, 12, 327, 480, 176, "Auto Totem (Multi-Totem)", pal)
     mg.AddText("x26 y353 w68 h18 c" pal.text " +Background" pal.surface, "Totem 1").SetFont("s9")
