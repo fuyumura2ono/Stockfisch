@@ -120,12 +120,13 @@ UpdateAutoHarpoonPhase() {
             vp := target.vp
 
         screenPt := ViewportToScreen(vp[1], vp[2])
-        if (IsPointOverHotbar(screenPt[1], screenPt[2])) {
+        if (IsPointOverHudUi(screenPt[1], screenPt[2])) {
             RenderArrowOverlay(g_HarpoonEsp, target.pos, target.name)
-            SetAutoHarpoonStatus("Blocked by hotbar: " target.name " (" Round(target.dist) "m)")
+            SetAutoHarpoonStatus("Blocked by HUD: " target.name " (" Round(target.dist) "m)")
             return
         }
 
+        ProbeHarpoonReticleOnce()
         HideArrowOverlay(g_HarpoonEsp)
         SetAutoHarpoonStatus("Aiming " target.name " (" Round(target.dist) "m) [Shots:" g_AutoHarpoon.shotsFired "]")
         FireAutoHarpoonAt(screenPt[1], screenPt[2])
@@ -135,11 +136,64 @@ UpdateAutoHarpoonPhase() {
     }
 }
 
-IsPointOverHotbar(sx, sy) {
+ProbeHarpoonReticleOnce() {
+    global APPDATA_DIR
+    static logged := false
+    if (logged)
+        return
+    logged := true
+    try {
+        pg := FindPlayerGui()
+        if (!pg)
+            return
+        dir := APPDATA_DIR "\rod-data"
+        if !DirExist(dir)
+            DirCreate(dir)
+        out := "=== HARPOON RETICLE SCAN " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`n"
+        for top in ReadChildren(pg) {
+            tNm := ReadInstanceName(top)
+            tLow := StrLower(tNm)
+            if (tLow = "chat" || tLow = "bubblechat" || tLow = "freecam" || tLow = "topbar" || tLow = "backpack" || tLow = "hotbar")
+                continue
+            if (!IsTopGuiVisible(top))
+                continue
+            if (RegExMatch(tLow, "(crosshair|reticle|harpoon|aim|cursor|gun|scope|target|shoot)"))
+                out .= "TOP: " tNm " [" ReadClassName(top) "]`n"
+            stack := [{ addr: top, p: tNm, d: 0 }]
+            visited := 0
+            while (stack.Length && visited < 250) {
+                e := stack.Pop()
+                visited += 1
+                cls := ReadClassName(e.addr)
+                if (InStr(cls, "UI") = 1)
+                    continue
+                if (e.d > 0 && !ReadGuiObjectVisible(e.addr))
+                    continue
+                nmLow := StrLower(ReadInstanceName(e.addr))
+                if (RegExMatch(nmLow, "(crosshair|reticle|harpoon|aim|cursor|dot|ring|hitmarker)")) {
+                    b := ReadGuiBounds(e.addr)
+                    bs := b ? (" x=" Round(b.x) " y=" Round(b.y) " w=" Round(b.w) " h=" Round(b.h)) : ""
+                    out .= "  " e.p " [" cls "]" bs "`n"
+                }
+                if (e.d < 4 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton")) {
+                    for ch in ReadChildren(e.addr)
+                        stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
+                }
+            }
+        }
+        FileAppend(out, dir "\harpoon_reticle.log", "UTF-8")
+    }
+}
+
+IsPointOverHudUi(sx, sy) {
     global ROBLOX_INSTANCE
     wx := 0, wy := 0, ww := 0, wh := 0
     WinGetClientPos(&wx, &wy, &ww, &wh, "ahk_exe " ROBLOX_INSTANCE)
+    ; Bottom hotbar safe zone.
     if (wh > 0 && sy >= (wy + wh - 115))
+        return true
+    ; Top-middle Shop / Menu / Aquariums bar safe zone.
+    if (ww > 0 && wh > 0 && sy <= (wy + 82) && sx >= (wx + ww * 0.25) && sx <= (wx + ww * 0.75))
         return true
     try {
         hotbar := GetHotbarGui()
