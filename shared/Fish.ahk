@@ -1881,8 +1881,8 @@ SetTargetReelMutation(val) {
 }
 
 ShouldAbortForReelMutation(ctx) {
-    global APPDATA_DIR, Macro
-    static lastReel := 0, decided := "", seenLabels := Map(), checkedAt := 0
+    global Macro
+    static lastReel := 0, reelStartAt := 0, decided := "", checkedAt := 0
 
     filter := GetTargetReelMutation()
     if (filter = "")
@@ -1895,16 +1895,16 @@ ShouldAbortForReelMutation(ctx) {
     now := A_TickCount
     if (reel != lastReel) {
         lastReel := reel
+        reelStartAt := now
         decided := ""
-        seenLabels := Map()
-        checkedAt := now
+        checkedAt := 0
     }
     if (decided = "KEEP")
         return false
     if (decided = "SKIP")
         return true
 
-    if ((now - checkedAt) < 120 && decided = "")
+    if (checkedAt && (now - checkedAt) < 80)
         return false
     checkedAt := now
 
@@ -1917,67 +1917,48 @@ ShouldAbortForReelMutation(ctx) {
     if (tokens.Length = 0)
         return false
 
-    ; Scan visible PlayerGui ScreenGuis (Mariana's / Abyssal Gauntlets show mutation outside or inside reel).
+    ; Mariana's / Abyssal Gauntlets display revealed mutations in PlayerGui > over > ... > mutationName.
     pg := FindPlayerGui()
-    if (!pg)
+    over := pg ? FindChildByName(pg, "over") : 0
+    if (!over || !IsTopGuiVisible(over)) {
+        if ((now - reelStartAt) >= 1200) {
+            decided := "SKIP"
+            return true
+        }
         return false
-    roots := []
-    for top in ReadChildren(pg) {
-        tLow := StrLower(ReadInstanceName(top))
-        if (tLow = "chat" || tLow = "bubblechat" || tLow = "freecam" || tLow = "topbar" || tLow = "backpack" || tLow = "hotbar")
-            continue
-        if (!IsTopGuiVisible(top))
-            continue
-        roots.Push({ addr: top, name: ReadInstanceName(top) })
     }
 
-    foundMutLabel := ""
-    for rootObj in roots {
-        stack := [rootObj.addr]
-        visited := 0
-        while (stack.Length && visited < 220) {
-            node := stack.Pop()
-            visited += 1
-            cls := ReadClassName(node)
-            if (InStr(cls, "UI") = 1)
+    foundAny := false
+    stack := [over]
+    visited := 0
+    while (stack.Length && visited < 200) {
+        node := stack.Pop()
+        visited += 1
+        cls := ReadClassName(node)
+        if (InStr(cls, "UI") = 1)
+            continue
+        if (node != over && !ReadGuiObjectVisible(node))
+            continue
+        if (cls = "TextLabel" || cls = "TextButton") {
+            if (ReadInstanceName(node) != "mutationName")
                 continue
-            if (node != rootObj.addr && !ReadGuiObjectVisible(node))
+            txt := StrLower(Trim(RegExReplace(ReadGuiText(node), "<[^>]+>")))
+            if (txt = "")
                 continue
-            if (cls = "TextLabel" || cls = "TextButton") {
-                nm := ReadInstanceName(node)
-                txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
-                if (txt = "" || StrLen(txt) > 80)
-                    continue
-                lowNm := StrLower(nm)
-                lowTxt := StrLower(txt)
-                if (rootObj.name = "reel" || InStr(lowNm, "mutat") || InStr(lowNm, "gauntlet") || InStr(lowNm, "reveal") || InStr(lowTxt, "mutat") || InStr(lowTxt, "hooked")) {
-                    key := rootObj.name "/" nm ":" txt
-                    if (!seenLabels.Has(key)) {
-                        seenLabels[key] := 1
-                        try {
-                            dir := APPDATA_DIR "\rod-data"
-                            if !DirExist(dir)
-                                DirCreate(dir)
-                            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " " rootObj.name "/" nm " = " txt "`n", dir "\mutation_ui.log", "UTF-8")
-                        }
-                    }
+            foundAny := true
+            for tok in tokens {
+                if (InStr(txt, tok)) {
+                    decided := "KEEP"
+                    return false
                 }
-                if (InStr(lowNm, "mutat") || InStr(lowTxt, "mutation"))
-                    foundMutLabel := lowTxt
-                for tok in tokens {
-                    if (InStr(lowTxt, tok) && (rootObj.name = "reel" || InStr(lowNm, "mutat") || InStr(lowNm, "gauntlet") || InStr(lowNm, "reveal"))) {
-                        decided := "KEEP"
-                        return false
-                    }
-                }
-            } else if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel") {
-                for ch in ReadChildren(node)
-                    stack.Push(ch)
             }
+        } else if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel") {
+            for ch in ReadChildren(node)
+                stack.Push(ch)
         }
     }
 
-    if (foundMutLabel != "") {
+    if (foundAny || (now - reelStartAt) >= 1200) {
         decided := "SKIP"
         return true
     }
