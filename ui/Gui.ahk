@@ -422,7 +422,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     SummaryCastTimeoutsCb := MaterialSwitch(mg, 254, 306, WEBHOOK["webhook_summary_cast_timeouts"], pal.surface, pal)
     mg.AddText("x296 y307 w175 h19 c" pal.text " +Background" pal.surface, "Cast Timeouts").SetFont("s9")
 
-    MaterialCard(mg, 12, 350, 480, 128, "Alerts", pal)
+    MaterialCard(mg, 12, 350, 480, 156, "Alerts", pal)
     AlertTotemFailedCb := MaterialSwitch(mg, 26, 378, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
     mg.AddText("x68 y379 w174 h19 c" pal.text " +Background" pal.surface, "Totem Failed").SetFont("s9")
 
@@ -435,9 +435,15 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertNoCatchCb := MaterialSwitch(mg, 254, 406, WEBHOOK["webhook_alert_no_catch"], pal.surface, pal)
     mg.AddText("x296 y407 w180 h19 c" pal.text " +Background" pal.surface, "No Catch (5 min)").SetFont("s9")
 
-    mg.AddText("x26 y437 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
-    AlertFishNamesEdit := AddMaterialEdit(mg, 118, 434, 358, 21, "", "", pal, pal.surface)
-    mg.AddText("x26 y458 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
+    AlertHuntCb := MaterialSwitch(mg, 26, 434, WEBHOOK.Has("webhook_alert_hunt") ? WEBHOOK["webhook_alert_hunt"] : 1, pal.surface, pal)
+    mg.AddText("x68 y435 w174 h19 c" pal.text " +Background" pal.surface, "Hunt Detected").SetFont("s9")
+
+    HuntStopFishCb := MaterialSwitch(mg, 254, 434, WEBHOOK.Has("hunt_alert_stop_fishing") ? WEBHOOK["hunt_alert_stop_fishing"] : 0, pal.surface, pal)
+    mg.AddText("x296 y435 w180 h19 c" pal.text " +Background" pal.surface, "Pause on Hunt").SetFont("s9")
+
+    mg.AddText("x26 y465 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
+    AlertFishNamesEdit := AddMaterialEdit(mg, 118, 462, 358, 21, "", "", pal, pal.surface)
+    mg.AddText("x26 y486 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
 
     WebhookUrlEdit.Value := WEBHOOK["webhook_url"]
     WebhookEnabled.Value := WEBHOOK["webhook_enabled"]
@@ -513,6 +519,8 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertAppraiseGoalCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_appraise_goal", ctrl.Value))
     AlertQuestDoneCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_done", ctrl.Value))
     AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
+    AlertHuntCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_hunt", ctrl.Value))
+    HuntStopFishCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("hunt_alert_stop_fishing", ctrl.Value))
     AlertFishNamesEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_alert_fish_names", Trim(AlertFishNamesEdit.Value)))
 }
 

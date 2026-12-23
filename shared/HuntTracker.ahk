@@ -428,3 +428,51 @@ UpdateHuntOverlay() {
         HideHuntOverlays()
     }
 }
+
+PollHuntAlert() {
+    global WEBHOOK, Macro
+    static lastHuntName := "", lastSeenAt := 0
+
+    wantWebhook := WEBHOOK.Has("webhook_enabled") && WEBHOOK["webhook_enabled"] && WEBHOOK["webhook_url"] != ""
+        && WEBHOOK.Has("webhook_alert_hunt") && WEBHOOK["webhook_alert_hunt"]
+    wantStop := WEBHOOK.Has("hunt_alert_stop_fishing") && WEBHOOK["hunt_alert_stop_fishing"]
+
+    if ((!wantWebhook && !wantStop) || !IsMemoryReady() || !IsInFischGame())
+        return
+
+    try {
+        hunt := FindActiveHuntTarget()
+        now := A_TickCount
+        if (!IsObject(hunt)) {
+            ; Re-arm once the hunt has been gone for 30 seconds.
+            if (lastHuntName != "" && (now - lastSeenAt) >= 30000)
+                lastHuntName := ""
+            return
+        }
+
+        lastSeenAt := now
+        if (hunt.name = lastHuntName)
+            return
+        lastHuntName := hunt.name
+
+        distLine := ""
+        ppos := GetCharacterRootPosition()
+        if (IsObject(ppos) && IsObject(hunt.pos)) {
+            dx := hunt.pos[1] - ppos[1], dy := hunt.pos[2] - ppos[2], dz := hunt.pos[3] - ppos[3]
+            distLine := "`nDistance: " Round(Sqrt(dx * dx + dy * dy + dz * dz)) "m"
+        }
+
+        paused := false
+        if (wantStop && Macro.cycleEnabled && Macro.phase != "OFF") {
+            paused := true
+            Macro.cycleEnabled := false
+            StopMacroCycle("Paused: " hunt.name)
+        }
+
+        if (wantWebhook) {
+            note := paused ? "`nFishing paused so you can swap rods." : ""
+            SendInstantAlert("Hunt Detected!", "**" hunt.name "**" distLine note, 0x6CD494)
+        }
+    } catch {
+    }
+}

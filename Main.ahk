@@ -207,6 +207,7 @@ Initialize() {
     ; Keep notification scans out of the fishing controller's tick.
     SetTimer(PollWebhookGameAlerts, WEBHOOK_ALERT_POLL_MS, -1)
     SetTimer(PollTrackedQuestAlerts, WEBHOOK_ALERT_POLL_MS, -1)
+    SetTimer(PollHuntAlert, 2500, -1)
     SyncHarpoonSpearWatcher()
     if (IsHuntTrackerEnabled())
         StartHuntTracker()
