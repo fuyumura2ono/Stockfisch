@@ -29,6 +29,113 @@ global BOSS_SWORD_MIN_Y := -18.0
 global BOSS_SWORD_MAX_Y := 1.5
 global BOSS_FALLBACK_GRID_STEPS := 20
 global BOSS_FALLBACK_FISH_TIEBREAK := 0.05
+global g_BossDeepLogEnabled := false
+
+IsBossDeepLogEnabled() {
+    global g_BossDeepLogEnabled
+    return g_BossDeepLogEnabled
+}
+
+ToggleBossDeepLog(btn := "") {
+    global g_BossDeepLogEnabled
+    g_BossDeepLogEnabled := !g_BossDeepLogEnabled
+    if (IsObject(btn) && btn.HasOwnProp("ctrl"))
+        try btn.ctrl.Value := g_BossDeepLogEnabled ? "Boss Log: ON" : "Boss Log: OFF"
+}
+
+LogBossDeepUiSnapshot(ctx, fishX, barX) {
+    global g_BossDeepLogEnabled, Macro, APPDATA_DIR
+    static lastReel := 0, reelStartAt := 0, lastAt := 0, lastState := Map(), lastTopGuis := Map()
+
+    if (!g_BossDeepLogEnabled)
+        return
+    now := A_TickCount
+    if (lastAt && (now - lastAt) < 120)
+        return
+    lastAt := now
+
+    reel := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : 0
+    if (!reel)
+        return
+
+    dir := APPDATA_DIR "\rod-data"
+    path := dir "\boss_deep_ui.log"
+    out := ""
+
+    if (reel != lastReel) {
+        lastReel := reel
+        reelStartAt := now
+        lastState := Map()
+        lastTopGuis := Map()
+        ps := ReadReelProgressSpeed(ctx)
+        bw := (ctx && ctx.HasOwnProp("playerSize")) ? Round(ctx.playerSize.X, 3) : ""
+        out .= "`n=== NEW REEL " FormatTime(, "yyyy-MM-dd HH:mm:ss") " fish=" (fishX != "" ? Round(fishX, 3) : "") " bar=" (barX != "" ? Round(barX, 3) : "") " barW=" bw " ps=" ps " ===`n"
+    }
+
+    dt := now - reelStartAt
+    prog := GetFishingCompletionPercent()
+
+    ; Track newly visible PlayerGui ScreenGuis during the boss fight.
+    pg := FindPlayerGui()
+    if (pg) {
+        for top in ReadChildren(pg) {
+            tNm := ReadInstanceName(top)
+            tLow := StrLower(tNm)
+            if (tLow = "chat" || tLow = "bubblechat" || tLow = "freecam" || tLow = "topbar" || tLow = "backpack" || tLow = "hotbar" || tLow = "over")
+                continue
+            tVis := IsTopGuiVisible(top) ? 1 : 0
+            if (tVis && !lastTopGuis.Has(tNm)) {
+                lastTopGuis[tNm] := 1
+                out .= "[+" dt "ms p=" prog "] SCREEN_GUI " tNm " vis=1`n"
+            }
+        }
+    }
+
+    ; Walk reel (depth 3) and record new / changed children (vis, text, or big position change).
+    stack := [{ addr: reel, p: "reel", d: 0 }]
+    visited := 0
+    while (stack.Length && visited < 350) {
+        e := stack.Pop()
+        n := e.addr
+        visited += 1
+        cls := ReadClassName(n)
+        if (InStr(cls, "UI") = 1)
+            continue
+        vis := (e.d = 0) ? 1 : (ReadGuiObjectVisible(n) ? 1 : 0)
+        p := ReadFramePosition(n)
+        s := ReadFrameSize(n)
+        px := IsReasonableGuiScale(p.X) ? Round(p.X, 3) : "?"
+        py := IsReasonableGuiScale(p.Y) ? Round(p.Y, 3) : "?"
+        sx := IsReasonableGuiScale(s.X) ? Round(s.X, 3) : "?"
+        sy := IsReasonableGuiScale(s.Y) ? Round(s.Y, 3) : "?"
+        txt := ""
+        if (cls = "TextLabel" || cls = "TextButton")
+            txt := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
+
+        ; Quantize positions so tiny fish/bar jitters don't spam the log.
+        qp := (IsNumber(px) ? Round(px * 20) : px) "," (IsNumber(py) ? Round(py * 20) : py)
+        sig := cls "|" vis "|" txt "|" qp "|" sx "x" sy
+        key := e.p "|" n
+        isCore := (e.p = "reel/bar/fish" || e.p = "reel/bar/playerbar" || e.p = "reel/bar/progress")
+        if (!isCore && (!lastState.Has(key) || lastState[key] != sig)) {
+            lastState[key] := sig
+            out .= "[+" dt "ms p=" prog " f=" (fishX != "" ? Round(fishX, 2) : "") " b=" (barX != "" ? Round(barX, 2) : "") "] " e.p " [" cls "] v=" vis " pos=(" px "," py ") sz=(" sx "," sy ")" (txt != "" ? " txt='" txt "'" : "") "`n"
+        }
+
+        if (e.d < 3 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "Folder" || cls = "ScrollingFrame")) {
+            for ch in ReadChildren(n)
+                stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
+        }
+    }
+
+    if (out != "") {
+        try {
+            if !DirExist(dir)
+                DirCreate(dir)
+            FileAppend(out, path, "UTF-8")
+        }
+    }
+}
 
 IsBossDodgeEnabled() {
     return IsHuntBossQuirksEnabled()

@@ -2061,6 +2061,8 @@ class FishingController {
         ctx.fishSize := ReadFrameSize(ctx.fish)
         playerbarPos := this.GetPlayerbarPosition(ctx)
         rawFishPos := (this.__Class = "LullabyController" || this.__Class = "PinionController") ? this.GetFishPosition(ctx) : this.GetRawFishPosition(ctx)
+        if (IsBossDeepLogEnabled())
+            LogBossDeepUiSnapshot(ctx, rawFishPos, playerbarPos)
         if (ShouldAbortForReelMutation(ctx)) {
             ; Actively move away from the fish so it escapes fast instead of staying on a wide bar.
             if (rawFishPos != "" && IsReasonableGuiScale(rawFishPos) && rawFishPos < 0.5)
