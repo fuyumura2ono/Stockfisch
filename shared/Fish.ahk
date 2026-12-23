@@ -1906,8 +1906,8 @@ ReadReelProgressSpeed(ctx) {
 }
 
 ShouldAbortForReelMutation(ctx) {
-    global Macro, APPDATA_DIR
-    static lastReel := 0, reelStartAt := 0, decided := "", checkedAt := 0
+    global Macro
+    static lastReel := 0, reelStartAt := 0, checkedAt := 0, lastAbort := false
 
     filter := GetTargetReelMutation()
     if (filter = "")
@@ -1921,27 +1921,29 @@ ShouldAbortForReelMutation(ctx) {
     if (reel != lastReel) {
         lastReel := reel
         reelStartAt := now
-        decided := ""
         checkedAt := 0
+        lastAbort := false
     }
-    if (decided = "KEEP")
-        return false
-    if (decided = "SKIP")
-        return true
 
-    if (checkedAt && (now - checkedAt) < 80)
+    ; Give the new reel 300ms to overwrite any previous fish's mutationIndicator text.
+    if ((now - reelStartAt) < 300)
         return false
+
+    if (checkedAt && (now - checkedAt) < 120)
+        return lastAbort
     checkedAt := now
 
     ; When "Hunt Only (<-50%)" is on, catch every normal fish with progress speed >= -50%.
     if (IsMutFilterHuntOnly()) {
         ps := ReadReelProgressSpeed(ctx)
         if (ps != "" && ps >= -50) {
-            decided := "KEEP"
+            lastAbort := false
             return false
         }
-        if (ps = "" && (now - reelStartAt) < 600)
+        if (ps = "" && (now - reelStartAt) < 700) {
+            lastAbort := false
             return false
+        }
     }
 
     tokens := []
@@ -1950,63 +1952,43 @@ ShouldAbortForReelMutation(ctx) {
         if (t != "")
             tokens.Push(t)
     }
-    if (tokens.Length = 0)
+    if (tokens.Length = 0) {
+        lastAbort := false
         return false
+    }
 
-    ; Mariana's / Abyssal Gauntlets display revealed mutations in PlayerGui > over > ... > mutationName.
+    ; Direct path confirmed from live UI: PlayerGui > over > mutationIndicator > mutationName (> mutationName).
     pg := FindPlayerGui()
-    over := pg ? FindChildByName(pg, "over") : 0
-    if (!over || !IsTopGuiVisible(over)) {
-        if ((now - reelStartAt) >= 1200) {
-            decided := "SKIP"
-            return true
-        }
-        return false
+    ind := pg ? FindChildPath(pg, ["over", "mutationIndicator"]) : 0
+    if (!ind || !ReadGuiObjectVisible(ind)) {
+        lastAbort := ((now - reelStartAt) >= 1200)
+        return lastAbort
+    }
+    lbl := FindChildByName(ind, "mutationName")
+    if (lbl && ReadClassName(lbl) != "TextLabel") {
+        inner := FindChildByName(lbl, "mutationName")
+        if (inner)
+            lbl := inner
+    }
+    if (!lbl || !ReadGuiObjectVisible(lbl)) {
+        lastAbort := ((now - reelStartAt) >= 1200)
+        return lastAbort
     }
 
-    foundAny := false
-    stack := [{ addr: over, path: "over" }]
-    visited := 0
-    dbg := ""
-    while (stack.Length && visited < 200) {
-        entry := stack.Pop()
-        node := entry.addr
-        visited += 1
-        cls := ReadClassName(node)
-        if (InStr(cls, "UI") = 1)
-            continue
-        if (node != over && !ReadGuiObjectVisible(node))
-            continue
-        if (cls = "TextLabel" || cls = "TextButton") {
-            if (ReadInstanceName(node) != "mutationName")
-                continue
-            txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
-            lowTxt := StrLower(txt)
-            if (txt = "")
-                continue
-            foundAny := true
-            b := ReadGuiBounds(node)
-            bs := b ? (" x=" Round(b.x) " y=" Round(b.y) " w=" Round(b.w) " h=" Round(b.h)) : ""
-            dbg .= entry.path "/mutationName=" txt bs "`n"
-            for tok in tokens {
-                if (InStr(lowTxt, tok)) {
-                    decided := "KEEP"
-                    try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " KEEP tok=" tok "`n" dbg, APPDATA_DIR "\rod-data\mut_debug.log", "UTF-8")
-                    return false
-                }
-            }
-        } else if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel") {
-            for ch in ReadChildren(node)
-                stack.Push({ addr: ch, path: entry.path "/" ReadInstanceName(ch) })
-        }
+    txt := StrLower(Trim(RegExReplace(ReadGuiText(lbl), "<[^>]+>")))
+    if (txt = "") {
+        lastAbort := ((now - reelStartAt) >= 1200)
+        return lastAbort
     }
 
-    if (foundAny || (now - reelStartAt) >= 1200) {
-        decided := "SKIP"
-        try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " SKIP foundAny=" foundAny "`n" dbg, APPDATA_DIR "\rod-data\mut_debug.log", "UTF-8")
-        return true
+    for tok in tokens {
+        if (InStr(txt, tok)) {
+            lastAbort := false
+            return false
+        }
     }
-    return false
+    lastAbort := true
+    return true
 }
 
 class FishingController {
