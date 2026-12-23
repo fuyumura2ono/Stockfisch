@@ -1906,7 +1906,7 @@ ReadReelProgressSpeed(ctx) {
 }
 
 ShouldAbortForReelMutation(ctx) {
-    global Macro
+    global Macro, APPDATA_DIR
     static lastReel := 0, reelStartAt := 0, checkedAt := 0, decided := ""
 
     filter := GetTargetReelMutation()
@@ -1929,7 +1929,6 @@ ShouldAbortForReelMutation(ctx) {
     if (decided = "SKIP")
         return true
 
-    ; Give the new reel 300ms to overwrite any previous fish's mutationIndicator text.
     if ((now - reelStartAt) < 300)
         return false
 
@@ -1937,11 +1936,20 @@ ShouldAbortForReelMutation(ctx) {
         return false
     checkedAt := now
 
-    ; When "Hunt Only (<-50%)" is on, catch every normal fish with progress speed >= -50%.
+    logMut(msg) {
+        try {
+            dir := APPDATA_DIR "\rod-data"
+            if !DirExist(dir)
+                DirCreate(dir)
+            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " dt=" (now - reelStartAt) "ms filter=[" filter "] " msg "`n", dir "\mut_debug.log", "UTF-8")
+        }
+    }
+
     if (IsMutFilterHuntOnly()) {
         ps := ReadReelProgressSpeed(ctx)
         if (ps != "" && ps >= -50) {
             decided := "KEEP"
+            logMut("KEEP ps=" ps)
             return false
         }
         if (ps = "" && (now - reelStartAt) < 700)
@@ -1959,40 +1967,63 @@ ShouldAbortForReelMutation(ctx) {
         return false
     }
 
-    ; Direct path: PlayerGui > over > mutationIndicator > mutationName (> mutationName).
+    ; Check all visible mutationName labels under PlayerGui > over > mutationIndicator.
     pg := FindPlayerGui()
     ind := pg ? FindChildPath(pg, ["over", "mutationIndicator"]) : 0
-    lbl := (ind && ReadGuiObjectVisible(ind)) ? FindChildByName(ind, "mutationName") : 0
-    if (lbl && ReadClassName(lbl) != "TextLabel") {
-        inner := FindChildByName(lbl, "mutationName")
-        if (inner)
-            lbl := inner
-    }
-
-    if (!lbl || !ReadGuiObjectVisible(lbl)) {
-        if ((now - reelStartAt) >= 1200) {
+    if (!ind || !ReadGuiObjectVisible(ind)) {
+        if ((now - reelStartAt) >= 1500) {
             decided := "SKIP"
+            logMut("SKIP ind=" ind " vis=" (ind ? ReadGuiObjectVisible(ind) : -1))
             return true
         }
         return false
     }
 
-    txt := StrLower(Trim(RegExReplace(ReadGuiText(lbl), "<[^>]+>")))
-    if (txt = "") {
-        if ((now - reelStartAt) >= 1200) {
+    texts := []
+    stack := [ind]
+    visited := 0
+    while (stack.Length && visited < 40) {
+        n := stack.Pop()
+        visited += 1
+        cls := ReadClassName(n)
+        if (InStr(cls, "UI") = 1)
+            continue
+        if (n != ind && !ReadGuiObjectVisible(n))
+            continue
+        if (cls = "TextLabel" && ReadInstanceName(n) = "mutationName") {
+            t := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
+            if (t != "")
+                texts.Push(t)
+        }
+        if (cls = "Frame" || cls = "CanvasGroup" || cls = "TextLabel" || cls = "ImageLabel") {
+            for ch in ReadChildren(n)
+                stack.Push(ch)
+        }
+    }
+
+    if (texts.Length = 0) {
+        if ((now - reelStartAt) >= 1500) {
             decided := "SKIP"
+            logMut("SKIP no_texts")
             return true
         }
         return false
     }
 
-    for tok in tokens {
-        if (InStr(txt, tok)) {
-            decided := "KEEP"
-            return false
+    joined := ""
+    for i, t in texts {
+        joined .= (i > 1 ? ", " : "") t
+        lt := StrLower(t)
+        for tok in tokens {
+            if (InStr(lt, tok)) {
+                decided := "KEEP"
+                logMut("KEEP texts=[" joined "]")
+                return false
+            }
         }
     }
     decided := "SKIP"
+    logMut("SKIP texts=[" joined "]")
     return true
 }
 
