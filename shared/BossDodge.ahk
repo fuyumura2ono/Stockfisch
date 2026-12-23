@@ -116,10 +116,10 @@ LogBossDeepUiSnapshot(ctx, fishX, barX) {
         }
     }
 
-    ; Walk reel (depth 3) and record new / changed children (vis, text, or big position change).
+    ; Walk reel (depth 5) and record new / changed children (vis, text, or big position change).
     stack := [{ addr: reel, p: "reel", d: 0 }]
     visited := 0
-    while (stack.Length && visited < 350) {
+    while (stack.Length && visited < 800) {
         e := stack.Pop()
         n := e.addr
         visited += 1
@@ -147,7 +147,7 @@ LogBossDeepUiSnapshot(ctx, fishX, barX) {
             out .= "[+" dt "ms p=" prog " f=" (fishX != "" ? Round(fishX, 2) : "") " b=" (barX != "" ? Round(barX, 2) : "") "] " e.p " [" cls "] v=" vis " pos=(" px "," py ") sz=(" sx "," sy ")" (txt != "" ? " txt='" txt "'" : "") "`n"
         }
 
-        if (e.d < 3 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "Folder" || cls = "ScrollingFrame")) {
+        if (e.d < 5 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "Folder" || cls = "ScrollingFrame")) {
             for ch in ReadChildren(n)
                 stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
         }
