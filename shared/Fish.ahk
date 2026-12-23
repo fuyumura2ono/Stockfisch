@@ -1906,8 +1906,8 @@ ReadReelProgressSpeed(ctx) {
 }
 
 ShouldAbortForReelMutation(ctx) {
-    global Macro
-    static lastReel := 0, reelStartAt := 0, checkedAt := 0, lastAbort := false
+    global Macro, APPDATA_DIR
+    static lastReel := 0, reelStartAt := 0, checkedAt := 0, lastAbort := false, lastLogged := ""
 
     filter := GetTargetReelMutation()
     if (filter = "")
@@ -1923,17 +1923,57 @@ ShouldAbortForReelMutation(ctx) {
         reelStartAt := now
         checkedAt := 0
         lastAbort := false
+        lastLogged := ""
     }
-
-    ; Wait 1000ms for Mariana's Gauntlets spin/reveal animation to settle on the real mutation.
-    if ((now - reelStartAt) < 1000)
-        return false
 
     if (checkedAt && (now - checkedAt) < 150)
         return lastAbort
     checkedAt := now
 
-    ; When "Hunt Only (<-50%)" is on, catch every normal fish with progress speed >= -50%.
+    ; Read live mutationIndicator texts first so we can see exact reveal timing.
+    pg := FindPlayerGui()
+    ind := pg ? FindChildPath(pg, ["over", "mutationIndicator"]) : 0
+    texts := []
+    if (ind && ReadGuiObjectVisible(ind)) {
+        stack := [ind]
+        visited := 0
+        while (stack.Length && visited < 40) {
+            n := stack.Pop()
+            visited += 1
+            cls := ReadClassName(n)
+            if (InStr(cls, "UI") = 1)
+                continue
+            if (n != ind && !ReadGuiObjectVisible(n))
+                continue
+            if (cls = "TextLabel" && ReadInstanceName(n) = "mutationName") {
+                t := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
+                if (t != "")
+                    texts.Push(t)
+            }
+            if (cls = "Frame" || cls = "CanvasGroup" || cls = "TextLabel" || cls = "ImageLabel") {
+                for ch in ReadChildren(n)
+                    stack.Push(ch)
+            }
+        }
+    }
+
+    joined := ""
+    for i, t in texts
+        joined .= (i > 1 ? ", " : "") t
+    if (joined != lastLogged) {
+        lastLogged := joined
+        try {
+            dir := APPDATA_DIR "\rod-data"
+            if !DirExist(dir)
+                DirCreate(dir)
+            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " dt=" (now - reelStartAt) "ms vis=" (ind ? ReadGuiObjectVisible(ind) : -1) " texts=[" joined "]`n", dir "\mut_debug.log", "UTF-8")
+        }
+    }
+
+    ; Wait 1000ms for reveal animation before skipping.
+    if ((now - reelStartAt) < 1000)
+        return false
+
     if (IsMutFilterHuntOnly()) {
         ps := ReadReelProgressSpeed(ctx)
         if (ps != "" && ps >= -50) {
@@ -1957,35 +1997,6 @@ ShouldAbortForReelMutation(ctx) {
         return false
     }
 
-    ; Check all visible mutationName labels under PlayerGui > over > mutationIndicator.
-    pg := FindPlayerGui()
-    ind := pg ? FindChildPath(pg, ["over", "mutationIndicator"]) : 0
-    if (!ind || !ReadGuiObjectVisible(ind))
-        return lastAbort
-
-    texts := []
-    stack := [ind]
-    visited := 0
-    while (stack.Length && visited < 40) {
-        n := stack.Pop()
-        visited += 1
-        cls := ReadClassName(n)
-        if (InStr(cls, "UI") = 1)
-            continue
-        if (n != ind && !ReadGuiObjectVisible(n))
-            continue
-        if (cls = "TextLabel" && ReadInstanceName(n) = "mutationName") {
-            t := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
-            if (t != "")
-                texts.Push(t)
-        }
-        if (cls = "Frame" || cls = "CanvasGroup" || cls = "TextLabel" || cls = "ImageLabel") {
-            for ch in ReadChildren(n)
-                stack.Push(ch)
-        }
-    }
-
-    ; If the indicator already faded out, keep the previous decision instead of flipping.
     if (texts.Length = 0)
         return lastAbort
 
