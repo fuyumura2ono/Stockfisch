@@ -1906,8 +1906,8 @@ ReadReelProgressSpeed(ctx) {
 }
 
 ShouldAbortForReelMutation(ctx) {
-    global Macro, APPDATA_DIR
-    static lastReel := 0, reelStartAt := 0, checkedAt := 0, decided := ""
+    global Macro
+    static lastReel := 0, reelStartAt := 0, checkedAt := 0, lastAbort := false
 
     filter := GetTargetReelMutation()
     if (filter = "")
@@ -1922,38 +1922,28 @@ ShouldAbortForReelMutation(ctx) {
         lastReel := reel
         reelStartAt := now
         checkedAt := 0
-        decided := ""
+        lastAbort := false
     }
-    if (decided = "KEEP")
-        return false
-    if (decided = "SKIP")
-        return true
 
-    if ((now - reelStartAt) < 300)
+    ; Wait 1000ms for Mariana's Gauntlets spin/reveal animation to settle on the real mutation.
+    if ((now - reelStartAt) < 1000)
         return false
 
-    if (checkedAt && (now - checkedAt) < 100)
-        return false
+    if (checkedAt && (now - checkedAt) < 150)
+        return lastAbort
     checkedAt := now
 
-    logMut(msg) {
-        try {
-            dir := APPDATA_DIR "\rod-data"
-            if !DirExist(dir)
-                DirCreate(dir)
-            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " dt=" (now - reelStartAt) "ms filter=[" filter "] " msg "`n", dir "\mut_debug.log", "UTF-8")
-        }
-    }
-
+    ; When "Hunt Only (<-50%)" is on, catch every normal fish with progress speed >= -50%.
     if (IsMutFilterHuntOnly()) {
         ps := ReadReelProgressSpeed(ctx)
         if (ps != "" && ps >= -50) {
-            decided := "KEEP"
-            logMut("KEEP ps=" ps)
+            lastAbort := false
             return false
         }
-        if (ps = "" && (now - reelStartAt) < 700)
+        if (ps = "" && (now - reelStartAt) < 1500) {
+            lastAbort := false
             return false
+        }
     }
 
     tokens := []
@@ -1963,21 +1953,15 @@ ShouldAbortForReelMutation(ctx) {
             tokens.Push(t)
     }
     if (tokens.Length = 0) {
-        decided := "KEEP"
+        lastAbort := false
         return false
     }
 
     ; Check all visible mutationName labels under PlayerGui > over > mutationIndicator.
     pg := FindPlayerGui()
     ind := pg ? FindChildPath(pg, ["over", "mutationIndicator"]) : 0
-    if (!ind || !ReadGuiObjectVisible(ind)) {
-        if ((now - reelStartAt) >= 1500) {
-            decided := "SKIP"
-            logMut("SKIP ind=" ind " vis=" (ind ? ReadGuiObjectVisible(ind) : -1))
-            return true
-        }
-        return false
-    }
+    if (!ind || !ReadGuiObjectVisible(ind))
+        return lastAbort
 
     texts := []
     stack := [ind]
@@ -2001,29 +1985,20 @@ ShouldAbortForReelMutation(ctx) {
         }
     }
 
-    if (texts.Length = 0) {
-        if ((now - reelStartAt) >= 1500) {
-            decided := "SKIP"
-            logMut("SKIP no_texts")
-            return true
-        }
-        return false
-    }
+    ; If the indicator already faded out, keep the previous decision instead of flipping.
+    if (texts.Length = 0)
+        return lastAbort
 
-    joined := ""
-    for i, t in texts {
-        joined .= (i > 1 ? ", " : "") t
+    for t in texts {
         lt := StrLower(t)
         for tok in tokens {
             if (InStr(lt, tok)) {
-                decided := "KEEP"
-                logMut("KEEP texts=[" joined "]")
+                lastAbort := false
                 return false
             }
         }
     }
-    decided := "SKIP"
-    logMut("SKIP texts=[" joined "]")
+    lastAbort := true
     return true
 }
 
