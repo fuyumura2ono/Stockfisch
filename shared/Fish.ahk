@@ -1930,29 +1930,37 @@ ShouldAbortForReelMutation(ctx) {
         return lastAbort
     checkedAt := now
 
-    ; Read live mutationIndicator texts first so we can see exact reveal timing.
+    ; Check ALL mutationIndicator / mutationName instances under PlayerGui > over (Fisch may pool multiple).
     pg := FindPlayerGui()
-    ind := pg ? FindChildPath(pg, ["over", "mutationIndicator"]) : 0
+    over := pg ? FindChildByName(pg, "over") : 0
     texts := []
-    if (ind && ReadGuiObjectVisible(ind)) {
-        stack := [ind]
-        visited := 0
-        while (stack.Length && visited < 40) {
-            n := stack.Pop()
-            visited += 1
-            cls := ReadClassName(n)
-            if (InStr(cls, "UI") = 1)
+    dbgAll := ""
+    if (over) {
+        for ch in ReadChildren(over) {
+            cnm := ReadInstanceName(ch)
+            if (!InStr(StrLower(cnm), "mutat"))
                 continue
-            if (n != ind && !ReadGuiObjectVisible(n))
-                continue
-            if (cls = "TextLabel" && ReadInstanceName(n) = "mutationName") {
-                t := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
-                if (t != "")
-                    texts.Push(t)
-            }
-            if (cls = "Frame" || cls = "CanvasGroup" || cls = "TextLabel" || cls = "ImageLabel") {
-                for ch in ReadChildren(n)
-                    stack.Push(ch)
+            vis := ReadGuiObjectVisible(ch)
+            stack := [ch]
+            visited := 0
+            while (stack.Length && visited < 40) {
+                n := stack.Pop()
+                visited += 1
+                cls := ReadClassName(n)
+                if (InStr(cls, "UI") = 1)
+                    continue
+                if (cls = "TextLabel" && ReadInstanceName(n) = "mutationName") {
+                    t := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
+                    if (t != "") {
+                        dbgAll .= cnm "(vis=" vis ",lv=" ReadGuiObjectVisible(n) ")=" t " | "
+                        if (vis && ReadGuiObjectVisible(n))
+                            texts.Push(t)
+                    }
+                }
+                if (cls = "Frame" || cls = "CanvasGroup" || cls = "TextLabel" || cls = "ImageLabel") {
+                    for sub in ReadChildren(n)
+                        stack.Push(sub)
+                }
             }
         }
     }
@@ -1960,13 +1968,13 @@ ShouldAbortForReelMutation(ctx) {
     joined := ""
     for i, t in texts
         joined .= (i > 1 ? ", " : "") t
-    if (joined != lastLogged) {
-        lastLogged := joined
+    if (dbgAll != lastLogged) {
+        lastLogged := dbgAll
         try {
             dir := APPDATA_DIR "\rod-data"
             if !DirExist(dir)
                 DirCreate(dir)
-            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " dt=" (now - reelStartAt) "ms vis=" (ind ? ReadGuiObjectVisible(ind) : -1) " texts=[" joined "]`n", dir "\mut_debug.log", "UTF-8")
+            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " dt=" (now - reelStartAt) "ms ALL: " dbgAll "`n", dir "\mut_debug.log", "UTF-8")
         }
     }
 
