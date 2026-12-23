@@ -450,6 +450,10 @@ PollHuntAlert() {
             return
         }
 
+        filter := WEBHOOK.Has("hunt_alert_filter") ? Trim(WEBHOOK["hunt_alert_filter"]) : "Any Hunt"
+        if (filter != "" && filter != "Any Hunt" && !InStr(hunt.name, filter))
+            return
+
         lastSeenAt := now
         if (hunt.name = lastHuntName)
             return
