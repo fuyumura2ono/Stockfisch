@@ -83,8 +83,9 @@ DrawBeaconOverlay(hwnd, w, h, posX, posY, angleDeg, title, distText, accentRgb) 
     DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", g, "Int", 5)
     DllCall("gdiplus\GdipGraphicsClear", "Ptr", g, "UInt", 0x00000000)
 
-    ; 1) Sleek anti-aliased chevron arrow centered at (w/2, 18) with soft outer halo.
-    acx := w / 2.0, acy := 18.0
+    ; When pointing straight down on-screen (90 deg), place the pill above the arrow so the tip hovers right over the target.
+    isOverhead := (angleDeg = 90)
+    acx := w / 2.0, acy := isOverhead ? 50.0 : 18.0
     rad := angleDeg * 0.017453292519943295
     ca := Cos(rad), sa := Sin(rad)
     pts := [[12.0, 0.0], [-8.0, -9.5], [-3.5, 0.0], [-8.0, 9.5]]
@@ -121,7 +122,7 @@ DrawBeaconOverlay(hwnd, w, h, posX, posY, angleDeg, title, distText, accentRgb) 
     pillW := Max(68.0, Min(w - 8.0, textW + 24.0))
     pillH := 24.0
     pillX := (w - pillW) / 2.0
-    pillY := 38.0
+    pillY := isOverhead ? 8.0 : 38.0
 
     ; Soft pill shadow.
     DllCall("gdiplus\GdipCreatePath", "Int", 0, "Ptr*", &shPath := 0)
@@ -330,7 +331,7 @@ RenderArrowOverlay(state, pos, text, distPrefix := "") {
 
     if (onScreen) {
         px := wx + sx - ovW / 2
-        py := wy + sy - 26
+        py := wy + sy - 68
         angle := 90
     } else {
         dx := clipX, dy := -clipY
