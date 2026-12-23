@@ -37,10 +37,35 @@ IsBossDeepLogEnabled() {
 }
 
 ToggleBossDeepLog(btn := "") {
-    global g_BossDeepLogEnabled
+    global g_BossDeepLogEnabled, APPDATA_DIR
     g_BossDeepLogEnabled := !g_BossDeepLogEnabled
     if (IsObject(btn) && btn.HasOwnProp("ctrl"))
         try btn.ctrl.Value := g_BossDeepLogEnabled ? "Boss Log: ON" : "Boss Log: OFF"
+    if (g_BossDeepLogEnabled) {
+        try {
+            dir := APPDATA_DIR "\rod-data"
+            if !DirExist(dir)
+                DirCreate(dir)
+            FileAppend("`n=== BOSS LOG ARMED " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`n", dir "\boss_deep_ui.log", "UTF-8")
+        }
+        SetTimer(PollBossDeepLogStandalone, 150)
+    } else {
+        SetTimer(PollBossDeepLogStandalone, 0)
+    }
+}
+
+PollBossDeepLogStandalone() {
+    global g_BossDeepLogEnabled
+    if (!g_BossDeepLogEnabled || !IsMemoryReady())
+        return
+    try {
+        ctx := GetReelBarContext()
+        if (!ctx || !ctx.bar)
+            return
+        fx := ctx.fish ? ReadFramePosition(ctx.fish).X : ""
+        bx := ctx.playerbar ? ReadFramePosition(ctx.playerbar).X : ""
+        LogBossDeepUiSnapshot(ctx, fx, bx)
+    }
 }
 
 LogBossDeepUiSnapshot(ctx, fishX, barX) {
