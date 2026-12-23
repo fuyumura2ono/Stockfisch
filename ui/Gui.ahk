@@ -442,7 +442,57 @@ BuildWebhookTab(mg, pal, MainTab) {
     mg.AddText("x296 y435 w180 h19 c" pal.text " +Background" pal.surface, "Pause on Hunt").SetFont("s9")
 
     mg.AddText("x26 y465 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
-    huntItems := ["Any Hunt", "Megalodon", "Serpent", "Kraken", "Orca", "Scylla", "Whale Shark", "Blue Whale", "Shark Hunt", "Lovestorm", "Leviathan", "Bloop", "Colossal", "Mosslurker", "Narwhal", "Phantom", "Nuke"]
+    huntItems := [
+        "Any Hunt",
+        "Abaia",
+        "Baby Bloop",
+        "Beluga",
+        "Bloop",
+        "Blue Whale",
+        "Colossal Ancient Dragon",
+        "Colossal Blue Dragon",
+        "Colossal Ethereal Dragon",
+        "Dreadfin",
+        "Fin Whale",
+        "Flower Guardian",
+        "Frostwyrm",
+        "Goldwraith",
+        "Goliath Siphonophore",
+        "Helios Sunray",
+        "Humpback Whale",
+        "Kerauno Wyrm",
+        "Kraken",
+        "Legionnaire Lamprey",
+        "Leviathan",
+        "Livyatan",
+        "Megalodon",
+        "Megamouth Shark",
+        "Monstrous Cusk",
+        "Mossjaw",
+        "Mosslurker",
+        "Narwhal",
+        "Nuke",
+        "Octophant",
+        "Olympian Devil",
+        "Omnithal",
+        "Orca",
+        "Plesiosaur",
+        "Pliosaur",
+        "Reef Titan",
+        "Rotbloom",
+        "Scylla",
+        "Sea Leviathan",
+        "Sei Whale",
+        "Serpent",
+        "Shark",
+        "Skeletal Leviathan",
+        "Skolopendra",
+        "Styx Angler",
+        "Terrosunder",
+        "Tidecrasher Archon",
+        "Whale Shark",
+        "Wyvern"
+    ]
     AlertHuntFilterDdl := mg.AddDDL("x118 y462 w358 h220", huntItems)
     savedHunt := WEBHOOK.Has("hunt_alert_filter") ? WEBHOOK["hunt_alert_filter"] : "Any Hunt"
     try ControlChooseString(savedHunt, AlertHuntFilterDdl)

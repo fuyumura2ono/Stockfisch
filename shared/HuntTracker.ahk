@@ -196,8 +196,8 @@ ReadHuntInstPos(inst, depth := 0) {
 }
 
 FindActiveHuntTarget() {
-    static ZONE_KW := "i)(the depths - serpent|megalodon|orca|whale shark|whale migration|kraken|leviathan|scylla|bloop|isob|shark hunt|nuke|phantom|lovestorm|colossal|mosslurker|narwhal|hunt|event)"
-    static TOP_KW := "i)(depthsevent|megalodon|krakenevent|whaleevent|orcaevent|scyllaevent|huntevent|leviathanevent|bloopevent)"
+    static ZONE_KW := "i)(the depths - serpent|abaia|beluga|bloop|colossal|dreadfin|flower guardian|frostwyrm|goldwraith|siphonophore|helios|kerauno|kraken|lamprey|leviathan|livyatan|megalodon|megamouth|monstrous cusk|mossjaw|mosslurker|narwhal|octophant|olympian|omnithal|orca|plesiosaur|pliosaur|reef titan|rotbloom|scylla|shark hunt|whale shark|whale migration|skolopendra|styx|terrosunder|tidecrasher|wyvern|nuke|hunt|event)"
+    static TOP_KW := "i)(depthsevent|megalodon|kraken|scylla|leviathan|bloop|orca|whale|colossal|wyvern|abaia|goldwraith|mossjaw|mosslurker|omnithal|plesiosaur|pliosaur|huntevent)"
     static SKIP := Map("whales pool", 1, "the depths", 1, "sharksanctuary", 1, "scylladoorarena", 1, "ancientisle", 1)
 
     dm := GetDataModel()
