@@ -350,6 +350,7 @@ GetDefaultSettings() {
         "hunt_boss_quirks_enabled", 1,
         "terminus_auto_spam_enabled", 0,
         "hunt_tracker_enabled", 0,
+        "target_reel_mutation", "",
         "auto_harpoon_filter", ""
     )
 

@@ -1867,6 +1867,106 @@ GetActiveNoteTarget(ctx) {
     return best
 }
 
+GetTargetReelMutation() {
+    global USERPREFS
+    return USERPREFS.Has("target_reel_mutation") ? Trim(USERPREFS["target_reel_mutation"]) : ""
+}
+
+SetTargetReelMutation(val) {
+    global USERPREFS, SETTINGS
+    clean := Trim(val)
+    USERPREFS["target_reel_mutation"] := clean
+    SETTINGS["user"]["target_reel_mutation"] := clean
+    SaveSettingsFile()
+}
+
+ShouldAbortForReelMutation(ctx) {
+    global APPDATA_DIR, Macro
+    static lastReel := 0, decided := "", seenLabels := Map(), checkedAt := 0
+
+    filter := GetTargetReelMutation()
+    if (filter = "")
+        return false
+
+    reel := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : 0
+    if (!reel)
+        return false
+
+    now := A_TickCount
+    if (reel != lastReel) {
+        lastReel := reel
+        decided := ""
+        seenLabels := Map()
+        checkedAt := now
+    }
+    if (decided = "KEEP")
+        return false
+    if (decided = "SKIP")
+        return true
+
+    if ((now - checkedAt) < 120 && decided = "")
+        return false
+    checkedAt := now
+
+    tokens := []
+    for part in StrSplit(filter, ",") {
+        t := StrLower(Trim(part))
+        if (t != "")
+            tokens.Push(t)
+    }
+    if (tokens.Length = 0)
+        return false
+
+    ; Read visible TextLabels inside reel (Mariana's / Abyssal Gauntlets reveal mutation here).
+    stack := [reel]
+    visited := 0
+    foundMutLabel := ""
+    while (stack.Length && visited < 120) {
+        node := stack.Pop()
+        visited += 1
+        cls := ReadClassName(node)
+        if (InStr(cls, "UI") = 1)
+            continue
+        if (node != reel && !ReadGuiObjectVisible(node))
+            continue
+        if (cls = "TextLabel" || cls = "TextButton") {
+            nm := ReadInstanceName(node)
+            txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
+            if (txt = "")
+                continue
+            key := nm ":" txt
+            if (!seenLabels.Has(key)) {
+                seenLabels[key] := 1
+                try {
+                    dir := APPDATA_DIR "\rod-data"
+                    if !DirExist(dir)
+                        DirCreate(dir)
+                    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " " nm " = " txt "`n", dir "\mutation_ui.log", "UTF-8")
+                }
+            }
+            lowNm := StrLower(nm)
+            lowTxt := StrLower(txt)
+            if (InStr(lowNm, "mutat") || InStr(lowTxt, "mutation"))
+                foundMutLabel := lowTxt
+            for tok in tokens {
+                if (InStr(lowTxt, tok)) {
+                    decided := "KEEP"
+                    return false
+                }
+            }
+        } else if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel") {
+            for ch in ReadChildren(node)
+                stack.Push(ch)
+        }
+    }
+
+    if (foundMutLabel != "") {
+        decided := "SKIP"
+        return true
+    }
+    return false
+}
+
 class FishingController {
     ; button defaults to "LButton" so every existing single-reel rod behaves
     ; exactly as before; Bellona constructs a left ("LButton") and right
@@ -1910,6 +2010,10 @@ class FishingController {
         ctx.fishPos := ReadFramePosition(ctx.fish)
         ctx.fishSize := ReadFrameSize(ctx.fish)
         playerbarPos := this.GetPlayerbarPosition(ctx)
+        if (ShouldAbortForReelMutation(ctx)) {
+            this.Release()
+            return
+        }
         rawFishPos := (this.__Class = "LullabyController" || this.__Class = "PinionController") ? this.GetFishPosition(ctx) : this.GetRawFishPosition(ctx)
         targetInfo := this.ResolveControlTarget(ctx, rawFishPos, playerbarPos)
         fishPos := targetInfo.pos
