@@ -48,6 +48,19 @@ IsAltarEnchantRuntimeEnabled() {
     return MAIN.Has("altar_enchant_enabled") && MAIN["altar_enchant_enabled"] ? true : false
 }
 
+GetAltarTargetEnchants() {
+    global USERPREFS
+    return USERPREFS.Has("altar_target_enchants") ? Trim(USERPREFS["altar_target_enchants"]) : ""
+}
+
+SetAltarTargetEnchants(val) {
+    global USERPREFS, SETTINGS
+    clean := Trim(val)
+    USERPREFS["altar_target_enchants"] := clean
+    SETTINGS["user"]["altar_target_enchants"] := clean
+    SaveSettingsFile()
+}
+
 ClearAltarEnchantCache() {
     global Macro, ALTAR_SEARCH_STACK_QUERY
 
@@ -126,6 +139,13 @@ UpdateAltarEnchantPhase() {
     lastPollAt := now
 
     notice := CheckAltarNotices(false)
+    if (SubStr(notice, 1, 11) = "target_hit|") {
+        hitText := SubStr(notice, 12)
+        CloseAltarInventoryIfOpen()
+        StopAltarEnchantCycle("Stopped: " hitText)
+        SendInstantAlert("Enchant Goal Reached!", hitText, 0x6CD494)
+        return
+    }
     if (notice = "max_power") {
         CloseAltarInventoryIfOpen()
         StopAltarEnchantCycle("Stopped: Rod is at maximum power!")
@@ -640,6 +660,23 @@ InspectAltarNoticeLabel(labelAddr, initialCapture) {
             return ""
         Macro.altarHandledNotices[labelAddr] := txt
         return "need_relic"
+    }
+
+    targetFilter := GetAltarTargetEnchants()
+    if (targetFilter != "" && InStr(txt, "enchant")) {
+        if (initialCapture) {
+            Macro.altarIgnoredNotices[labelAddr] := txt
+            return ""
+        }
+        if (Macro.altarIgnoredNotices.Has(labelAddr) && Macro.altarIgnoredNotices[labelAddr] = txt)
+            return ""
+        for part in StrSplit(targetFilter, ",") {
+            tok := StrLower(Trim(part))
+            if (tok != "" && InStr(txt, tok)) {
+                Macro.altarIgnoredNotices[labelAddr] := txt
+                return "target_hit|" NormalizeRodDisplayText(ReadGuiText(labelAddr))
+            }
+        }
     }
 
     return ""

@@ -314,7 +314,12 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     AddHelpBadge(mg, 454, 178, "Auto Terminus Runner (Beta)", "Automatically equips and uses Terminus from hotbar or inventory, retries after each fail, and logs boss UI to rod-data\terminus_deep_ui.log. Results vary. A full 25-stage clear remains unverified.", pal)
     mg.AddText("x26 y207 w450 h16 +0x80 c" pal.subText " +Background" pal.surface, "Quirks handles dodges & meters; Auto Terminus re-runs stages.").SetFont("s8")
 
-    MaterialCard(mg, 12, 237, 480, 84, "Altar Enchant (Master Switch)", pal)
+    MaterialCard(mg, 12, 237, 480, 84, "Altar Enchant", pal)
+    mg.AddText("x148 y240 w44 h18 c" pal.subText " +Background" pal.surface, "Target").SetFont("s8")
+    altarTargetEdit := AddMaterialEdit(mg, 194, 238, 200, 20, GetAltarTargetEnchants(), "", pal, pal.surface)
+    altarTargetBtn := button(mg, "Save", 400, 238, {w: 76, h: 20, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 8})
+    altarTargetBtn.OnEvent("Click", (*) => SetAltarTargetEnchants(altarTargetEdit.Value))
+    altarTargetEdit.OnEvent("LoseFocus", (*) => SetAltarTargetEnchants(altarTargetEdit.Value))
     AltarEnchantToggle := MaterialSwitch(mg, 26, 262, MAIN["altar_enchant_enabled"], pal.surface, pal)
     AltarEnchantToggle.OnEvent("Click", SaveAltarEnchantEnabled)
     mg.AddText("x82 y263 w316 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] " enchants at Altar)").SetFont("s9")

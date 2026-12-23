@@ -352,6 +352,7 @@ GetDefaultSettings() {
         "hunt_tracker_enabled", 0,
         "target_reel_mutation", "",
         "mut_filter_hunt_only", 0,
+        "altar_target_enchants", "",
         "auto_harpoon_filter", ""
     )
 
