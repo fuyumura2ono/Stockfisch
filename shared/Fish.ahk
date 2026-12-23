@@ -1906,7 +1906,7 @@ ReadReelProgressSpeed(ctx) {
 }
 
 ShouldAbortForReelMutation(ctx) {
-    global Macro
+    global Macro, APPDATA_DIR
     static lastReel := 0, reelStartAt := 0, decided := "", checkedAt := 0
 
     filter := GetTargetReelMutation()
@@ -1965,10 +1965,12 @@ ShouldAbortForReelMutation(ctx) {
     }
 
     foundAny := false
-    stack := [over]
+    stack := [{ addr: over, path: "over" }]
     visited := 0
+    dbg := ""
     while (stack.Length && visited < 200) {
-        node := stack.Pop()
+        entry := stack.Pop()
+        node := entry.addr
         visited += 1
         cls := ReadClassName(node)
         if (InStr(cls, "UI") = 1)
@@ -1978,24 +1980,30 @@ ShouldAbortForReelMutation(ctx) {
         if (cls = "TextLabel" || cls = "TextButton") {
             if (ReadInstanceName(node) != "mutationName")
                 continue
-            txt := StrLower(Trim(RegExReplace(ReadGuiText(node), "<[^>]+>")))
+            txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
+            lowTxt := StrLower(txt)
             if (txt = "")
                 continue
             foundAny := true
+            b := ReadGuiBounds(node)
+            bs := b ? (" x=" Round(b.x) " y=" Round(b.y) " w=" Round(b.w) " h=" Round(b.h)) : ""
+            dbg .= entry.path "/mutationName=" txt bs "`n"
             for tok in tokens {
-                if (InStr(txt, tok)) {
+                if (InStr(lowTxt, tok)) {
                     decided := "KEEP"
+                    try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " KEEP tok=" tok "`n" dbg, APPDATA_DIR "\rod-data\mut_debug.log", "UTF-8")
                     return false
                 }
             }
         } else if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel") {
             for ch in ReadChildren(node)
-                stack.Push(ch)
+                stack.Push({ addr: ch, path: entry.path "/" ReadInstanceName(ch) })
         }
     }
 
     if (foundAny || (now - reelStartAt) >= 1200) {
         decided := "SKIP"
+        try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " SKIP foundAny=" foundAny "`n" dbg, APPDATA_DIR "\rod-data\mut_debug.log", "UTF-8")
         return true
     }
     return false
