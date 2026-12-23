@@ -1880,6 +1880,31 @@ SetTargetReelMutation(val) {
     SaveSettingsFile()
 }
 
+IsMutFilterHuntOnly() {
+    global USERPREFS
+    return USERPREFS.Has("mut_filter_hunt_only") && USERPREFS["mut_filter_hunt_only"] ? true : false
+}
+
+SetMutFilterHuntOnly(enabled) {
+    global USERPREFS, SETTINGS
+    val := enabled ? 1 : 0
+    USERPREFS["mut_filter_hunt_only"] := val
+    SETTINGS["user"]["mut_filter_hunt_only"] := val
+    SaveSettingsFile()
+}
+
+ReadReelProgressSpeed(ctx) {
+    if (!ctx || !ctx.bar)
+        return ""
+    lbl := ReelChild(ctx, "bar", "progressspeed")
+    if (!lbl)
+        return ""
+    txt := Trim(RegExReplace(ReadGuiText(lbl), "<[^>]+>"))
+    if (RegExMatch(txt, "([+-]?\d+)\s*%", &m))
+        return m[1] + 0
+    return ""
+}
+
 ShouldAbortForReelMutation(ctx) {
     global Macro
     static lastReel := 0, reelStartAt := 0, decided := "", checkedAt := 0
@@ -1907,6 +1932,17 @@ ShouldAbortForReelMutation(ctx) {
     if (checkedAt && (now - checkedAt) < 80)
         return false
     checkedAt := now
+
+    ; When "Hunt Only (<-50%)" is on, catch every normal fish with progress speed >= -50%.
+    if (IsMutFilterHuntOnly()) {
+        ps := ReadReelProgressSpeed(ctx)
+        if (ps != "" && ps >= -50) {
+            decided := "KEEP"
+            return false
+        }
+        if (ps = "" && (now - reelStartAt) < 600)
+            return false
+    }
 
     tokens := []
     for part in StrSplit(filter, ",") {
@@ -2008,11 +2044,15 @@ class FishingController {
         ctx.fishPos := ReadFramePosition(ctx.fish)
         ctx.fishSize := ReadFrameSize(ctx.fish)
         playerbarPos := this.GetPlayerbarPosition(ctx)
+        rawFishPos := (this.__Class = "LullabyController" || this.__Class = "PinionController") ? this.GetFishPosition(ctx) : this.GetRawFishPosition(ctx)
         if (ShouldAbortForReelMutation(ctx)) {
-            this.Release()
+            ; Actively move away from the fish so it escapes fast instead of staying on a wide bar.
+            if (rawFishPos != "" && IsReasonableGuiScale(rawFishPos) && rawFishPos < 0.5)
+                this.Hold()
+            else
+                this.Release()
             return
         }
-        rawFishPos := (this.__Class = "LullabyController" || this.__Class = "PinionController") ? this.GetFishPosition(ctx) : this.GetRawFishPosition(ctx)
         targetInfo := this.ResolveControlTarget(ctx, rawFishPos, playerbarPos)
         fishPos := targetInfo.pos
         if (fishPos = "" || playerbarPos = "" || !IsReasonableGuiScale(fishPos) || !IsReasonableGuiScale(playerbarPos)) {

@@ -351,6 +351,7 @@ GetDefaultSettings() {
         "terminus_auto_spam_enabled", 0,
         "hunt_tracker_enabled", 0,
         "target_reel_mutation", "",
+        "mut_filter_hunt_only", 0,
         "auto_harpoon_filter", ""
     )
 

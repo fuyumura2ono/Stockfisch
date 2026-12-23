@@ -90,7 +90,7 @@ SetGuiIcons(mg, pal := "") {
 }
 
 FitMainTab(mg, tabs) {
-    static heights := [640, 474, 791, 552, 652, 490, 512]
+    static heights := [640, 504, 791, 552, 652, 490, 512]
     mg.Show("w504 h" heights[tabs.Value])
     ClearInputFocus(mg)
 }
@@ -260,13 +260,16 @@ BuildAppraiseTab(mg, pal, MainTab) {
     for idx, line in guideLines
         mg.AddText("x26 y" (264 + (idx - 1) * 23) " w450 h19 c" pal.subText " +Background" pal.surface, line).SetFont("s9")
 
-    MaterialCard(mg, 12, 376, 480, 84, "Gauntlet Mutation Filter (Beta)", pal)
+    MaterialCard(mg, 12, 376, 480, 114, "Gauntlet Mutation Filter (Beta)", pal)
     mg.AddText("x26 y405 w102 h18 c" pal.text " +Background" pal.surface, "Keep Mutations").SetFont("s9")
     reelMutEdit := AddMaterialEdit(mg, 132, 402, 260, 22, GetTargetReelMutation(), "", pal, pal.surface)
     reelMutBtn := button(mg, "Save", 400, 401, {w: 76, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     reelMutBtn.OnEvent("Click", (*) => SetTargetReelMutation(reelMutEdit.Value))
     reelMutEdit.OnEvent("LoseFocus", (*) => SetTargetReelMutation(reelMutEdit.Value))
-    mg.AddText("x26 y433 w450 h16 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated (e.g. Mythical, Abyssal). Blank catches everything.").SetFont("s8")
+    huntOnlyMutSw := MaterialSwitch(mg, 26, 434, IsMutFilterHuntOnly(), pal.surface, pal)
+    huntOnlyMutSw.OnEvent("Click", (ctrl, *) => SetMutFilterHuntOnly(ctrl.Value))
+    mg.AddText("x82 y435 w390 h18 c" pal.text " +Background" pal.surface, "Only filter fish below -50% Progress Speed (catch normal fish)").SetFont("s9")
+    mg.AddText("x26 y463 w450 h16 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated (e.g. Mythical, Abyssal). Blank catches everything.").SetFont("s8")
 }
 
 HasArrayValue(arr, target) {
