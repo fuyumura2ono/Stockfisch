@@ -20,6 +20,8 @@ CreateAutoHarpoonState() {
         prevFishAddr: 0,
         prevPos: "",
         prevAt: 0,
+        crosshairGui: 0,
+        crosshairFrame: 0,
         statusText: ""
     }
 }
@@ -126,64 +128,109 @@ UpdateAutoHarpoonPhase() {
             return
         }
 
-        ProbeHarpoonReticleOnce()
+        MoveAutoHarpoonCursor(screenPt[1], screenPt[2])
+        Sleep(18)
+        if (!IsHarpoonReticleRed(screenPt[1], screenPt[2])) {
+            RenderArrowOverlay(g_HarpoonEsp, target.pos, target.name)
+            SetAutoHarpoonStatus("No red reticle: " target.name " (" Round(target.dist) "m)")
+            return
+        }
+
         HideArrowOverlay(g_HarpoonEsp)
-        SetAutoHarpoonStatus("Aiming " target.name " (" Round(target.dist) "m) [Shots:" g_AutoHarpoon.shotsFired "]")
-        FireAutoHarpoonAt(screenPt[1], screenPt[2])
+        SetAutoHarpoonStatus("Locked " target.name " (" Round(target.dist) "m) [Shots:" g_AutoHarpoon.shotsFired "]")
+        ClickAutoHarpoon()
     } catch {
         g_AutoHarpoon.roamingAddr := 0
         HideArrowOverlay(g_HarpoonEsp)
     }
 }
 
-ProbeHarpoonReticleOnce() {
-    global APPDATA_DIR
-    static logged := false
-    if (logged)
-        return
-    logged := true
+GetHarpoonCrosshairFrame() {
+    global g_AutoHarpoon
+
+    pg := FindPlayerGui()
+    if (!pg)
+        return 0
+    if (!IsCachedPath(g_AutoHarpoon.crosshairGui, pg, ["HarpoonCrosshair"])) {
+        g_AutoHarpoon.crosshairGui := FindChildByName(pg, "HarpoonCrosshair")
+        g_AutoHarpoon.crosshairFrame := 0
+    }
+    gui := g_AutoHarpoon.crosshairGui
+    if (!gui || !IsTopGuiVisible(gui))
+        return 0
+    if (!IsCachedPath(g_AutoHarpoon.crosshairFrame, gui, ["Frame"]))
+        g_AutoHarpoon.crosshairFrame := FindChildByName(gui, "Frame")
+    return g_AutoHarpoon.crosshairFrame
+}
+
+IsPixelRedReticle(sx, sy) {
     try {
-        pg := FindPlayerGui()
-        if (!pg)
-            return
-        dir := APPDATA_DIR "\rod-data"
-        if !DirExist(dir)
-            DirCreate(dir)
-        out := "=== HARPOON RETICLE SCAN " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`n"
-        tops := ReadChildren(pg)
-        out .= "TOPS (" tops.Length "):`n"
-        for top in tops {
-            tNm := ReadInstanceName(top)
-            tCls := ReadClassName(top)
-            vis := IsTopGuiVisible(top)
-            out .= "  " tNm " [" tCls "] vis=" (vis ? 1 : 0) " kids=" ReadChildren(top).Length "`n"
-            tLow := StrLower(tNm)
-            if (!vis || tLow = "chat" || tLow = "bubblechat" || tLow = "freecam" || tLow = "topbar" || tLow = "backpack" || tLow = "hotbar" || tLow = "wiringgui")
-                continue
-            stack := [{ addr: top, p: tNm, d: 0 }]
-            visited := 0
-            while (stack.Length && visited < 600) {
-                e := stack.Pop()
-                visited += 1
-                cls := ReadClassName(e.addr)
-                if (InStr(cls, "UI") = 1)
-                    continue
-                if (e.d > 0 && !ReadGuiObjectVisible(e.addr))
-                    continue
-                nmLow := StrLower(ReadInstanceName(e.addr))
-                b := (cls = "ImageLabel" || cls = "ImageButton" || cls = "Frame" || cls = "ViewportFrame") ? ReadGuiBounds(e.addr) : 0
-                isSmall := b && b.w >= 6 && b.w <= 260 && b.h >= 6 && b.h <= 260
-                if (RegExMatch(nmLow, "(cross|retic|harp|aim|curs|dot|ring|hit|mark|target|lock|scope|spear|mouse|pointer|circle|center)") || (isSmall && !InStr(StrLower(e.p), "hud/"))) {
-                    bs := b ? (" x=" Round(b.x) " y=" Round(b.y) " w=" Round(b.w) " h=" Round(b.h)) : ""
-                    out .= "    " e.p " [" cls "]" bs "`n"
-                }
-                if (e.d < 5 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton")) {
-                    for ch in ReadChildren(e.addr)
-                        stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
-                }
-            }
+        c := PixelGetColor(Round(sx), Round(sy), "RGB")
+        r := (c >> 16) & 0xFF
+        g := (c >> 8) & 0xFF
+        b := c & 0xFF
+        return (r >= 200 && g <= 105 && b <= 105)
+    }
+    return false
+}
+
+IsHarpoonReticleRed(fallbackX, fallbackY) {
+    global ROBLOX_INSTANCE
+
+    frame := GetHarpoonCrosshairFrame()
+    if (!frame || !ReadGuiObjectVisible(frame))
+        return false
+
+    wx := 0, wy := 0, ww := 0, wh := 0
+    WinGetClientPos(&wx, &wy, &ww, &wh, "ahk_exe " ROBLOX_INSTANCE)
+    b := ReadGuiBounds(frame)
+    cx := b ? (wx + b.x + b.w * 0.5) : fallbackX
+    cy := b ? (wy + b.y + b.h * 0.5) : fallbackY
+    halfW := b ? Max(2, b.w * 0.35) : 4
+    halfH := b ? Max(2, b.h * 0.35) : 4
+
+    prevMode := A_CoordModePixel
+    CoordMode("Pixel", "Screen")
+    try {
+        pts := [
+            [cx, cy],
+            [cx - halfW, cy],
+            [cx + halfW, cy],
+            [cx, cy - halfH],
+            [cx, cy + halfH]
+        ]
+        for pt in pts {
+            if (IsPixelRedReticle(pt[1], pt[2]))
+                return true
         }
-        FileAppend(out, dir "\harpoon_reticle.log", "UTF-8")
+    } finally {
+        CoordMode("Pixel", prevMode)
+    }
+    return false
+}
+
+MoveAutoHarpoonCursor(sx, sy) {
+    prevMode := A_CoordModeMouse
+    CoordMode("Mouse", "Screen")
+    try {
+        if CameraDragActive()
+            return
+        MouseMove(Round(sx), Round(sy), 0)
+    } finally {
+        CoordMode("Mouse", prevMode)
+    }
+}
+
+ClickAutoHarpoon() {
+    global g_AutoHarpoon, AUTO_HARPOON_SHOT_COOLDOWN_MS
+
+    now := A_TickCount
+    if ((now - g_AutoHarpoon.lastShotAt) >= AUTO_HARPOON_SHOT_COOLDOWN_MS) {
+        if CameraDragActive()
+            return
+        Click()
+        g_AutoHarpoon.lastShotAt := A_TickCount
+        g_AutoHarpoon.shotsFired += 1
     }
 }
 
@@ -210,29 +257,6 @@ IsPointOverHudUi(sx, sy) {
         }
     }
     return false
-}
-
-FireAutoHarpoonAt(sx, sy) {
-    global g_AutoHarpoon, AUTO_HARPOON_SHOT_COOLDOWN_MS
-
-    prevMode := A_CoordModeMouse
-    CoordMode("Mouse", "Screen")
-    try {
-        if CameraDragActive()
-            return
-        MouseMove(Round(sx), Round(sy), 0)
-        now := A_TickCount
-        if ((now - g_AutoHarpoon.lastShotAt) >= AUTO_HARPOON_SHOT_COOLDOWN_MS) {
-            Sleep(12)
-            if CameraDragActive()
-                return
-            Click()
-            g_AutoHarpoon.lastShotAt := A_TickCount
-            g_AutoHarpoon.shotsFired += 1
-        }
-    } finally {
-        CoordMode("Mouse", prevMode)
-    }
 }
 
 GetRoamingFishFolder() {
