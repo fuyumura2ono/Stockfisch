@@ -1906,8 +1906,8 @@ ReadReelProgressSpeed(ctx) {
 }
 
 ShouldAbortForReelMutation(ctx) {
-    global Macro, APPDATA_DIR
-    static lastReel := 0, reelStartAt := 0, checkedAt := 0, lastAbort := false, lastLogged := ""
+    global Macro
+    static lastReel := 0, reelStartAt := 0, checkedAt := 0, decided := "", baselineAddrs := Map()
 
     filter := GetTargetReelMutation()
     if (filter = "")
@@ -1922,25 +1922,59 @@ ShouldAbortForReelMutation(ctx) {
         lastReel := reel
         reelStartAt := now
         checkedAt := 0
-        lastAbort := false
-        lastLogged := ""
+        decided := ""
+        ; Snapshot every existing mutationIndicator in PlayerGui > over (Fisch appends a new one per catch).
+        baselineAddrs := Map()
+        pg0 := FindPlayerGui()
+        over0 := pg0 ? FindChildByName(pg0, "over") : 0
+        if (over0) {
+            for ch in ReadChildren(over0) {
+                if (ReadInstanceName(ch) = "mutationIndicator")
+                    baselineAddrs[ch] := 1
+            }
+        }
+        return false
     }
+    if (decided = "KEEP")
+        return false
+    if (decided = "SKIP")
+        return true
 
-    if (checkedAt && (now - checkedAt) < 150)
-        return lastAbort
+    if (checkedAt && (now - checkedAt) < 100)
+        return false
     checkedAt := now
 
-    ; Check ALL mutationIndicator / mutationName instances under PlayerGui > over (Fisch may pool multiple).
+    ; When "Hunt Only (<-50%)" is on, catch every normal fish with progress speed >= -50%.
+    if (IsMutFilterHuntOnly()) {
+        ps := ReadReelProgressSpeed(ctx)
+        if (ps != "" && ps >= -50) {
+            decided := "KEEP"
+            return false
+        }
+        if (ps = "" && (now - reelStartAt) < 700)
+            return false
+    }
+
+    tokens := []
+    for part in StrSplit(filter, ",") {
+        t := StrLower(Trim(part))
+        if (t != "")
+            tokens.Push(t)
+    }
+    if (tokens.Length = 0) {
+        decided := "KEEP"
+        return false
+    }
+
+    ; Find any NEW mutationIndicator appended to PlayerGui > over after this reel started.
     pg := FindPlayerGui()
     over := pg ? FindChildByName(pg, "over") : 0
-    texts := []
-    dbgAll := ""
+    newTexts := []
     if (over) {
-        for ch in ReadChildren(over) {
-            cnm := ReadInstanceName(ch)
-            if (!InStr(StrLower(cnm), "mutat"))
+        children := ReadChildren(over)
+        for ch in children {
+            if (ReadInstanceName(ch) != "mutationIndicator" || baselineAddrs.Has(ch))
                 continue
-            vis := ReadGuiObjectVisible(ch)
             stack := [ch]
             visited := 0
             while (stack.Length && visited < 40) {
@@ -1951,11 +1985,8 @@ ShouldAbortForReelMutation(ctx) {
                     continue
                 if (cls = "TextLabel" && ReadInstanceName(n) = "mutationName") {
                     t := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
-                    if (t != "") {
-                        dbgAll .= cnm "(vis=" vis ",lv=" ReadGuiObjectVisible(n) ")=" t " | "
-                        if (vis && ReadGuiObjectVisible(n))
-                            texts.Push(t)
-                    }
+                    if (t != "")
+                        newTexts.Push(t)
                 }
                 if (cls = "Frame" || cls = "CanvasGroup" || cls = "TextLabel" || cls = "ImageLabel") {
                     for sub in ReadChildren(n)
@@ -1965,59 +1996,24 @@ ShouldAbortForReelMutation(ctx) {
         }
     }
 
-    joined := ""
-    for i, t in texts
-        joined .= (i > 1 ? ", " : "") t
-    if (dbgAll != lastLogged) {
-        lastLogged := dbgAll
-        try {
-            dir := APPDATA_DIR "\rod-data"
-            if !DirExist(dir)
-                DirCreate(dir)
-            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " dt=" (now - reelStartAt) "ms ALL: " dbgAll "`n", dir "\mut_debug.log", "UTF-8")
+    if (newTexts.Length = 0) {
+        if ((now - reelStartAt) >= 1500) {
+            decided := "SKIP"
+            return true
         }
-    }
-
-    ; Wait 1000ms for reveal animation before skipping.
-    if ((now - reelStartAt) < 1000)
-        return false
-
-    if (IsMutFilterHuntOnly()) {
-        ps := ReadReelProgressSpeed(ctx)
-        if (ps != "" && ps >= -50) {
-            lastAbort := false
-            return false
-        }
-        if (ps = "" && (now - reelStartAt) < 1500) {
-            lastAbort := false
-            return false
-        }
-    }
-
-    tokens := []
-    for part in StrSplit(filter, ",") {
-        t := StrLower(Trim(part))
-        if (t != "")
-            tokens.Push(t)
-    }
-    if (tokens.Length = 0) {
-        lastAbort := false
         return false
     }
 
-    if (texts.Length = 0)
-        return lastAbort
-
-    for t in texts {
+    for t in newTexts {
         lt := StrLower(t)
         for tok in tokens {
             if (InStr(lt, tok)) {
-                lastAbort := false
+                decided := "KEEP"
                 return false
             }
         }
     }
-    lastAbort := true
+    decided := "SKIP"
     return true
 }
 
