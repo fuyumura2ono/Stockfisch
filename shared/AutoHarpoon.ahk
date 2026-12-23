@@ -54,12 +54,20 @@ StartAutoHarpoonCycle() {
     UpdateMacroStatus("AUTO HARPOON", "---", "---")
 }
 
+global g_HarpoonEsp := {
+    gui: 0,
+    accent: 0x35e67d,
+    lastText: "",
+    lastAngle: -999
+}
+
 StopAutoHarpoonCycle() {
-    global Macro, g_AutoHarpoon
+    global Macro, g_AutoHarpoon, g_HarpoonEsp
 
     Macro.cycleEnabled := false
     Macro.phase := "OFF"
     g_AutoHarpoon.statusText := ""
+    HideArrowOverlay(g_HarpoonEsp)
     UpdateHarpoonSpearStatusUi()
     UpdateMacroStatus("OFF", "---", "---")
 }
@@ -75,13 +83,16 @@ SetAutoHarpoonStatus(msg) {
 }
 
 UpdateAutoHarpoonPhase() {
-    global Macro, g_AutoHarpoon, ROBLOX_INSTANCE, AUTO_HARPOON_SHOT_COOLDOWN_MS
+    global Macro, g_AutoHarpoon, g_HarpoonEsp, ROBLOX_INSTANCE, AUTO_HARPOON_SHOT_COOLDOWN_MS
 
-    if (!Macro.cycleEnabled || CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady())
+    if (!Macro.cycleEnabled || CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
+        HideArrowOverlay(g_HarpoonEsp)
         return
+    }
 
     try {
         if (ProcessHarpoonMinigame()) {
+            HideArrowOverlay(g_HarpoonEsp)
             SetAutoHarpoonStatus("Pulling hooked fish! [Shots:" g_AutoHarpoon.shotsFired "]")
             return
         }
@@ -90,7 +101,16 @@ UpdateAutoHarpoonPhase() {
         if (!IsObject(target)) {
             g_AutoHarpoon.prevFishAddr := 0
             g_AutoHarpoon.prevPos := ""
+            HideArrowOverlay(g_HarpoonEsp)
             SetAutoHarpoonStatus("Scanning roaming fish... [Shots:" g_AutoHarpoon.shotsFired "]")
+            return
+        }
+
+        if (!target.inRange) {
+            g_AutoHarpoon.prevFishAddr := 0
+            g_AutoHarpoon.prevPos := ""
+            RenderArrowOverlay(g_HarpoonEsp, target.pos, target.name)
+            SetAutoHarpoonStatus("Tracking " target.name " (" Round(target.dist) "m) [Out of range]")
             return
         }
 
@@ -100,11 +120,40 @@ UpdateAutoHarpoonPhase() {
             vp := target.vp
 
         screenPt := ViewportToScreen(vp[1], vp[2])
+        if (IsPointOverHotbar(screenPt[1], screenPt[2])) {
+            RenderArrowOverlay(g_HarpoonEsp, target.pos, target.name)
+            SetAutoHarpoonStatus("Blocked by hotbar: " target.name " (" Round(target.dist) "m)")
+            return
+        }
+
+        HideArrowOverlay(g_HarpoonEsp)
         SetAutoHarpoonStatus("Aiming " target.name " (" Round(target.dist) "m) [Shots:" g_AutoHarpoon.shotsFired "]")
         FireAutoHarpoonAt(screenPt[1], screenPt[2])
     } catch {
         g_AutoHarpoon.roamingAddr := 0
+        HideArrowOverlay(g_HarpoonEsp)
     }
+}
+
+IsPointOverHotbar(sx, sy) {
+    global ROBLOX_INSTANCE
+    wx := 0, wy := 0, ww := 0, wh := 0
+    WinGetClientPos(&wx, &wy, &ww, &wh, "ahk_exe " ROBLOX_INSTANCE)
+    if (wh > 0 && sy >= (wy + wh - 115))
+        return true
+    try {
+        hotbar := GetHotbarGui()
+        if (hotbar) {
+            for slot in ReadChildren(hotbar) {
+                if (ReadInstanceName(slot) != "ItemTemplate")
+                    continue
+                b := ReadGuiBounds(slot)
+                if (b && sx >= (wx + b.x - 8) && sx <= (wx + b.x + b.w + 8) && sy >= (wy + b.y - 8) && sy <= (wy + b.y + b.h + 8))
+                    return true
+            }
+        }
+    }
+    return false
 }
 
 FireAutoHarpoonAt(sx, sy) {
@@ -170,6 +219,8 @@ FindBestRoamingFishTarget() {
 
     best := ""
     bestScore := 999999.0
+    espBest := ""
+    espBestDist := 999999.0
     cx := viewport[1] * 0.5
     cy := viewport[2] * 0.5
 
@@ -184,6 +235,10 @@ FindBestRoamingFishTarget() {
             if (!IsObject(pos))
                 continue
             dist := IsObject(rootPos) ? Dist3D(rootPos, pos) : 0.0
+            if (dist < espBestDist) {
+                espBestDist := dist
+                espBest := { addr: fishModel, name: fishName, rarity: rarityName, pos: pos, dist: dist, vp: "", view: view, viewport: viewport, inRange: false }
+            }
             if (dist > AUTO_HARPOON_MAX_DIST)
                 continue
             vp := TryProjectRoamingPos(view, pos, viewport)
@@ -193,11 +248,11 @@ FindBestRoamingFishTarget() {
             score := (dist * 2.0) + (screenDist * 0.25)
             if (score < bestScore) {
                 bestScore := score
-                best := { addr: fishModel, name: fishName, rarity: rarityName, pos: pos, dist: dist, vp: vp, view: view, viewport: viewport }
+                best := { addr: fishModel, name: fishName, rarity: rarityName, pos: pos, dist: dist, vp: vp, view: view, viewport: viewport, inRange: true }
             }
         }
     }
-    return best
+    return IsObject(best) ? best : espBest
 }
 
 ReadRoamingFishPosition(fishModel) {
