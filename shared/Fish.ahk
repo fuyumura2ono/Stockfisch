@@ -1907,7 +1907,7 @@ ReadReelProgressSpeed(ctx) {
 
 ShouldAbortForReelMutation(ctx) {
     global Macro
-    static lastReel := 0, reelStartAt := 0, checkedAt := 0, lastAbort := false
+    static lastReel := 0, reelStartAt := 0, checkedAt := 0, decided := ""
 
     filter := GetTargetReelMutation()
     if (filter = "")
@@ -1922,28 +1922,30 @@ ShouldAbortForReelMutation(ctx) {
         lastReel := reel
         reelStartAt := now
         checkedAt := 0
-        lastAbort := false
+        decided := ""
     }
+    if (decided = "KEEP")
+        return false
+    if (decided = "SKIP")
+        return true
 
     ; Give the new reel 300ms to overwrite any previous fish's mutationIndicator text.
     if ((now - reelStartAt) < 300)
         return false
 
-    if (checkedAt && (now - checkedAt) < 120)
-        return lastAbort
+    if (checkedAt && (now - checkedAt) < 100)
+        return false
     checkedAt := now
 
     ; When "Hunt Only (<-50%)" is on, catch every normal fish with progress speed >= -50%.
     if (IsMutFilterHuntOnly()) {
         ps := ReadReelProgressSpeed(ctx)
         if (ps != "" && ps >= -50) {
-            lastAbort := false
+            decided := "KEEP"
             return false
         }
-        if (ps = "" && (now - reelStartAt) < 700) {
-            lastAbort := false
+        if (ps = "" && (now - reelStartAt) < 700)
             return false
-        }
     }
 
     tokens := []
@@ -1953,41 +1955,44 @@ ShouldAbortForReelMutation(ctx) {
             tokens.Push(t)
     }
     if (tokens.Length = 0) {
-        lastAbort := false
+        decided := "KEEP"
         return false
     }
 
-    ; Direct path confirmed from live UI: PlayerGui > over > mutationIndicator > mutationName (> mutationName).
+    ; Direct path: PlayerGui > over > mutationIndicator > mutationName (> mutationName).
     pg := FindPlayerGui()
     ind := pg ? FindChildPath(pg, ["over", "mutationIndicator"]) : 0
-    if (!ind || !ReadGuiObjectVisible(ind)) {
-        lastAbort := ((now - reelStartAt) >= 1200)
-        return lastAbort
-    }
-    lbl := FindChildByName(ind, "mutationName")
+    lbl := (ind && ReadGuiObjectVisible(ind)) ? FindChildByName(ind, "mutationName") : 0
     if (lbl && ReadClassName(lbl) != "TextLabel") {
         inner := FindChildByName(lbl, "mutationName")
         if (inner)
             lbl := inner
     }
+
     if (!lbl || !ReadGuiObjectVisible(lbl)) {
-        lastAbort := ((now - reelStartAt) >= 1200)
-        return lastAbort
+        if ((now - reelStartAt) >= 1200) {
+            decided := "SKIP"
+            return true
+        }
+        return false
     }
 
     txt := StrLower(Trim(RegExReplace(ReadGuiText(lbl), "<[^>]+>")))
     if (txt = "") {
-        lastAbort := ((now - reelStartAt) >= 1200)
-        return lastAbort
+        if ((now - reelStartAt) >= 1200) {
+            decided := "SKIP"
+            return true
+        }
+        return false
     }
 
     for tok in tokens {
         if (InStr(txt, tok)) {
-            lastAbort := false
+            decided := "KEEP"
             return false
         }
     }
-    lastAbort := true
+    decided := "SKIP"
     return true
 }
 
