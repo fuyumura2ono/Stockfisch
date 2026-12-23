@@ -79,7 +79,7 @@ LogBossDeepUiSnapshot(ctx, fishX, barX) {
         return
     lastAt := now
 
-    reel := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : 0
+    reel := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
     if (!reel)
         return
 
@@ -123,33 +123,36 @@ LogBossDeepUiSnapshot(ctx, fishX, barX) {
         e := stack.Pop()
         n := e.addr
         visited += 1
-        cls := ReadClassName(n)
-        if (InStr(cls, "UI") = 1)
+        try {
+            cls := ReadClassName(n)
+            if (InStr(cls, "UI") = 1)
+                continue
+            vis := (e.d = 0) ? 1 : (ReadGuiObjectVisible(n) ? 1 : 0)
+            p := ReadFramePosition(n)
+            s := ReadFrameSize(n)
+            px := IsReasonableGuiScale(p.X) ? Round(p.X, 3) : "?"
+            py := IsReasonableGuiScale(p.Y) ? Round(p.Y, 3) : "?"
+            sx := IsReasonableGuiScale(s.X) ? Round(s.X, 3) : "?"
+            sy := IsReasonableGuiScale(s.Y) ? Round(s.Y, 3) : "?"
+            txt := ""
+            if (cls = "TextLabel" || cls = "TextButton")
+                txt := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
+
+            qp := (IsNumber(px) ? Round(px * 20) : px) "," (IsNumber(py) ? Round(py * 20) : py)
+            sig := cls "|" vis "|" txt "|" qp "|" sx "x" sy
+            key := e.p "|" n
+            isCore := (e.p = "reel/bar/fish" || e.p = "reel/bar/playerbar" || e.p = "reel/bar/progress")
+            if (!isCore && (!lastState.Has(key) || lastState[key] != sig)) {
+                lastState[key] := sig
+                out .= "[+" dt "ms p=" prog " f=" (fishX != "" ? Round(fishX, 2) : "") " b=" (barX != "" ? Round(barX, 2) : "") "] " e.p " [" cls "] v=" vis " pos=(" px "," py ") sz=(" sx "," sy ")" (txt != "" ? " txt='" txt "'" : "") "`n"
+            }
+
+            if (e.d < 5 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "Folder" || cls = "ScrollingFrame")) {
+                for ch in ReadChildren(n)
+                    stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
+            }
+        } catch {
             continue
-        vis := (e.d = 0) ? 1 : (ReadGuiObjectVisible(n) ? 1 : 0)
-        p := ReadFramePosition(n)
-        s := ReadFrameSize(n)
-        px := IsReasonableGuiScale(p.X) ? Round(p.X, 3) : "?"
-        py := IsReasonableGuiScale(p.Y) ? Round(p.Y, 3) : "?"
-        sx := IsReasonableGuiScale(s.X) ? Round(s.X, 3) : "?"
-        sy := IsReasonableGuiScale(s.Y) ? Round(s.Y, 3) : "?"
-        txt := ""
-        if (cls = "TextLabel" || cls = "TextButton")
-            txt := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
-
-        ; Quantize positions so tiny fish/bar jitters don't spam the log.
-        qp := (IsNumber(px) ? Round(px * 20) : px) "," (IsNumber(py) ? Round(py * 20) : py)
-        sig := cls "|" vis "|" txt "|" qp "|" sx "x" sy
-        key := e.p "|" n
-        isCore := (e.p = "reel/bar/fish" || e.p = "reel/bar/playerbar" || e.p = "reel/bar/progress")
-        if (!isCore && (!lastState.Has(key) || lastState[key] != sig)) {
-            lastState[key] := sig
-            out .= "[+" dt "ms p=" prog " f=" (fishX != "" ? Round(fishX, 2) : "") " b=" (barX != "" ? Round(barX, 2) : "") "] " e.p " [" cls "] v=" vis " pos=(" px "," py ") sz=(" sx "," sy ")" (txt != "" ? " txt='" txt "'" : "") "`n"
-        }
-
-        if (e.d < 5 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "Folder" || cls = "ScrollingFrame")) {
-            for ch in ReadChildren(n)
-                stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
         }
     }
 
