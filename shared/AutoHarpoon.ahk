@@ -150,18 +150,19 @@ ProbeHarpoonReticleOnce() {
         if !DirExist(dir)
             DirCreate(dir)
         out := "=== HARPOON RETICLE SCAN " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`n"
-        for top in ReadChildren(pg) {
+        tops := ReadChildren(pg)
+        out .= "TOPS (" tops.Length "):`n"
+        for top in tops {
             tNm := ReadInstanceName(top)
+            tCls := ReadClassName(top)
+            vis := IsTopGuiVisible(top)
+            out .= "  " tNm " [" tCls "] vis=" (vis ? 1 : 0) " kids=" ReadChildren(top).Length "`n"
             tLow := StrLower(tNm)
-            if (tLow = "chat" || tLow = "bubblechat" || tLow = "freecam" || tLow = "topbar" || tLow = "backpack" || tLow = "hotbar")
+            if (!vis || tLow = "chat" || tLow = "bubblechat" || tLow = "freecam" || tLow = "topbar" || tLow = "backpack" || tLow = "hotbar" || tLow = "wiringgui")
                 continue
-            if (!IsTopGuiVisible(top))
-                continue
-            if (RegExMatch(tLow, "(crosshair|reticle|harpoon|aim|cursor|gun|scope|target|shoot)"))
-                out .= "TOP: " tNm " [" ReadClassName(top) "]`n"
             stack := [{ addr: top, p: tNm, d: 0 }]
             visited := 0
-            while (stack.Length && visited < 250) {
+            while (stack.Length && visited < 600) {
                 e := stack.Pop()
                 visited += 1
                 cls := ReadClassName(e.addr)
@@ -170,12 +171,13 @@ ProbeHarpoonReticleOnce() {
                 if (e.d > 0 && !ReadGuiObjectVisible(e.addr))
                     continue
                 nmLow := StrLower(ReadInstanceName(e.addr))
-                if (RegExMatch(nmLow, "(crosshair|reticle|harpoon|aim|cursor|dot|ring|hitmarker)")) {
-                    b := ReadGuiBounds(e.addr)
+                b := (cls = "ImageLabel" || cls = "ImageButton" || cls = "Frame" || cls = "ViewportFrame") ? ReadGuiBounds(e.addr) : 0
+                isSmall := b && b.w >= 6 && b.w <= 260 && b.h >= 6 && b.h <= 260
+                if (RegExMatch(nmLow, "(cross|retic|harp|aim|curs|dot|ring|hit|mark|target|lock|scope|spear|mouse|pointer|circle|center)") || (isSmall && !InStr(StrLower(e.p), "hud/"))) {
                     bs := b ? (" x=" Round(b.x) " y=" Round(b.y) " w=" Round(b.w) " h=" Round(b.h)) : ""
-                    out .= "  " e.p " [" cls "]" bs "`n"
+                    out .= "    " e.p " [" cls "]" bs "`n"
                 }
-                if (e.d < 4 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton")) {
+                if (e.d < 5 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton")) {
                     for ch in ReadChildren(e.addr)
                         stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
                 }
