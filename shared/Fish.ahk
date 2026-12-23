@@ -1917,46 +1917,63 @@ ShouldAbortForReelMutation(ctx) {
     if (tokens.Length = 0)
         return false
 
-    ; Read visible TextLabels inside reel (Mariana's / Abyssal Gauntlets reveal mutation here).
-    stack := [reel]
-    visited := 0
+    ; Scan visible PlayerGui ScreenGuis (Mariana's / Abyssal Gauntlets show mutation outside or inside reel).
+    pg := FindPlayerGui()
+    if (!pg)
+        return false
+    roots := []
+    for top in ReadChildren(pg) {
+        tLow := StrLower(ReadInstanceName(top))
+        if (tLow = "chat" || tLow = "bubblechat" || tLow = "freecam" || tLow = "topbar" || tLow = "backpack" || tLow = "hotbar")
+            continue
+        if (!IsTopGuiVisible(top))
+            continue
+        roots.Push({ addr: top, name: ReadInstanceName(top) })
+    }
+
     foundMutLabel := ""
-    while (stack.Length && visited < 120) {
-        node := stack.Pop()
-        visited += 1
-        cls := ReadClassName(node)
-        if (InStr(cls, "UI") = 1)
-            continue
-        if (node != reel && !ReadGuiObjectVisible(node))
-            continue
-        if (cls = "TextLabel" || cls = "TextButton") {
-            nm := ReadInstanceName(node)
-            txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
-            if (txt = "")
+    for rootObj in roots {
+        stack := [rootObj.addr]
+        visited := 0
+        while (stack.Length && visited < 220) {
+            node := stack.Pop()
+            visited += 1
+            cls := ReadClassName(node)
+            if (InStr(cls, "UI") = 1)
                 continue
-            key := nm ":" txt
-            if (!seenLabels.Has(key)) {
-                seenLabels[key] := 1
-                try {
-                    dir := APPDATA_DIR "\rod-data"
-                    if !DirExist(dir)
-                        DirCreate(dir)
-                    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " " nm " = " txt "`n", dir "\mutation_ui.log", "UTF-8")
+            if (node != rootObj.addr && !ReadGuiObjectVisible(node))
+                continue
+            if (cls = "TextLabel" || cls = "TextButton") {
+                nm := ReadInstanceName(node)
+                txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
+                if (txt = "" || StrLen(txt) > 80)
+                    continue
+                lowNm := StrLower(nm)
+                lowTxt := StrLower(txt)
+                if (rootObj.name = "reel" || InStr(lowNm, "mutat") || InStr(lowNm, "gauntlet") || InStr(lowNm, "reveal") || InStr(lowTxt, "mutat") || InStr(lowTxt, "hooked")) {
+                    key := rootObj.name "/" nm ":" txt
+                    if (!seenLabels.Has(key)) {
+                        seenLabels[key] := 1
+                        try {
+                            dir := APPDATA_DIR "\rod-data"
+                            if !DirExist(dir)
+                                DirCreate(dir)
+                            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " " rootObj.name "/" nm " = " txt "`n", dir "\mutation_ui.log", "UTF-8")
+                        }
+                    }
                 }
-            }
-            lowNm := StrLower(nm)
-            lowTxt := StrLower(txt)
-            if (InStr(lowNm, "mutat") || InStr(lowTxt, "mutation"))
-                foundMutLabel := lowTxt
-            for tok in tokens {
-                if (InStr(lowTxt, tok)) {
-                    decided := "KEEP"
-                    return false
+                if (InStr(lowNm, "mutat") || InStr(lowTxt, "mutation"))
+                    foundMutLabel := lowTxt
+                for tok in tokens {
+                    if (InStr(lowTxt, tok) && (rootObj.name = "reel" || InStr(lowNm, "mutat") || InStr(lowNm, "gauntlet") || InStr(lowNm, "reveal"))) {
+                        decided := "KEEP"
+                        return false
+                    }
                 }
+            } else if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel") {
+                for ch in ReadChildren(node)
+                    stack.Push(ch)
             }
-        } else if (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel") {
-            for ch in ReadChildren(node)
-                stack.Push(ch)
         }
     }
 
