@@ -16,6 +16,8 @@ global AUTO_HARPOON_ALT_START := 8.0
 global AUTO_HARPOON_ALT_STOP := 4.0
 global AUTO_HARPOON_YAW_START := 0.14
 global AUTO_HARPOON_YAW_STOP := 0.06
+global AUTO_HARPOON_WANDER_AFTER_MS := 60000
+global AUTO_HARPOON_WANDER_STUCK_MS := 10000
 global g_AutoHarpoon := CreateAutoHarpoonState()
 
 CreateAutoHarpoonState() {
@@ -33,6 +35,11 @@ CreateAutoHarpoonState() {
         moveDownHeld: false,
         turnLeftHeld: false,
         turnRightHeld: false,
+        lastHarpoonAt: 0,
+        wanderUntil: 0,
+        wanderNextTurnAt: 0,
+        wanderTurnUntil: 0,
+        wanderTurnDir: 0,
         statusText: ""
     }
 }
@@ -77,6 +84,7 @@ StartAutoHarpoonCycle() {
 
     EnsureRobloxForegroundCursor()
     g_AutoHarpoon := CreateAutoHarpoonState()
+    g_AutoHarpoon.lastHarpoonAt := A_TickCount
     Macro.cycleEnabled := true
     Macro.phase := "AUTO_HARPOON"
     SetAutoHarpoonStatus("Scanning roaming fish...")
@@ -206,35 +214,23 @@ UpdateAutoHarpoonAfkMovement(target) {
     SetAutoHarpoonMoveKey("moveForwardHeld", "w", wantForward)
     SetAutoHarpoonMoveKey("moveUpHeld", "e", wantUp)
     SetAutoHarpoonMoveKey("moveDownHeld", "q", wantDown)
-
-    LogAutoHarpoonAfkState(target, rootPos, dx, dy, dz, horizDist, fwdDot, rightDot, yawErr)
 }
 
-LogAutoHarpoonAfkState(target, rootPos, dx, dy, dz, horizDist, fwdDot, rightDot, yawErr) {
-    global APPDATA_DIR
-    static lastLogAt := 0
+UpdateAutoHarpoonWander() {
+    global g_AutoHarpoon
+
     now := A_TickCount
-    if ((now - lastLogAt) < 500)
-        return
-    lastLogAt := now
-    try {
-        dir := APPDATA_DIR "\rod-data"
-        if !DirExist(dir)
-            DirCreate(dir)
-        v := target.view
-        vs := ""
-        for i, n in v
-            vs .= (i > 1 ? "," : "") Round(n, 3)
-        line := FormatTime(, "HH:mm:ss") " fish=" target.name " inRange=" (target.inRange ? 1 : 0)
-            . " dist=" Round(target.dist, 1) " hDist=" Round(horizDist, 1)
-            . " root=(" Round(rootPos[1], 1) "," Round(rootPos[2], 1) "," Round(rootPos[3], 1) ")"
-            . " pos=(" Round(target.pos[1], 1) "," Round(target.pos[2], 1) "," Round(target.pos[3], 1) ")"
-            . " d=(" Round(dx, 1) "," Round(dy, 1) "," Round(dz, 1) ")"
-            . " fwd=" Round(fwdDot, 1) " right=" Round(rightDot, 1)
-            . " yaw=" Round(yawErr, 3) " keys=[" GetAutoHarpoonMoveTags() "]"
-            . " view=[" vs "]`n"
-        FileAppend(line, dir "\harpoon_afk.log", "UTF-8")
+    if (now >= g_AutoHarpoon.wanderNextTurnAt) {
+        g_AutoHarpoon.wanderTurnDir := Random(0, 1) ? 1 : -1
+        g_AutoHarpoon.wanderTurnUntil := now + Random(450, 1000)
+        g_AutoHarpoon.wanderNextTurnAt := now + Random(2500, 4500)
     }
+    turning := (now < g_AutoHarpoon.wanderTurnUntil)
+    SetAutoHarpoonMoveKey("moveForwardHeld", "w", true)
+    SetAutoHarpoonMoveKey("moveUpHeld", "e", false)
+    SetAutoHarpoonMoveKey("moveDownHeld", "q", false)
+    SetAutoHarpoonMoveKey("turnLeftHeld", "Left", turning && g_AutoHarpoon.wanderTurnDir < 0)
+    SetAutoHarpoonMoveKey("turnRightHeld", "Right", turning && g_AutoHarpoon.wanderTurnDir > 0)
 }
 
 SetAutoHarpoonStatus(msg) {
@@ -249,6 +245,7 @@ SetAutoHarpoonStatus(msg) {
 
 UpdateAutoHarpoonPhase() {
     global Macro, g_AutoHarpoon, g_HarpoonEsp, ROBLOX_INSTANCE, AUTO_HARPOON_SHOT_COOLDOWN_MS
+    global AUTO_HARPOON_WANDER_AFTER_MS, AUTO_HARPOON_WANDER_STUCK_MS
 
     if (!Macro.cycleEnabled || CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
         ReleaseAutoHarpoonMovement()
@@ -257,10 +254,20 @@ UpdateAutoHarpoonPhase() {
     }
 
     try {
+        now := A_TickCount
         if (ProcessHarpoonMinigame()) {
+            g_AutoHarpoon.lastHarpoonAt := now
+            g_AutoHarpoon.wanderUntil := 0
             ReleaseAutoHarpoonMovement()
             HideArrowOverlay(g_HarpoonEsp)
             SetAutoHarpoonStatus("Pulling hooked fish! [Shots:" g_AutoHarpoon.shotsFired "]")
+            return
+        }
+
+        if (IsAutoHarpoonAfkMoveEnabled() && now < g_AutoHarpoon.wanderUntil) {
+            HideArrowOverlay(g_HarpoonEsp)
+            UpdateAutoHarpoonWander()
+            SetAutoHarpoonStatus("Wandering (unstuck) [" GetAutoHarpoonMoveTags() "]")
             return
         }
 
@@ -268,9 +275,23 @@ UpdateAutoHarpoonPhase() {
         if (!IsObject(target)) {
             g_AutoHarpoon.prevFishAddr := 0
             g_AutoHarpoon.prevPos := ""
-            ReleaseAutoHarpoonMovement()
             HideArrowOverlay(g_HarpoonEsp)
-            SetAutoHarpoonStatus("Scanning roaming fish... [Shots:" g_AutoHarpoon.shotsFired "]")
+            if (IsAutoHarpoonAfkMoveEnabled() && (now - g_AutoHarpoon.lastHarpoonAt) >= AUTO_HARPOON_WANDER_AFTER_MS) {
+                UpdateAutoHarpoonWander()
+                SetAutoHarpoonStatus("Wandering (no fish 60s+) [" GetAutoHarpoonMoveTags() "]")
+            } else {
+                ReleaseAutoHarpoonMovement()
+                SetAutoHarpoonStatus("Scanning roaming fish... [Shots:" g_AutoHarpoon.shotsFired "]")
+            }
+            return
+        }
+
+        if (IsAutoHarpoonAfkMoveEnabled() && (now - g_AutoHarpoon.lastHarpoonAt) >= AUTO_HARPOON_WANDER_AFTER_MS) {
+            g_AutoHarpoon.wanderUntil := now + AUTO_HARPOON_WANDER_STUCK_MS
+            g_AutoHarpoon.lastHarpoonAt := now
+            HideArrowOverlay(g_HarpoonEsp)
+            UpdateAutoHarpoonWander()
+            SetAutoHarpoonStatus("Wandering (unstuck) [" GetAutoHarpoonMoveTags() "]")
             return
         }
 
