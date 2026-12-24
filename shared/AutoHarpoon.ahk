@@ -10,6 +10,10 @@ global AUTO_HARPOON_SHOT_COOLDOWN_MS := 600
 global AUTO_HARPOON_LEAD_SEC := 0.12
 global AUTO_HARPOON_MAX_LEAD_STUDS := 12.0
 global AUTO_HARPOON_VIEWPORT_MARGIN := 36
+global AUTO_HARPOON_SWIM_STOP_DIST := 95.0
+global AUTO_HARPOON_SWIM_RESUME_DIST := 115.0
+global AUTO_HARPOON_ALT_TOLERANCE := 4.5
+global AUTO_HARPOON_TURN_COOLDOWN_MS := 60
 global g_AutoHarpoon := CreateAutoHarpoonState()
 
 CreateAutoHarpoonState() {
@@ -22,6 +26,10 @@ CreateAutoHarpoonState() {
         prevAt: 0,
         crosshairGui: 0,
         crosshairFrame: 0,
+        moveForwardHeld: false,
+        moveUpHeld: false,
+        moveDownHeld: false,
+        lastTurnAt: 0,
         statusText: ""
     }
 }
@@ -29,6 +37,22 @@ CreateAutoHarpoonState() {
 IsAutoHarpoonRuntimeEnabled() {
     global MAIN
     return MAIN.Has("auto_harpoon_enabled") && MAIN["auto_harpoon_enabled"] ? true : false
+}
+
+IsAutoHarpoonAfkMoveEnabled() {
+    global USERPREFS
+    return USERPREFS.Has("auto_harpoon_afk_move") && USERPREFS["auto_harpoon_afk_move"] ? true : false
+}
+
+SetAutoHarpoonAfkMoveEnabled(enabled) {
+    global USERPREFS, SETTINGS
+
+    val := enabled ? 1 : 0
+    USERPREFS["auto_harpoon_afk_move"] := val
+    SETTINGS["user"]["auto_harpoon_afk_move"] := val
+    if (!val)
+        ReleaseAutoHarpoonMovement()
+    SaveSettingsFile()
 }
 
 GetAutoHarpoonFilter() {
@@ -66,12 +90,102 @@ global g_HarpoonEsp := {
 StopAutoHarpoonCycle() {
     global Macro, g_AutoHarpoon, g_HarpoonEsp
 
+    ReleaseAutoHarpoonMovement()
     Macro.cycleEnabled := false
     Macro.phase := "OFF"
     g_AutoHarpoon.statusText := ""
     HideArrowOverlay(g_HarpoonEsp)
     UpdateHarpoonSpearStatusUi()
     UpdateMacroStatus("OFF", "---", "---")
+}
+
+ReleaseAutoHarpoonMovement() {
+    global g_AutoHarpoon
+
+    if (g_AutoHarpoon.moveForwardHeld) {
+        Send("{w up}")
+        g_AutoHarpoon.moveForwardHeld := false
+    }
+    if (g_AutoHarpoon.moveUpHeld) {
+        Send("{e up}")
+        g_AutoHarpoon.moveUpHeld := false
+    }
+    if (g_AutoHarpoon.moveDownHeld) {
+        Send("{q up}")
+        g_AutoHarpoon.moveDownHeld := false
+    }
+}
+
+SetAutoHarpoonMoveKey(field, key, want) {
+    global g_AutoHarpoon
+
+    held := g_AutoHarpoon.%field%
+    if (want && !held) {
+        Send("{" key " down}")
+        g_AutoHarpoon.%field% := true
+    } else if (!want && held) {
+        Send("{" key " up}")
+        g_AutoHarpoon.%field% := false
+    }
+}
+
+UpdateAutoHarpoonAfkMovement(target) {
+    global g_AutoHarpoon, ROBLOX_INSTANCE
+    global AUTO_HARPOON_SWIM_STOP_DIST, AUTO_HARPOON_SWIM_RESUME_DIST
+    global AUTO_HARPOON_ALT_TOLERANCE, AUTO_HARPOON_TURN_COOLDOWN_MS
+
+    if (!IsAutoHarpoonAfkMoveEnabled()) {
+        ReleaseAutoHarpoonMovement()
+        return
+    }
+    rootPos := GetCharacterRootPosition()
+    if (!IsObject(rootPos) || !IsObject(target.view) || target.view.Length < 16) {
+        ReleaseAutoHarpoonMovement()
+        return
+    }
+
+    dx := target.pos[1] - rootPos[1]
+    dy := target.pos[2] - rootPos[2]
+    dz := target.pos[3] - rootPos[3]
+    horizDist := Sqrt(dx * dx + dz * dz)
+
+    v := target.view
+    fwdDot := dx * v[13] + dz * v[15]
+    rightDot := dx * v[1] + dz * v[3]
+    yawErr := DllCall("msvcrt\atan2", "Double", rightDot, "Double", fwdDot, "Double")
+
+    if (Abs(yawErr) > 0.14 && (A_TickCount - g_AutoHarpoon.lastTurnAt) >= AUTO_HARPOON_TURN_COOLDOWN_MS) {
+        stepX := Max(-90, Min(90, Round(yawErr * 160.0)))
+        if (stepX != 0) {
+            prevMode := A_CoordModeMouse
+            CoordMode("Mouse", "Screen")
+            try {
+                wx := 0, wy := 0, ww := 0, wh := 0
+                WinGetClientPos(&wx, &wy, &ww, &wh, "ahk_exe " ROBLOX_INSTANCE)
+                if (ww > 0 && wh > 0 && !target.inRange)
+                    MouseMove(Round(wx + ww * 0.5), Round(wy + wh * 0.5), 0)
+                Send("{RButton down}")
+                try {
+                    DllCall("mouse_event", "UInt", 0x0001, "Int", stepX, "Int", 0, "UInt", 0, "UPtr", 0)
+                    Sleep(10)
+                } finally {
+                    Send("{RButton up}")
+                }
+                g_AutoHarpoon.lastTurnAt := A_TickCount
+            } finally {
+                CoordMode("Mouse", prevMode)
+            }
+        }
+    }
+
+    distThresh := g_AutoHarpoon.moveForwardHeld ? AUTO_HARPOON_SWIM_STOP_DIST : AUTO_HARPOON_SWIM_RESUME_DIST
+    wantForward := (horizDist > distThresh) && (Abs(yawErr) < 1.05)
+    wantUp := (dy > AUTO_HARPOON_ALT_TOLERANCE)
+    wantDown := (dy < -AUTO_HARPOON_ALT_TOLERANCE)
+
+    SetAutoHarpoonMoveKey("moveForwardHeld", "w", wantForward)
+    SetAutoHarpoonMoveKey("moveUpHeld", "e", wantUp)
+    SetAutoHarpoonMoveKey("moveDownHeld", "q", wantDown)
 }
 
 SetAutoHarpoonStatus(msg) {
@@ -88,12 +202,14 @@ UpdateAutoHarpoonPhase() {
     global Macro, g_AutoHarpoon, g_HarpoonEsp, ROBLOX_INSTANCE, AUTO_HARPOON_SHOT_COOLDOWN_MS
 
     if (!Macro.cycleEnabled || CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
+        ReleaseAutoHarpoonMovement()
         HideArrowOverlay(g_HarpoonEsp)
         return
     }
 
     try {
         if (ProcessHarpoonMinigame()) {
+            ReleaseAutoHarpoonMovement()
             HideArrowOverlay(g_HarpoonEsp)
             SetAutoHarpoonStatus("Pulling hooked fish! [Shots:" g_AutoHarpoon.shotsFired "]")
             return
@@ -103,10 +219,13 @@ UpdateAutoHarpoonPhase() {
         if (!IsObject(target)) {
             g_AutoHarpoon.prevFishAddr := 0
             g_AutoHarpoon.prevPos := ""
+            ReleaseAutoHarpoonMovement()
             HideArrowOverlay(g_HarpoonEsp)
             SetAutoHarpoonStatus("Scanning roaming fish... [Shots:" g_AutoHarpoon.shotsFired "]")
             return
         }
+
+        UpdateAutoHarpoonAfkMovement(target)
 
         if (!target.inRange) {
             g_AutoHarpoon.prevFishAddr := 0
@@ -141,6 +260,7 @@ UpdateAutoHarpoonPhase() {
         ClickAutoHarpoon()
     } catch {
         g_AutoHarpoon.roamingAddr := 0
+        ReleaseAutoHarpoonMovement()
         HideArrowOverlay(g_HarpoonEsp)
     }
 }

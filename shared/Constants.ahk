@@ -354,7 +354,8 @@ GetDefaultSettings() {
         "mut_filter_hunt_only", 0,
         "altar_target_enchants", "",
         "altar_relic_name", "Enchant Relic",
-        "auto_harpoon_filter", ""
+        "auto_harpoon_filter", "",
+        "auto_harpoon_afk_move", 0
     )
 
     defaults["last_config"] := ""

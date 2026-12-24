@@ -391,7 +391,11 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
 
     spSw := MaterialSwitch(mg, 26, 615, IsSpearStabEnabled(), pal.surface, pal)
     spSw.OnEvent("Click", (ctrl, *) => SetSpearStabEnabled(ctrl.Value))
-    mg.AddText("x68 y616 w349 h18 c" pal.text " +Background" pal.surface, "Spear Auto-Stab (LMB / RMB)").SetFont("s9")
+    mg.AddText("x68 y616 w150 h18 c" pal.text " +Background" pal.surface, "Spear Auto-Stab").SetFont("s9")
+
+    hpAfkSw := MaterialSwitch(mg, 233, 615, IsAutoHarpoonAfkMoveEnabled(), pal.surface, pal)
+    hpAfkSw.OnEvent("Click", (ctrl, *) => SetAutoHarpoonAfkMoveEnabled(ctrl.Value))
+    mg.AddText("x275 y616 w201 h18 c" pal.text " +Background" pal.surface, "AFK Swim (W/Q/E)").SetFont("s9")
 
     HarpoonSpearStatusText := mg.AddText("x26 y641 w450 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
     HarpoonSpearStatusText.SetFont("s9 bold")
