@@ -10,8 +10,8 @@ global AUTO_HARPOON_SHOT_COOLDOWN_MS := 600
 global AUTO_HARPOON_LEAD_SEC := 0.12
 global AUTO_HARPOON_MAX_LEAD_STUDS := 12.0
 global AUTO_HARPOON_VIEWPORT_MARGIN := 36
-global AUTO_HARPOON_SWIM_STOP_DIST := 95.0
-global AUTO_HARPOON_SWIM_RESUME_DIST := 115.0
+global AUTO_HARPOON_SWIM_STOP_DIST := 25.0
+global AUTO_HARPOON_SWIM_RESUME_DIST := 40.0
 global AUTO_HARPOON_ALT_START := 8.0
 global AUTO_HARPOON_ALT_STOP := 4.0
 global AUTO_HARPOON_YAW_START := 0.14
@@ -106,23 +106,23 @@ ReleaseAutoHarpoonMovement() {
     global g_AutoHarpoon
 
     if (g_AutoHarpoon.moveForwardHeld) {
-        Send("{w up}")
+        SendInput("{w up}")
         g_AutoHarpoon.moveForwardHeld := false
     }
     if (g_AutoHarpoon.moveUpHeld) {
-        Send("{e up}")
+        SendInput("{e up}")
         g_AutoHarpoon.moveUpHeld := false
     }
     if (g_AutoHarpoon.moveDownHeld) {
-        Send("{q up}")
+        SendInput("{q up}")
         g_AutoHarpoon.moveDownHeld := false
     }
     if (g_AutoHarpoon.turnLeftHeld) {
-        Send("{Left up}")
+        SendInput("{Left up}")
         g_AutoHarpoon.turnLeftHeld := false
     }
     if (g_AutoHarpoon.turnRightHeld) {
-        Send("{Right up}")
+        SendInput("{Right up}")
         g_AutoHarpoon.turnRightHeld := false
     }
 }
@@ -132,10 +132,10 @@ SetAutoHarpoonMoveKey(field, key, want) {
 
     held := g_AutoHarpoon.%field%
     if (want && !held) {
-        Send("{" key " down}")
+        SendInput("{" key " down}")
         g_AutoHarpoon.%field% := true
     } else if (!want && held) {
-        Send("{" key " up}")
+        SendInput("{" key " up}")
         g_AutoHarpoon.%field% := false
     }
 }
@@ -178,8 +178,14 @@ UpdateAutoHarpoonAfkMovement(target) {
     horizDist := Sqrt(dx * dx + dz * dz)
 
     v := target.view
-    fwdDot := dx * v[13] + dz * v[15]
-    rightDot := dx * v[1] + dz * v[3]
+    fLen := Sqrt(v[13] * v[13] + v[15] * v[15])
+    rLen := Sqrt(v[1] * v[1] + v[3] * v[3])
+    fx := fLen > 0.001 ? v[13] / fLen : 0.0
+    fz := fLen > 0.001 ? v[15] / fLen : -1.0
+    rx := rLen > 0.001 ? v[1] / rLen : 1.0
+    rz := rLen > 0.001 ? v[3] / rLen : 0.0
+    fwdDot := dx * fx + dz * fz
+    rightDot := dx * rx + dz * rz
     yawErr := DllCall("msvcrt\atan2", "Double", rightDot, "Double", fwdDot, "Double")
 
     yawThreshRight := g_AutoHarpoon.turnRightHeld ? AUTO_HARPOON_YAW_STOP : AUTO_HARPOON_YAW_START
@@ -188,7 +194,7 @@ UpdateAutoHarpoonAfkMovement(target) {
     wantLeft := (yawErr < -yawThreshLeft)
 
     distThresh := g_AutoHarpoon.moveForwardHeld ? AUTO_HARPOON_SWIM_STOP_DIST : AUTO_HARPOON_SWIM_RESUME_DIST
-    wantForward := (horizDist > distThresh) && (Abs(yawErr) < 1.3)
+    wantForward := (horizDist > distThresh) && (Abs(yawErr) < 1.57)
 
     upThresh := g_AutoHarpoon.moveUpHeld ? AUTO_HARPOON_ALT_STOP : AUTO_HARPOON_ALT_START
     downThresh := g_AutoHarpoon.moveDownHeld ? AUTO_HARPOON_ALT_STOP : AUTO_HARPOON_ALT_START
@@ -200,6 +206,35 @@ UpdateAutoHarpoonAfkMovement(target) {
     SetAutoHarpoonMoveKey("moveForwardHeld", "w", wantForward)
     SetAutoHarpoonMoveKey("moveUpHeld", "e", wantUp)
     SetAutoHarpoonMoveKey("moveDownHeld", "q", wantDown)
+
+    LogAutoHarpoonAfkState(target, rootPos, dx, dy, dz, horizDist, fwdDot, rightDot, yawErr)
+}
+
+LogAutoHarpoonAfkState(target, rootPos, dx, dy, dz, horizDist, fwdDot, rightDot, yawErr) {
+    global APPDATA_DIR
+    static lastLogAt := 0
+    now := A_TickCount
+    if ((now - lastLogAt) < 500)
+        return
+    lastLogAt := now
+    try {
+        dir := APPDATA_DIR "\rod-data"
+        if !DirExist(dir)
+            DirCreate(dir)
+        v := target.view
+        vs := ""
+        for i, n in v
+            vs .= (i > 1 ? "," : "") Round(n, 3)
+        line := FormatTime(, "HH:mm:ss") " fish=" target.name " inRange=" (target.inRange ? 1 : 0)
+            . " dist=" Round(target.dist, 1) " hDist=" Round(horizDist, 1)
+            . " root=(" Round(rootPos[1], 1) "," Round(rootPos[2], 1) "," Round(rootPos[3], 1) ")"
+            . " pos=(" Round(target.pos[1], 1) "," Round(target.pos[2], 1) "," Round(target.pos[3], 1) ")"
+            . " d=(" Round(dx, 1) "," Round(dy, 1) "," Round(dz, 1) ")"
+            . " fwd=" Round(fwdDot, 1) " right=" Round(rightDot, 1)
+            . " yaw=" Round(yawErr, 3) " keys=[" GetAutoHarpoonMoveTags() "]"
+            . " view=[" vs "]`n"
+        FileAppend(line, dir "\harpoon_afk.log", "UTF-8")
+    }
 }
 
 SetAutoHarpoonStatus(msg) {
