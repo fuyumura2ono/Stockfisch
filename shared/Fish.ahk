@@ -3259,7 +3259,7 @@ class LullabyController {
     }
 
     Update(ctx := "") {
-        global MAIN
+        global USERPREFS
 
         ticker := GetMetronomeTicker()
         if (!ticker) {
