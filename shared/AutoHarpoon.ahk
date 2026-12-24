@@ -12,8 +12,10 @@ global AUTO_HARPOON_MAX_LEAD_STUDS := 12.0
 global AUTO_HARPOON_VIEWPORT_MARGIN := 36
 global AUTO_HARPOON_SWIM_STOP_DIST := 95.0
 global AUTO_HARPOON_SWIM_RESUME_DIST := 115.0
-global AUTO_HARPOON_ALT_TOLERANCE := 4.5
-global AUTO_HARPOON_TURN_COOLDOWN_MS := 60
+global AUTO_HARPOON_ALT_START := 8.0
+global AUTO_HARPOON_ALT_STOP := 4.0
+global AUTO_HARPOON_YAW_START := 0.14
+global AUTO_HARPOON_YAW_STOP := 0.06
 global g_AutoHarpoon := CreateAutoHarpoonState()
 
 CreateAutoHarpoonState() {
@@ -29,7 +31,8 @@ CreateAutoHarpoonState() {
         moveForwardHeld: false,
         moveUpHeld: false,
         moveDownHeld: false,
-        lastTurnAt: 0,
+        turnLeftHeld: false,
+        turnRightHeld: false,
         statusText: ""
     }
 }
@@ -114,6 +117,14 @@ ReleaseAutoHarpoonMovement() {
         Send("{q up}")
         g_AutoHarpoon.moveDownHeld := false
     }
+    if (g_AutoHarpoon.turnLeftHeld) {
+        Send("{Left up}")
+        g_AutoHarpoon.turnLeftHeld := false
+    }
+    if (g_AutoHarpoon.turnRightHeld) {
+        Send("{Right up}")
+        g_AutoHarpoon.turnRightHeld := false
+    }
 }
 
 SetAutoHarpoonMoveKey(field, key, want) {
@@ -129,10 +140,27 @@ SetAutoHarpoonMoveKey(field, key, want) {
     }
 }
 
+GetAutoHarpoonMoveTags() {
+    global g_AutoHarpoon
+    s := ""
+    if (g_AutoHarpoon.moveForwardHeld)
+        s .= "W"
+    if (g_AutoHarpoon.turnLeftHeld)
+        s .= "L"
+    if (g_AutoHarpoon.turnRightHeld)
+        s .= "R"
+    if (g_AutoHarpoon.moveUpHeld)
+        s .= "E"
+    if (g_AutoHarpoon.moveDownHeld)
+        s .= "Q"
+    return s
+}
+
 UpdateAutoHarpoonAfkMovement(target) {
-    global g_AutoHarpoon, ROBLOX_INSTANCE
+    global g_AutoHarpoon
     global AUTO_HARPOON_SWIM_STOP_DIST, AUTO_HARPOON_SWIM_RESUME_DIST
-    global AUTO_HARPOON_ALT_TOLERANCE, AUTO_HARPOON_TURN_COOLDOWN_MS
+    global AUTO_HARPOON_ALT_START, AUTO_HARPOON_ALT_STOP
+    global AUTO_HARPOON_YAW_START, AUTO_HARPOON_YAW_STOP
 
     if (!IsAutoHarpoonAfkMoveEnabled()) {
         ReleaseAutoHarpoonMovement()
@@ -154,35 +182,21 @@ UpdateAutoHarpoonAfkMovement(target) {
     rightDot := dx * v[1] + dz * v[3]
     yawErr := DllCall("msvcrt\atan2", "Double", rightDot, "Double", fwdDot, "Double")
 
-    if (Abs(yawErr) > 0.14 && (A_TickCount - g_AutoHarpoon.lastTurnAt) >= AUTO_HARPOON_TURN_COOLDOWN_MS) {
-        stepX := Max(-90, Min(90, Round(yawErr * 160.0)))
-        if (stepX != 0) {
-            prevMode := A_CoordModeMouse
-            CoordMode("Mouse", "Screen")
-            try {
-                wx := 0, wy := 0, ww := 0, wh := 0
-                WinGetClientPos(&wx, &wy, &ww, &wh, "ahk_exe " ROBLOX_INSTANCE)
-                if (ww > 0 && wh > 0 && !target.inRange)
-                    MouseMove(Round(wx + ww * 0.5), Round(wy + wh * 0.5), 0)
-                Send("{RButton down}")
-                try {
-                    DllCall("mouse_event", "UInt", 0x0001, "Int", stepX, "Int", 0, "UInt", 0, "UPtr", 0)
-                    Sleep(10)
-                } finally {
-                    Send("{RButton up}")
-                }
-                g_AutoHarpoon.lastTurnAt := A_TickCount
-            } finally {
-                CoordMode("Mouse", prevMode)
-            }
-        }
-    }
+    yawThreshRight := g_AutoHarpoon.turnRightHeld ? AUTO_HARPOON_YAW_STOP : AUTO_HARPOON_YAW_START
+    yawThreshLeft := g_AutoHarpoon.turnLeftHeld ? AUTO_HARPOON_YAW_STOP : AUTO_HARPOON_YAW_START
+    wantRight := (yawErr > yawThreshRight)
+    wantLeft := (yawErr < -yawThreshLeft)
 
     distThresh := g_AutoHarpoon.moveForwardHeld ? AUTO_HARPOON_SWIM_STOP_DIST : AUTO_HARPOON_SWIM_RESUME_DIST
-    wantForward := (horizDist > distThresh) && (Abs(yawErr) < 1.05)
-    wantUp := (dy > AUTO_HARPOON_ALT_TOLERANCE)
-    wantDown := (dy < -AUTO_HARPOON_ALT_TOLERANCE)
+    wantForward := (horizDist > distThresh) && (Abs(yawErr) < 1.3)
 
+    upThresh := g_AutoHarpoon.moveUpHeld ? AUTO_HARPOON_ALT_STOP : AUTO_HARPOON_ALT_START
+    downThresh := g_AutoHarpoon.moveDownHeld ? AUTO_HARPOON_ALT_STOP : AUTO_HARPOON_ALT_START
+    wantUp := (dy > upThresh)
+    wantDown := (dy < -downThresh)
+
+    SetAutoHarpoonMoveKey("turnLeftHeld", "Left", wantLeft)
+    SetAutoHarpoonMoveKey("turnRightHeld", "Right", wantRight)
     SetAutoHarpoonMoveKey("moveForwardHeld", "w", wantForward)
     SetAutoHarpoonMoveKey("moveUpHeld", "e", wantUp)
     SetAutoHarpoonMoveKey("moveDownHeld", "q", wantDown)
@@ -231,7 +245,8 @@ UpdateAutoHarpoonPhase() {
             g_AutoHarpoon.prevFishAddr := 0
             g_AutoHarpoon.prevPos := ""
             RenderArrowOverlay(g_HarpoonEsp, target.pos, target.name)
-            SetAutoHarpoonStatus("Tracking " target.name " (" Round(target.dist) "m) [Out of range]")
+            mv := GetAutoHarpoonMoveTags()
+            SetAutoHarpoonStatus("Tracking " target.name " (" Round(target.dist) "m)" (mv != "" ? " [" mv "]" : " [Out of range]"))
             return
         }
 
