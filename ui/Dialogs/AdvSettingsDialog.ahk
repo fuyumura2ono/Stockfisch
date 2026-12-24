@@ -69,7 +69,7 @@ GetAdvSettingsGui() {
     mg.AddText("x68 y224 w130 h19 c" pal.text " +Background" pal.surface, "Cast on Timeout").SetFont("s9")
     SaveCastBtn := button(mg, "Save", 296, 220, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
-    MaterialCard(mg, 12, 262, 400, 172, "Fishing", pal)
+    MaterialCard(mg, 12, 262, 400, 144, "Fishing", pal)
 
     mg.AddText("x26 y290 w150 h19 c" pal.text " +Background" pal.surface, "Fishing Action Delay").SetFont("s9")
     AddHelpBadge(mg, 196, 291, "Fishing Action Delay", "Minimum time between hold and release state changes during the reel minigame.", pal)
@@ -83,9 +83,7 @@ GetAdvSettingsGui() {
     AddHelpBadge(mg, 196, 345, "Shake Interval", "Milliseconds between shake inputs while waiting for a bite.", pal)
     ShakeInterval := AddMaterialEdit(mg, 284, 341, 112, 21, "", "", pal, pal.surface)
 
-    mg.AddText("x26 y371 w150 h19 c" pal.text " +Background" pal.surface, "Lullaby Mode").SetFont("s9")
-    LullabyMode := mg.AddDDL("x284 y369 w112 h100", ["Prismatic/Serenity", "Quickening", "Strenghtening", "Resistant", "Fortuitous"])
-    SaveFishBtn := button(mg, "Save", 296, 400, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    SaveFishBtn := button(mg, "Save", 296, 372, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
     MainTab.UseTab(2)
     MaterialCard(mg, 12, 50, 400, 170, "Sovereign Recharge", pal)
@@ -145,9 +143,6 @@ GetAdvSettingsGui() {
         FishingActionDelay.Value := MAIN["fishing_action_delay_ms"]
         CompletionThreshold.Value := Format("{:.1f}", MAIN["completion_threshold"]) "%"
         ShakeInterval.Value := MAIN["shake_interval_ms"]
-        try ControlChooseString(USERPREFS["lullaby_mode"], LullabyMode)
-        catch
-            LullabyMode.Choose(1)
 
         RechargeEnabled.Value := MAIN["sovereign_recharge_enabled"]
         RechargeRelicDdl.Choose(GetSovereignRechargeRelic())
@@ -246,9 +241,6 @@ GetAdvSettingsGui() {
             MAIN["completion_threshold"] := v
             SETTINGS["main"]["completion_threshold"] := v
         }
-
-        USERPREFS["lullaby_mode"] := LullabyMode.Text
-        SETTINGS["user"]["lullaby_mode"] := LullabyMode.Text
 
         PersistMainSettings()
         LoadAdvFields()
