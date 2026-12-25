@@ -3370,18 +3370,21 @@ DetectLullabyMode(metronome := 0) {
 ; guard matters because spamming while the needle sits in the window kept firing
 ; clicks as it swept on past the angle, costing progress.
 class LullabyController {
-    static CLICK_HOLD_MS := 30
-    static MAX_STEER_HOLD_MS := 850
+    static CLICK_HOLD_MS := 45
+    static CENTER_HOLD_MS := 320
+    static MAX_STEER_HOLD_MS := 650
 
     clickedThisPass := false
     holdingRight := false
     holdStartedAt := 0
+    targetHoldMs := 320
 
     Reset() {
         ReleaseMouse(true)
         this.clickedThisPass := false
         this.holdingRight := false
         this.holdStartedAt := 0
+        this.targetHoldMs := LullabyController.CENTER_HOLD_MS
     }
 
     Update(ctx := "") {
@@ -3400,7 +3403,6 @@ class LullabyController {
         g_LiveModeNote := "Lullaby: " mode
         inWindow := LullabyInAnyWindow(rotation, LullabyWindowsFor(mode))
 
-        ; Read fish/bar so a beat press can hold right to steer toward the fish.
         fishX := "", barX := ""
         try {
             if (!ctx)
@@ -3413,8 +3415,9 @@ class LullabyController {
 
         if (this.holdingRight) {
             now := A_TickCount
-            arrived := (fishX != "" && barX != "" && barX >= fishX + 0.06)
-            timedOut := ((now - this.holdStartedAt) >= LullabyController.MAX_STEER_HOLD_MS)
+            elapsed := now - this.holdStartedAt
+            arrived := (fishX != "" && barX != "" && elapsed >= LullabyController.CENTER_HOLD_MS && barX >= fishX + 0.06)
+            timedOut := (elapsed >= this.targetHoldMs)
             newSlice := (inWindow && !this.clickedThisPass)
             if (arrived || timedOut || newSlice) {
                 ReleaseMouse(true)
@@ -3431,19 +3434,34 @@ class LullabyController {
         if (this.clickedThisPass)
             return
 
-        ; Hold when centered on or left of the fish so the bar stays in the middle.
-        needRight := (fishX = "" || barX = "" || barX <= fishX + 0.02)
-        if (needRight) {
-            ApplyMouseButtonState("LButton", true)
-            this.holdingRight := true
-            this.holdStartedAt := A_TickCount
+        ; Profile copied from manual Lullaby log:
+        ;   fish right  -> long hold (420..650ms) until bar catches up
+        ;   centered    -> ~320ms hold keeps bar dead-locked at middle
+        ;   fish left   -> short 45ms tap lets bar drift left
+        if (fishX = "" || barX = "") {
+            holdMs := LullabyController.CENTER_HOLD_MS
         } else {
+            err := fishX - barX
+            if (err > 0.03)
+                holdMs := Min(LullabyController.MAX_STEER_HOLD_MS, Round(360 + err * 1200))
+            else if (err >= -0.03)
+                holdMs := LullabyController.CENTER_HOLD_MS
+            else
+                holdMs := LullabyController.CLICK_HOLD_MS
+        }
+
+        if (holdMs <= LullabyController.CLICK_HOLD_MS) {
             try {
                 ApplyMouseButtonState("LButton", true)
-                Sleep(LullabyController.CLICK_HOLD_MS)
+                Sleep(holdMs)
             } finally {
                 ReleaseMouse(true)
             }
+        } else {
+            ApplyMouseButtonState("LButton", true)
+            this.holdingRight := true
+            this.holdStartedAt := A_TickCount
+            this.targetHoldMs := holdMs
         }
 
         this.clickedThisPass := true

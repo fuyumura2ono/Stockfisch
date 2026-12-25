@@ -49,63 +49,8 @@ ToggleBossDeepLog(btn := "") {
             FileAppend("`n=== DEEP LOG ARMED " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`n", dir "\boss_deep_ui.log", "UTF-8")
         }
         SetTimer(PollBossDeepLogStandalone, 150)
-        SetTimer(PollLullabyManualLog, 25)
     } else {
         SetTimer(PollBossDeepLogStandalone, 0)
-        SetTimer(PollLullabyManualLog, 0)
-    }
-}
-
-PollLullabyManualLog() {
-    global g_BossDeepLogEnabled, APPDATA_DIR, OFFSETS, ROD
-    static lastReel := 0, startAt := 0
-
-    if (!g_BossDeepLogEnabled || !IsMemoryReady())
-        return
-    try {
-        metro := GetMetronome()
-        ticker := GetMetronomeTicker(metro)
-        if (!ticker || !ReadGuiObjectVisible(ticker))
-            return
-
-        now := A_TickCount
-        reel := GetReelGui()
-        dir := APPDATA_DIR "\rod-data"
-        if !DirExist(dir)
-            DirCreate(dir)
-        path := dir "\lullaby_manual.log"
-
-        out := ""
-        if (reel != lastReel) {
-            lastReel := reel
-            startAt := now
-            out .= "`n=== LULLABY MANUAL " FormatTime(, "yyyy-MM-dd HH:mm:ss") " rod='" ROD "' ===`n"
-            out .= "dt_ms,prog,mode,secCount,sec1Img,rot,inWin,lmb,fishX,barX,barW,ps`n"
-        }
-
-        ctx := GetReelBarContext()
-        prog := GetFishingCompletionPercent()
-        mode := DetectLullabyMode(metro)
-        rot := ReadFrameRotation(ticker)
-        inWin := LullabyInAnyWindow(rot, LullabyWindowsFor(mode)) ? 1 : 0
-        lmb := GetKeyState("LButton", "P") ? 1 : 0
-        fx := (ctx && ctx.fish) ? Round(ReadFramePosition(ctx.fish).X, 4) : ""
-        bx := (ctx && ctx.playerbar) ? Round(ReadFramePosition(ctx.playerbar).X, 4) : ""
-        bw := (ctx && ctx.playerbar) ? Round(ReadFrameSize(ctx.playerbar).X, 4) : ""
-        ps := ctx ? ReadReelProgressSpeed(ctx) : ""
-
-        secCount := 0, sec1Img := ""
-        for ch in ReadChildren(metro) {
-            nm := ReadInstanceName(ch)
-            if (RegExMatch(nm, "^Section\d+$") && ReadGuiObjectVisible(ch)) {
-                secCount += 1
-                if (nm = "Section1" && OFFSETS.Has("Image"))
-                    try sec1Img := ReadPropertyString(ch, ["Image"])
-            }
-        }
-
-        out .= (now - startAt) "," (prog != "" ? Round(prog, 2) : "") "," mode "," secCount "," sec1Img "," (rot != "" ? Round(rot, 2) : "") "," inWin "," lmb "," fx "," bx "," bw "," ps "`n"
-        FileAppend(out, path, "UTF-8")
     }
 }
 
