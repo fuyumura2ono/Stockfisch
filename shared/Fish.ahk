@@ -3416,10 +3416,11 @@ class LullabyController {
         if (this.holdingRight) {
             now := A_TickCount
             elapsed := now - this.holdStartedAt
-            arrived := (fishX != "" && barX != "" && elapsed >= LullabyController.CENTER_HOLD_MS && barX >= fishX + 0.06)
-            timedOut := (elapsed >= this.targetHoldMs)
+            ; Never drop the hold early while bar is still below fishX.
+            caughtUp := (fishX != "" && barX != "" && barX >= fishX + 0.05 && elapsed >= 260)
+            timedOut := (elapsed >= LullabyController.MAX_STEER_HOLD_MS)
             newSlice := (inWindow && !this.clickedThisPass)
-            if (arrived || timedOut || newSlice) {
+            if (caughtUp || timedOut || newSlice) {
                 ReleaseMouse(true)
                 this.holdingRight := false
             }
@@ -3434,26 +3435,12 @@ class LullabyController {
         if (this.clickedThisPass)
             return
 
-        ; Profile copied from manual Lullaby log:
-        ;   fish right  -> long hold (420..650ms) until bar catches up
-        ;   centered    -> ~320ms hold keeps bar dead-locked at middle
-        ;   fish left   -> short 45ms tap lets bar drift left
-        if (fishX = "" || barX = "") {
-            holdMs := LullabyController.CENTER_HOLD_MS
-        } else {
-            err := fishX - barX
-            if (err > 0.03)
-                holdMs := Min(LullabyController.MAX_STEER_HOLD_MS, Round(360 + err * 1200))
-            else if (err >= -0.03)
-                holdMs := LullabyController.CENTER_HOLD_MS
-            else
-                holdMs := LullabyController.CLICK_HOLD_MS
-        }
-
-        if (holdMs <= LullabyController.CLICK_HOLD_MS) {
+        ; Short tap only when bar is clearly right of fish; otherwise hold dynamically
+        ; past the white slice until bar catches up to fishX (or next beat / 650ms cap).
+        if (fishX != "" && barX != "" && barX > fishX + 0.05) {
             try {
                 ApplyMouseButtonState("LButton", true)
-                Sleep(holdMs)
+                Sleep(LullabyController.CLICK_HOLD_MS)
             } finally {
                 ReleaseMouse(true)
             }
@@ -3461,7 +3448,7 @@ class LullabyController {
             ApplyMouseButtonState("LButton", true)
             this.holdingRight := true
             this.holdStartedAt := A_TickCount
-            this.targetHoldMs := holdMs
+            this.targetHoldMs := LullabyController.MAX_STEER_HOLD_MS
         }
 
         this.clickedThisPass := true
