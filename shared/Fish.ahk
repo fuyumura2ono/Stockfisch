@@ -411,6 +411,8 @@ CreateControllerForRod(rodName) {
         return StellarwaveController()
     if (IsHalibutRodText(rodName))
         return HalibutController()
+    if (IsNevermoorRodText(rodName))
+        return NevermoorController()
     return FishingController()
 }
 
@@ -2116,13 +2118,19 @@ class FishingController {
         if (this.__Class = "HalibutController") {
             hazardX := (ctx && ctx.bar) ? GetHalibutHazardX(ctx) : ""
             halTarget := ResolveHalibutTargetX(rawFishPos, hazardX, ctx, this)
+            mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "HALIBUT" : "NORM"
+        } else if (this.__Class = "NevermoorController") {
+            icicleX := GetNevermoorIcicleX(ctx)
+            halTarget := ResolveHalibutTargetX(rawFishPos, icicleX, ctx, this)
+            mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "NEVERMOOR" : "NORM"
         } else if (this.__Class = "FishingController") {
             halTarget := ResolveHalibutFallbackTarget(this, ctx, rawFishPos)
+            mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "HALIBUT" : "NORM"
         } else {
             halTarget := rawFishPos
+            mode := "NORM"
         }
 
-        mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "HALIBUT" : "NORM"
         return { pos: halTarget, mode: mode, isDodging: false }
     }
 
@@ -3038,6 +3046,71 @@ class HalibutController extends FishingController {
 
         hazardX := GetHalibutHazardX(ctx)
         return ResolveHalibutTargetX(fishX, hazardX, ctx, this)
+    }
+}
+
+GetNevermoorIcicleX(ctx) {
+    global Macro
+    static MIN_BAR_X := -0.05
+    static MAX_BAR_X := 1.05
+
+    reel := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
+    if (!reel)
+        return ""
+
+    container := FindChildByName(reel, "icicleContainer")
+    if (!container || !ReadGuiObjectVisible(container))
+        return ""
+
+    barBottom := 99999
+    if (ctx && ctx.bar) {
+        bb := ReadGuiBounds(ctx.bar)
+        if (bb)
+            barBottom := bb.y + bb.h + 120
+    }
+
+    bestX := ""
+    bestScore := -999999.0
+    for ch in ReadChildren(container) {
+        nm := StrLower(ReadInstanceName(ch))
+        if (!InStr(nm, "icicle"))
+            continue
+        if (!ReadGuiObjectVisible(ch))
+            continue
+        pos := ReadFramePosition(ch)
+        if (!IsReasonableGuiScale(pos.X) || pos.X < MIN_BAR_X || pos.X > MAX_BAR_X)
+            continue
+
+        b := ReadGuiBounds(ch)
+        tipY := b ? (b.y + b.h) : 0
+        if (b && tipY > barBottom)
+            continue
+
+        ; Massive icicle (wider than normal 0.100) gives +100% progress, so always prioritize it.
+        sz := ReadFrameSize(ch)
+        isMassive := (IsReasonableGuiScale(sz.X) && sz.X >= 0.16)
+        score := tipY + (isMassive ? 100000.0 : 0.0)
+        if (score > bestScore) {
+            bestScore := score
+            bestX := pos.X
+        }
+    }
+    return bestX
+}
+
+; Rod of the Nevermoor spawns falling Icicle frames in reel > icicleContainer.
+; Shift playerbar just enough to catch the lowest (or Massive) icicle while staying on fish.
+class NevermoorController extends FishingController {
+    GetFishPosition(ctx := "") {
+        if (ctx = "")
+            ctx := GetReelBarContext()
+
+        fishX := super.GetFishPosition(ctx)
+        if (!ctx || !ctx.bar)
+            return fishX
+
+        icicleX := GetNevermoorIcicleX(ctx)
+        return ResolveHalibutTargetX(fishX, icicleX, ctx, this)
     }
 }
 
