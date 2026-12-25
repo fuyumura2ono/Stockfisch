@@ -637,5 +637,12 @@ GetBuiltInThemes() {
         "border_color", "5c353d"
     )
 
+    themes["Madoka"] := Map(
+        "accent_color", "b07cff",
+        "bg_color", "140e1f",
+        "text_color", "f5effc",
+        "border_color", "432f63"
+    )
+
     return themes
 }

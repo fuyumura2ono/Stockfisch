@@ -41,7 +41,8 @@ GetGui() {
     global g_ThemeBgPic := 0, g_ThemeBgBmp := 0
     static themeBgMap := Map(
         "Toradora", "images\toradora_bg.png",
-        "Toradora Classic", "images\toradora_classic_bg.png"
+        "Toradora Classic", "images\toradora_classic_bg.png",
+        "Madoka", "images\madoka_bg.png"
     )
     curTheme := SETTINGS.Has("last_theme") ? SETTINGS["last_theme"] : ""
     if (themeBgMap.Has(curTheme)) {
