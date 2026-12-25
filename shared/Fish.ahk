@@ -3317,6 +3317,29 @@ LullabyInAnyWindow(rotation, windows) {
     return false
 }
 
+; Auto-detect Lullaby buff from reel > bar > Details > Metronome > Section1 image ID.
+; Falls back to the saved dropdown mode for unmapped IDs.
+DetectLullabyMode(metronome := 0) {
+    global OFFSETS, USERPREFS
+    static ID_TO_MODE := Map(
+        "138390172276836", "Fortuitous",
+        "95661750144510", "Strengthening"
+    )
+
+    if (OFFSETS.Has("Image")) {
+        try {
+            metronome := metronome ? metronome : GetMetronome()
+            sec := metronome ? FindChildByName(metronome, "Section1") : 0
+            if (sec) {
+                img := ReadPropertyString(sec, ["Image"])
+                if (RegExMatch(img, "(\d+)", &m) && ID_TO_MODE.Has(m[1]))
+                    return ID_TO_MODE[m[1]]
+            }
+        }
+    }
+    return USERPREFS["lullaby_mode"]
+}
+
 ; Lullaby rod controller: instead of PID-balancing a playerbar, it clicks once
 ; per pass through the active buff's scoring window(s). The single-click-per-pass
 ; guard matters because spamming while the needle sits in the window kept firing
@@ -3334,14 +3357,16 @@ class LullabyController {
     Update(ctx := "") {
         global USERPREFS
 
-        ticker := GetMetronomeTicker()
+        metronome := GetMetronome()
+        ticker := GetMetronomeTicker(metronome)
         if (!ticker) {
             this.clickedThisPass := false
             return
         }
 
         rotation := ReadFrameRotation(ticker)
-        if (!LullabyInAnyWindow(rotation, LullabyWindowsFor(USERPREFS["lullaby_mode"]))) {
+        mode := DetectLullabyMode(metronome)
+        if (!LullabyInAnyWindow(rotation, LullabyWindowsFor(mode))) {
             ; Needle is outside every window -- arm the next pass.
             this.clickedThisPass := false
             return
