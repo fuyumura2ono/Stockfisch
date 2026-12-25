@@ -403,7 +403,7 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     mg.AddText("x26 y660 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Separate names or rarities with commas. Leave blank for all.").SetFont("s8")
 
     MaterialCard(mg, 12, 689, 480, 90, "Rod Data Collector (JSON)", pal)
-    bossLogBtn := button(mg, IsBossDeepLogEnabled() ? "Boss Log: ON" : "Boss Log: OFF", 347, 692, {w: 129, h: 20, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 8})
+    bossLogBtn := button(mg, IsBossDeepLogEnabled() ? "Deep Log: ON" : "Deep Log: OFF", 347, 692, {w: 129, h: 20, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 8})
     bossLogBtn.OnEvent("Click", (*) => ToggleBossDeepLog(bossLogBtn))
     recSw := MaterialSwitch(mg, 26, 714, IsRodRecorderEnabled(), pal.surface, pal)
     recSw.OnEvent("Click", (ctrl, *) => SetRodRecorderEnabled(ctrl.Value))

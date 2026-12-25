@@ -40,13 +40,13 @@ ToggleBossDeepLog(btn := "") {
     global g_BossDeepLogEnabled, APPDATA_DIR
     g_BossDeepLogEnabled := !g_BossDeepLogEnabled
     if (IsObject(btn) && btn.HasOwnProp("ctrl"))
-        try btn.ctrl.Value := g_BossDeepLogEnabled ? "Boss Log: ON" : "Boss Log: OFF"
+        try btn.ctrl.Value := g_BossDeepLogEnabled ? "Deep Log: ON" : "Deep Log: OFF"
     if (g_BossDeepLogEnabled) {
         try {
             dir := APPDATA_DIR "\rod-data"
             if !DirExist(dir)
                 DirCreate(dir)
-            FileAppend("`n=== BOSS LOG ARMED " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`n", dir "\boss_deep_ui.log", "UTF-8")
+            FileAppend("`n=== DEEP LOG ARMED " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`n", dir "\boss_deep_ui.log", "UTF-8")
         }
         SetTimer(PollBossDeepLogStandalone, 150)
     } else {
@@ -122,51 +122,64 @@ LogBossDeepUiSnapshot(ctx, fishX, barX) {
         e := stack.Pop()
         n := e.addr
         visited += 1
-        try {
-            cls := ReadClassName(n)
-            isGui := (cls != "Folder" && InStr(cls, "UI") != 1)
-            vis := (e.d = 0 || !isGui) ? 1 : (ReadGuiObjectVisible(n) ? 1 : 0)
-            px := "", py := "", sx := "", sy := "", abStr := "", rotStr := "", txt := "", img := ""
-            if (isGui) {
+        cls := ""
+        try cls := ReadClassName(n)
+        isGui := (cls != "" && cls != "ScreenGui" && cls != "Folder" && InStr(cls, "UI") != 1)
+        vis := 1
+        if (e.d > 0 && isGui) {
+            try vis := ReadGuiObjectVisible(n) ? 1 : 0
+        }
+        px := "", py := "", sx := "", sy := "", abStr := "", rotStr := "", txt := "", img := ""
+        if (isGui) {
+            try {
                 p := ReadFramePosition(n)
-                s := ReadFrameSize(n)
                 px := IsReasonableGuiScale(p.X) ? Round(p.X, 3) : "?"
                 py := IsReasonableGuiScale(p.Y) ? Round(p.Y, 3) : "?"
+            }
+            try {
+                s := ReadFrameSize(n)
                 sx := IsReasonableGuiScale(s.X) ? Round(s.X, 3) : "?"
                 sy := IsReasonableGuiScale(s.Y) ? Round(s.Y, 3) : "?"
+            }
+            try {
                 b := ReadGuiBounds(n)
                 if (b)
                     abStr := " abs=(" Round(b.x) "," Round(b.y) "," Round(b.w) "x" Round(b.h) ")"
+            }
+            try {
                 if (OFFSETS.Has("FrameRotation")) {
                     rot := ReadFrameRotation(n)
                     if (rot != "" && Abs(rot) > 0.01)
                         rotStr := " rot=" Round(rot, 1)
                 }
+            }
+            try {
                 if (cls = "TextLabel" || cls = "TextButton")
                     txt := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
-                if ((cls = "ImageLabel" || cls = "ImageButton") && OFFSETS.Has("Image")) {
-                    try img := ReadPropertyString(n, ["Image"])
-                }
             }
-
-            qp := (IsNumber(px) ? Round(px * 40) : px) "," (IsNumber(py) ? Round(py * 40) : py)
-            sig := cls "|" vis "|" txt "|" img "|" qp "|" sx "x" sy "|" abStr "|" rotStr
-            key := e.p "|" n
-            isCore := (e.p = "reel/bar/fish" || e.p = "reel/bar/playerbar" || e.p = "reel/bar/progress")
-            if (!isCore && (!lastState.Has(key) || lastState[key] != sig)) {
-                lastState[key] := sig
-                out .= "[+" dt "ms p=" prog " f=" (fishX != "" ? Round(fishX, 2) : "") " b=" (barX != "" ? Round(barX, 2) : "") "] " e.p " [" cls "] v=" vis
-                    . (isGui ? " pos=(" px "," py ") sz=(" sx "," sy ")" abStr rotStr : "")
-                    . (txt != "" ? " txt='" txt "'" : "")
-                    . (img != "" ? " img='" img "'" : "") "`n"
+            try {
+                if ((cls = "ImageLabel" || cls = "ImageButton") && OFFSETS.Has("Image"))
+                    img := ReadPropertyString(n, ["Image"])
             }
+        }
 
-            if (e.d < 8) {
+        qp := (IsNumber(px) ? Round(px * 40) : px) "," (IsNumber(py) ? Round(py * 40) : py)
+        sig := cls "|" vis "|" txt "|" img "|" qp "|" sx "x" sy "|" abStr "|" rotStr
+        key := e.p "|" n
+        isCore := (e.p = "reel/bar/fish" || e.p = "reel/bar/playerbar" || e.p = "reel/bar/progress")
+        if (!isCore && (!lastState.Has(key) || lastState[key] != sig)) {
+            lastState[key] := sig
+            out .= "[+" dt "ms p=" prog " f=" (fishX != "" ? Round(fishX, 2) : "") " b=" (barX != "" ? Round(barX, 2) : "") "] " e.p " [" cls "] v=" vis
+                . (isGui ? " pos=(" px "," py ") sz=(" sx "," sy ")" abStr rotStr : "")
+                . (txt != "" ? " txt='" txt "'" : "")
+                . (img != "" ? " img='" img "'" : "") "`n"
+        }
+
+        if (e.d < 8) {
+            try {
                 for ch in ReadChildren(n)
                     stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
             }
-        } catch {
-            continue
         }
     }
 
