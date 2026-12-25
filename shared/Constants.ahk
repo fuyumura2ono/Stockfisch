@@ -23,7 +23,7 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.2.70"
+FULL_VER        := "v0.2.71"
 ; Roblox offset API bases (tried in order; Cloudflare Worker fallback for ISP blocks).
 PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
 PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
