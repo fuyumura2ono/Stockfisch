@@ -3371,7 +3371,7 @@ DetectLullabyMode(metronome := 0) {
 ; clicks as it swept on past the angle, costing progress.
 class LullabyController {
     static CLICK_HOLD_MS := 30
-    static MAX_STEER_HOLD_MS := 350
+    static MAX_STEER_HOLD_MS := 850
 
     clickedThisPass := false
     holdingRight := false
@@ -3413,7 +3413,7 @@ class LullabyController {
 
         if (this.holdingRight) {
             now := A_TickCount
-            arrived := (fishX != "" && barX != "" && barX >= fishX + 0.02)
+            arrived := (fishX != "" && barX != "" && barX >= fishX + 0.06)
             timedOut := ((now - this.holdStartedAt) >= LullabyController.MAX_STEER_HOLD_MS)
             newSlice := (inWindow && !this.clickedThisPass)
             if (arrived || timedOut || newSlice) {
