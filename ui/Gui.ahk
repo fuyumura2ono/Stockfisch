@@ -90,7 +90,7 @@ SetGuiIcons(mg, pal := "") {
 }
 
 FitMainTab(mg, tabs) {
-    static heights := [640, 504, 839, 580, 652, 490, 512]
+    static heights := [640, 504, 791, 580, 652, 490, 512]
     mg.Show("w504 h" heights[tabs.Value])
     ClearInputFocus(mg)
 }
@@ -290,7 +290,7 @@ OnAddMutationClicked(ddl) {
 }
 
 BuildMoreFeaturesTab(mg, pal, MainTab) {
-    global MAIN, USERPREFS, HOTKEYS, AltarEnchantToggle, TerminusModeToggle, TerminusAutoSpamToggle, AutoHarpoonToggle, AltarEnchantStatusText, HarpoonSpearStatusText, RodRecorderStatusText
+    global MAIN, HOTKEYS, AltarEnchantToggle, TerminusModeToggle, TerminusAutoSpamToggle, AutoHarpoonToggle, AltarEnchantStatusText, HarpoonSpearStatusText, RodRecorderStatusText
     global MainTotem1Ddl, MainTotem2Ddl, MainTotemModeDdl, MainTotemIntervalEdit, MainTotemEnableCb, MainTotemPublicCb, MainTotemSaveBtn, MainTotemStatusText
 
     MainTab.UseTab(3)
@@ -416,31 +416,6 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     RodRecorderStatusText.SetFont("s9 bold")
     UpdateRodRecorderStatusUi()
     mg.AddText("x26 y755 w450 h15 c" pal.subText " +Background" pal.surface, "Buffers in RAM and saves per-rod JSON after each catch.").SetFont("s8")
-
-    MaterialCard(mg, 12, 785, 480, 42, "", pal)
-    mg.AddText("x26 y798 w120 h18 c" pal.text " +Background" pal.surface, "Lullaby Mode:").SetFont("s9 bold")
-    lullabyModes := ["Prismatic/Serenity", "Quickening", "Strengthening", "Resistant", "Fortuitous"]
-    lullabyDdl := mg.AddDDL("x148 y795 w190 h160", lullabyModes)
-    curLullaby := (USERPREFS.Has("lullaby_mode") && USERPREFS["lullaby_mode"] != "") ? USERPREFS["lullaby_mode"] : "Prismatic/Serenity"
-    if (StrLower(curLullaby) = "prismatic" || StrLower(curLullaby) = "serenity")
-        curLullaby := "Prismatic/Serenity"
-    else if (StrLower(curLullaby) = "strenghtening")
-        curLullaby := "Strengthening"
-    try ControlChooseString(curLullaby, lullabyDdl)
-    catch
-        lullabyDdl.Choose(1)
-    lullabyDdl.OnEvent("Change", (ctrl, *) => SaveLullabyMode(ctrl))
-    mg.AddText("x348 y798 w132 h18 c" pal.subText " +Background" pal.surface, "Metronome timing").SetFont("s8")
-}
-
-SaveLullabyMode(ctrl, *) {
-    global USERPREFS, SETTINGS
-    mode := Trim(ctrl.Text)
-    if (mode = "")
-        return
-    USERPREFS["lullaby_mode"] := mode
-    SETTINGS["user"]["lullaby_mode"] := mode
-    SaveSettingsFile()
 }
 
 BuildWebhookTab(mg, pal, MainTab) {
