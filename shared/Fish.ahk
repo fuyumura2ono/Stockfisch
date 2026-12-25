@@ -3327,13 +3327,13 @@ LullabyInAnyWindow(rotation, windows) {
 }
 
 ; Auto-detect Lullaby buff from reel > bar > Details > Metronome Section count
-; and Section1 image ID. Falls back to the saved dropdown mode if unreadable.
+; FIRST (since Resistant and Serene/Prismatic share Section1 ID 102840309188358),
+; then Section1 image ID for 1-section modes. Falls back to saved mode if unreadable.
 DetectLullabyMode(metronome := 0) {
     global OFFSETS, USERPREFS
-    static ID_TO_MODE := Map(
+    static ONE_SEC_ID_TO_MODE := Map(
         "138390172276836", "Fortuitous",
-        "95661750144510",  "Strengthening",
-        "102840309188358", "Resistant"
+        "95661750144510",  "Strengthening"
     )
 
     try {
@@ -3349,17 +3349,18 @@ DetectLullabyMode(metronome := 0) {
                         sec1 := ch
                 }
             }
-            if (sec1 && OFFSETS.Has("Image")) {
-                img := ReadPropertyString(sec1, ["Image"])
-                if (RegExMatch(img, "(\d+)", &m) && ID_TO_MODE.Has(m[1]))
-                    return ID_TO_MODE[m[1]]
-            }
             if (secCount = 3)
                 return "Resistant"
             if (secCount = 2)
                 return "Prismatic"
-            if (secCount = 1)
+            if (secCount = 1) {
+                if (sec1 && OFFSETS.Has("Image")) {
+                    img := ReadPropertyString(sec1, ["Image"])
+                    if (RegExMatch(img, "(\d+)", &m) && ONE_SEC_ID_TO_MODE.Has(m[1]))
+                        return ONE_SEC_ID_TO_MODE[m[1]]
+                }
                 return "Quickening"
+            }
         }
     }
     return USERPREFS["lullaby_mode"]
@@ -3435,9 +3436,10 @@ class LullabyController {
         if (this.clickedThisPass)
             return
 
-        ; Short tap only when bar is clearly right of fish; otherwise hold dynamically
+        ; Prismatic/Serene Hymn use short taps only; other modes hold dynamically
         ; past the white slice until bar catches up to fishX (or next beat / 650ms cap).
-        if (fishX != "" && barX != "" && barX > fishX + 0.05) {
+        isTapOnly := (StrLower(mode) = "prismatic" || StrLower(mode) = "prismatic/serenity" || StrLower(mode) = "serenity")
+        if (isTapOnly || (fishX != "" && barX != "" && barX > fishX + 0.05)) {
             try {
                 ApplyMouseButtonState("LButton", true)
                 Sleep(LullabyController.CLICK_HOLD_MS)
