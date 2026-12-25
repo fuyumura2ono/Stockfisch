@@ -3413,7 +3413,7 @@ class LullabyController {
 
         if (this.holdingRight) {
             now := A_TickCount
-            arrived := (fishX != "" && barX != "" && barX >= fishX)
+            arrived := (fishX != "" && barX != "" && barX >= fishX + 0.02)
             timedOut := ((now - this.holdStartedAt) >= LullabyController.MAX_STEER_HOLD_MS)
             newSlice := (inWindow && !this.clickedThisPass)
             if (arrived || timedOut || newSlice) {
@@ -3431,7 +3431,8 @@ class LullabyController {
         if (this.clickedThisPass)
             return
 
-        needRight := (fishX != "" && barX != "" && barX < fishX - 0.02)
+        ; Hold when centered on or left of the fish so the bar stays in the middle.
+        needRight := (fishX = "" || barX = "" || barX <= fishX + 0.02)
         if (needRight) {
             ApplyMouseButtonState("LButton", true)
             this.holdingRight := true
