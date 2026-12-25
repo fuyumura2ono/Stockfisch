@@ -329,6 +329,7 @@ GetDefaultSettings() {
         "webhook_alert_totem_failed", 1,
         "webhook_alert_appraise_goal", 1,
         "webhook_alert_quest_done", 1,
+        "webhook_alert_quest_progress", 0,
         "webhook_alert_no_catch", 1,
         "webhook_alert_hunt", 1,
         "hunt_alert_stop_fishing", 0,

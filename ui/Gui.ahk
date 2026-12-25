@@ -90,7 +90,7 @@ SetGuiIcons(mg, pal := "") {
 }
 
 FitMainTab(mg, tabs) {
-    static heights := [640, 504, 839, 552, 652, 490, 512]
+    static heights := [640, 504, 839, 580, 652, 490, 512]
     mg.Show("w504 h" heights[tabs.Value])
     ClearInputFocus(mg)
 }
@@ -475,7 +475,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     SummaryCastTimeoutsCb := MaterialSwitch(mg, 254, 306, WEBHOOK["webhook_summary_cast_timeouts"], pal.surface, pal)
     mg.AddText("x296 y307 w175 h19 c" pal.text " +Background" pal.surface, "Cast Timeouts").SetFont("s9")
 
-    MaterialCard(mg, 12, 350, 480, 186, "Alerts", pal)
+    MaterialCard(mg, 12, 350, 480, 214, "Alerts", pal)
     AlertTotemFailedCb := MaterialSwitch(mg, 26, 378, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
     mg.AddText("x68 y379 w174 h19 c" pal.text " +Background" pal.surface, "Totem Failed").SetFont("s9")
 
@@ -494,7 +494,10 @@ BuildWebhookTab(mg, pal, MainTab) {
     HuntStopFishCb := MaterialSwitch(mg, 254, 434, WEBHOOK.Has("hunt_alert_stop_fishing") ? WEBHOOK["hunt_alert_stop_fishing"] : 0, pal.surface, pal)
     mg.AddText("x296 y435 w180 h19 c" pal.text " +Background" pal.surface, "Pause on Hunt").SetFont("s9")
 
-    mg.AddText("x26 y465 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
+    AlertQuestProgCb := MaterialSwitch(mg, 26, 462, WEBHOOK.Has("webhook_alert_quest_progress") ? WEBHOOK["webhook_alert_quest_progress"] : 0, pal.surface, pal)
+    mg.AddText("x68 y463 w200 h19 c" pal.text " +Background" pal.surface, "Quest Progress").SetFont("s9")
+
+    mg.AddText("x26 y493 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
     huntItems := [
         "Any Hunt",
         "Abaia",
@@ -546,15 +549,15 @@ BuildWebhookTab(mg, pal, MainTab) {
         "Whale Shark",
         "Wyvern"
     ]
-    AlertHuntFilterDdl := mg.AddDDL("x118 y462 w358 h220", huntItems)
+    AlertHuntFilterDdl := mg.AddDDL("x118 y490 w358 h220", huntItems)
     savedHunt := WEBHOOK.Has("hunt_alert_filter") ? WEBHOOK["hunt_alert_filter"] : "Any Hunt"
     try ControlChooseString(savedHunt, AlertHuntFilterDdl)
     catch
         AlertHuntFilterDdl.Choose(1)
 
-    mg.AddText("x26 y495 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
-    AlertFishNamesEdit := AddMaterialEdit(mg, 118, 492, 358, 21, "", "", pal, pal.surface)
-    mg.AddText("x26 y516 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
+    mg.AddText("x26 y523 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
+    AlertFishNamesEdit := AddMaterialEdit(mg, 118, 520, 358, 21, "", "", pal, pal.surface)
+    mg.AddText("x26 y544 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
 
     WebhookUrlEdit.Value := WEBHOOK["webhook_url"]
     WebhookEnabled.Value := WEBHOOK["webhook_enabled"]
@@ -629,6 +632,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertTotemFailedCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_totem_failed", ctrl.Value))
     AlertAppraiseGoalCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_appraise_goal", ctrl.Value))
     AlertQuestDoneCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_done", ctrl.Value))
+    AlertQuestProgCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_progress", ctrl.Value))
     AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
     AlertHuntCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_hunt", ctrl.Value))
     HuntStopFishCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("hunt_alert_stop_fishing", ctrl.Value))

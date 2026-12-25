@@ -333,10 +333,13 @@ PollTrackedQuestAlerts() {
     global WEBHOOK, OFFSETS, Macro
     if (Macro.phase = "OFF")
         return
-    static states := Map(), lastGui := 0
+    static states := Map(), progressStates := Map(), lastGui := 0
+    wantDone := WEBHOOK.Has("webhook_alert_quest_done") && WEBHOOK["webhook_alert_quest_done"]
+    wantProg := WEBHOOK.Has("webhook_alert_quest_progress") && WEBHOOK["webhook_alert_quest_progress"]
     if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = ""
-        || !WEBHOOK["webhook_alert_quest_done"] || !IsMemoryReady()) {
+        || (!wantDone && !wantProg) || !IsMemoryReady()) {
         states.Clear()
+        progressStates.Clear()
         return
     }
 
@@ -346,6 +349,7 @@ PollTrackedQuestAlerts() {
             return
         if (lastGui != pg) {
             states.Clear()
+            progressStates.Clear()
             lastGui := pg
         }
         tracker := FindChildPath(pg, ["hud", "deviceinset", "quests"])
@@ -359,8 +363,14 @@ PollTrackedQuestAlerts() {
                 continue
             try {
                 quest := ReadTrackedQuest(frame)
-                if (quest && QuestJustCompleted(states, quest))
-                    SendInstantAlert("Quest Completed!", "**" quest.title "**" Chr(10) quest.details, 0x3DDFA0)
+                if (!quest)
+                    continue
+                justDone := QuestJustCompleted(states, quest)
+                justProg := QuestJustUpdated(progressStates, quest)
+                if (wantDone && justDone)
+                    SendInstantAlert("Quest Completed!", "⭐ **" quest.title "**" Chr(10) quest.formatted, 0x3DDFA0)
+                else if (wantProg && justProg)
+                    SendInstantAlert("⭐ " quest.title, quest.formatted, 0x9B7CFF)
             }
         }
     }
@@ -379,6 +389,7 @@ ReadTrackedQuest(frame) {
     check := FindChildByName(title, "check")
     checked := check && ReadGuiObjectVisible(check)
     details := ""
+    formatted := ""
     allDone := true
     for line in ReadChildren(body) {
         if (!RegExMatch(ReadInstanceName(line), "^Line\d+$") || !ReadGuiObjectVisible(line))
@@ -386,13 +397,15 @@ ReadTrackedQuest(frame) {
         text := Trim(RegExReplace(ReadGuiText(line), "<[^>]+>"))
         if (text = "")
             return false
+        lineDone := QuestLineComplete(text, line)
         details .= (details = "" ? "" : Chr(10)) text
-        if !QuestLineComplete(text, line)
+        formatted .= (formatted = "" ? "" : Chr(10)) (lineDone ? "✅ " : "⬜ ") text
+        if (!lineDone)
             allDone := false
     }
     if (details = "" && !checked)
         return false
-    return {title: name, details: details, done: checked || allDone}
+    return {title: name, details: details, formatted: formatted, done: checked || allDone}
 }
 
 QuestLineComplete(text, line) {
@@ -411,6 +424,13 @@ QuestJustCompleted(states, quest) {
     ; Baseline each title on first sight. Re-arm only after a new incomplete run.
     notify := quest.done && states.Has(quest.title) && !states[quest.title]
     states[quest.title] := quest.done
+    return notify
+}
+
+QuestJustUpdated(states, quest) {
+    ; Baseline each title on first sight so startup does not spam unchanged quests.
+    notify := states.Has(quest.title) && states[quest.title] != quest.formatted
+    states[quest.title] := quest.formatted
     return notify
 }
 
