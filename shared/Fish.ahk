@@ -3317,24 +3317,40 @@ LullabyInAnyWindow(rotation, windows) {
     return false
 }
 
-; Auto-detect Lullaby buff from reel > bar > Details > Metronome > Section1 image ID.
-; Falls back to the saved dropdown mode for unmapped IDs.
+; Auto-detect Lullaby buff from reel > bar > Details > Metronome Section count
+; and Section1 image ID. Falls back to the saved dropdown mode if unreadable.
 DetectLullabyMode(metronome := 0) {
     global OFFSETS, USERPREFS
     static ID_TO_MODE := Map(
         "138390172276836", "Fortuitous",
-        "95661750144510", "Strengthening"
+        "95661750144510",  "Strengthening",
+        "102840309188358", "Resistant"
     )
 
-    if (OFFSETS.Has("Image")) {
-        try {
-            metronome := metronome ? metronome : GetMetronome()
-            sec := metronome ? FindChildByName(metronome, "Section1") : 0
-            if (sec) {
-                img := ReadPropertyString(sec, ["Image"])
+    try {
+        metronome := metronome ? metronome : GetMetronome()
+        if (metronome) {
+            sec1 := 0
+            secCount := 0
+            for ch in ReadChildren(metronome) {
+                nm := ReadInstanceName(ch)
+                if (RegExMatch(nm, "^Section\d+$") && ReadGuiObjectVisible(ch)) {
+                    secCount += 1
+                    if (nm = "Section1")
+                        sec1 := ch
+                }
+            }
+            if (sec1 && OFFSETS.Has("Image")) {
+                img := ReadPropertyString(sec1, ["Image"])
                 if (RegExMatch(img, "(\d+)", &m) && ID_TO_MODE.Has(m[1]))
                     return ID_TO_MODE[m[1]]
             }
+            if (secCount = 3)
+                return "Resistant"
+            if (secCount = 2)
+                return "Prismatic"
+            if (secCount = 1)
+                return "Quickening"
         }
     }
     return USERPREFS["lullaby_mode"]
