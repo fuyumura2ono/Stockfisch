@@ -39,8 +39,13 @@ GetGui() {
     ApplyMaterialWindowChrome(mg, pal)
 
     global g_ThemeBgPic := 0, g_ThemeBgBmp := 0
-    if (SETTINGS.Has("last_theme") && SETTINGS["last_theme"] = "Toradora") {
-        bgPath := A_ScriptDir "\images\toradora_bg.png"
+    static themeBgMap := Map(
+        "Toradora", "images\toradora_bg.png",
+        "Toradora Classic", "images\toradora_classic_bg.png"
+    )
+    curTheme := SETTINGS.Has("last_theme") ? SETTINGS["last_theme"] : ""
+    if (themeBgMap.Has(curTheme)) {
+        bgPath := A_ScriptDir "\" themeBgMap[curTheme]
         if FileExist(bgPath) {
             EnsureGdipToken()
             DllCall("gdiplus\GdipCreateBitmapFromFile", "WStr", bgPath, "Ptr*", &bgBmp := 0)
