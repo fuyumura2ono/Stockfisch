@@ -3371,12 +3371,17 @@ DetectLullabyMode(metronome := 0) {
 ; clicks as it swept on past the angle, costing progress.
 class LullabyController {
     static CLICK_HOLD_MS := 30
+    static MAX_STEER_HOLD_MS := 350
 
     clickedThisPass := false
+    holdingRight := false
+    holdStartedAt := 0
 
     Reset() {
         ReleaseMouse(true)
         this.clickedThisPass := false
+        this.holdingRight := false
+        this.holdStartedAt := 0
     }
 
     Update(ctx := "") {
@@ -3385,7 +3390,7 @@ class LullabyController {
         metronome := GetMetronome()
         ticker := GetMetronomeTicker(metronome)
         if (!ticker) {
-            this.clickedThisPass := false
+            this.Reset()
             return
         }
 
@@ -3393,7 +3398,31 @@ class LullabyController {
         mode := DetectLullabyMode(metronome)
         global g_LiveModeNote
         g_LiveModeNote := "Lullaby: " mode
-        if (!LullabyInAnyWindow(rotation, LullabyWindowsFor(mode))) {
+        inWindow := LullabyInAnyWindow(rotation, LullabyWindowsFor(mode))
+
+        ; Read fish/bar so a beat press can hold right to steer toward the fish.
+        fishX := "", barX := ""
+        try {
+            if (!ctx)
+                ctx := GetReelBarContext()
+            if (ctx && ctx.fish && ctx.playerbar) {
+                fishX := ReadFramePosition(ctx.fish).X
+                barX := ReadFramePosition(ctx.playerbar).X
+            }
+        }
+
+        if (this.holdingRight) {
+            now := A_TickCount
+            arrived := (fishX != "" && barX != "" && barX >= fishX)
+            timedOut := ((now - this.holdStartedAt) >= LullabyController.MAX_STEER_HOLD_MS)
+            newSlice := (inWindow && !this.clickedThisPass)
+            if (arrived || timedOut || newSlice) {
+                ReleaseMouse(true)
+                this.holdingRight := false
+            }
+        }
+
+        if (!inWindow) {
             ; Needle is outside every window -- arm the next pass.
             this.clickedThisPass := false
             return
@@ -3402,16 +3431,18 @@ class LullabyController {
         if (this.clickedThisPass)
             return
 
-        ; Routed through the input layer instead of raw Sends: those bypassed
-        ; Macro.isHolding entirely, so the press was invisible to every release
-        ; path in the macro, and the Sleep between them is an interruption point
-        ; where a throw or a stop would strand the button down with nothing that
-        ; even knew it was pressed. The finally makes the "up" unconditional.
-        try {
+        needRight := (fishX != "" && barX != "" && barX < fishX - 0.02)
+        if (needRight) {
             ApplyMouseButtonState("LButton", true)
-            Sleep(LullabyController.CLICK_HOLD_MS)
-        } finally {
-            ReleaseMouse(true)
+            this.holdingRight := true
+            this.holdStartedAt := A_TickCount
+        } else {
+            try {
+                ApplyMouseButtonState("LButton", true)
+                Sleep(LullabyController.CLICK_HOLD_MS)
+            } finally {
+                ReleaseMouse(true)
+            }
         }
 
         this.clickedThisPass := true
