@@ -296,9 +296,11 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     MainTab.UseTab(3)
 
     MaterialCard(mg, 12, 94, 480, 137, "Boss & Terminus Modes", pal)
-    wpBtn := button(mg, "Waypoints", 248, 97, {w: 98, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    huntsBtn := button(mg, "Hunts", 204, 97, {w: 62, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    huntsBtn.OnEvent("Click", OpenHuntListDialog)
+    wpBtn := button(mg, "Waypoints", 272, 97, {w: 84, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     wpBtn.OnEvent("Click", OpenWaypointsDialog)
-    huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", 354, 97, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", 362, 97, {w: 114, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     huntTrackBtn.OnEvent("Click", (*) => ToggleHuntTracker(huntTrackBtn))
     huntSw := MaterialSwitch(mg, 26, 121, IsHuntBossQuirksEnabled(), pal.surface, pal)
     huntSw.OnEvent("Click", (ctrl, *) => SetHuntBossQuirksEnabled(ctrl.Value))
@@ -1137,11 +1139,16 @@ ApplyAppearanceChanges(appearanceFields, radiusDDL, cardStyleDDL, backdropDDL, t
     ReloadMacro()
 }
 
+global g_LiveModeNote := ""
 UpdateMacroStatus(status := "", power := "", progress := "") {
-    global StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, LiveProgressBar, Macro
+    global StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, LiveProgressBar, Macro, g_LiveModeNote
     static lastStatus := "", lastPower := "", lastProgress := "", lastCaught := -1, lastLost := -1
 
-    nextStatus := "Status: " (status = "" ? "---" : status)
+    baseStatus := (status = "" ? "---" : status)
+    if (baseStatus = "OFF")
+        g_LiveModeNote := ""
+    note := (IsSet(g_LiveModeNote) && g_LiveModeNote != "" && baseStatus != "OFF") ? (" · " g_LiveModeNote) : ""
+    nextStatus := "Status: " baseStatus note
     if (nextStatus != lastStatus && IsSet(StatusText) && StatusText) {
         StatusText.Value := nextStatus
         lastStatus := nextStatus

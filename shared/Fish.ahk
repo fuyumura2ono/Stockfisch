@@ -2074,6 +2074,15 @@ class FishingController {
             return
         }
         targetInfo := this.ResolveControlTarget(ctx, rawFishPos, playerbarPos)
+        global g_LiveModeNote
+        switch targetInfo.mode {
+            case "NEVERMOOR": g_LiveModeNote := "Nevermoor: Icicle"
+            case "HALIBUT":   g_LiveModeNote := "Halibut: Target"
+            case "DODGE":     g_LiveModeNote := "Dodge"
+            case "BLOOP":     g_LiveModeNote := "Bloop"
+            case "CHARYBDIS": g_LiveModeNote := "Charybdis"
+            default:          g_LiveModeNote := ""
+        }
         fishPos := targetInfo.pos
         if (fishPos = "" || playerbarPos = "" || !IsReasonableGuiScale(fishPos) || !IsReasonableGuiScale(playerbarPos)) {
             this.Release()
@@ -3382,6 +3391,8 @@ class LullabyController {
 
         rotation := ReadFrameRotation(ticker)
         mode := DetectLullabyMode(metronome)
+        global g_LiveModeNote
+        g_LiveModeNote := "Lullaby: " mode
         if (!LullabyInAnyWindow(rotation, LullabyWindowsFor(mode))) {
             ; Needle is outside every window -- arm the next pass.
             this.clickedThisPass := false

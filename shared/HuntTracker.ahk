@@ -5,6 +5,8 @@ global g_HuntTracker := {
     gui: 0,
     accent: 0x6cd494,
     target: 0,
+    pinnedName: "",
+    listGui: 0,
     lastScanAt: 0,
     lastText: "",
     lastAngle: -999
@@ -196,7 +198,7 @@ ReadHuntInstPos(inst, depth := 0) {
     return ""
 }
 
-FindActiveHuntTarget() {
+FindAllActiveHunts() {
     static ZONE_KW := "i)(the depths - serpent|abaia|beluga|bloop|colossal|dreadfin|flower guardian|frostwyrm|goldwraith|siphonophore|helios|kerauno|kraken|lamprey|leviathan|livyatan|megalodon|megamouth|monstrous cusk|mossjaw|mosslurker|narwhal|octophant|olympian|omnithal|orca|plesiosaur|pliosaur|reef titan|rotbloom|scylla|shark hunt|whale shark|whale migration|skolopendra|styx|terrosunder|tidecrasher|wyvern|nuke|hunt|event)"
     static TOP_KW := "i)(depthsevent|megalodon|kraken|scylla|leviathan|bloop|orca|whale|colossal|wyvern|abaia|goldwraith|mossjaw|mosslurker|omnithal|plesiosaur|pliosaur|huntevent)"
     static SKIP := Map("whales pool", 1, "the depths", 1, "sharksanctuary", 1, "scylladoorarena", 1, "ancientisle", 1)
@@ -204,13 +206,13 @@ FindActiveHuntTarget() {
     dm := GetDataModel()
     ws := dm ? FindChildByName(dm, "Workspace") : 0
     if (!ws)
-        return 0
+        return []
 
     ppos := GetCharacterRootPosition()
-    best := 0
-    bestDist := 1e12
+    byName := Map()
     consider(ch, nm) {
-        if (SKIP.Has(StrLower(nm)))
+        low := StrLower(nm)
+        if (SKIP.Has(low))
             return
         pos := ReadHuntInstPos(ch)
         if (!IsObject(pos))
@@ -220,10 +222,8 @@ FindActiveHuntTarget() {
             dx := pos[1] - ppos[1], dy := pos[2] - ppos[2], dz := pos[3] - ppos[3]
             dist := Sqrt(dx*dx + dy*dy + dz*dz)
         }
-        if (!IsObject(best) || dist < bestDist) {
-            best := { addr: ch, name: nm, pos: pos }
-            bestDist := dist
-        }
+        if (!byName.Has(low) || dist < byName[low].dist)
+            byName[low] := { addr: ch, name: nm, pos: pos, dist: dist }
     }
 
     zones := FindChildPath(ws, ["zones", "fishing"])
@@ -234,19 +234,11 @@ FindActiveHuntTarget() {
                 consider(ch, nm)
         }
     }
-    if (IsObject(best))
-        return best
-
-    ; Check Workspace top-level event parts (replicated before/independently of zone parts).
     for ch in ReadChildren(ws) {
         nm := ReadInstanceName(ch)
         if (RegExMatch(nm, TOP_KW))
             consider(ch, nm)
     }
-    if (IsObject(best))
-        return best
-
-    ; Check RemoteStreamedInstances for persistent/distant hunt markers.
     rsi := FindChildByName(ws, "RemoteStreamedInstances")
     if (rsi) {
         for ch in ReadChildren(rsi) {
@@ -254,11 +246,7 @@ FindActiveHuntTarget() {
             if (RegExMatch(nm, ZONE_KW) || RegExMatch(nm, TOP_KW))
                 consider(ch, nm)
         }
-        if (IsObject(best))
-            return best
     }
-
-    ; Fallback: active / active/bosses folders.
     active := FindChildByName(ws, "active")
     if (active) {
         for ch in ReadChildren(active) {
@@ -275,7 +263,122 @@ FindActiveHuntTarget() {
             }
         }
     }
-    return best
+
+    list := []
+    for _, item in byName
+        list.Push(item)
+    ; Insertion sort nearest-first (list is tiny).
+    i := 2
+    while (i <= list.Length) {
+        cur := list[i], j := i - 1
+        while (j >= 1 && list[j].dist > cur.dist) {
+            list[j + 1] := list[j]
+            j -= 1
+        }
+        list[j + 1] := cur
+        i += 1
+    }
+    return list
+}
+
+FindActiveHuntTarget() {
+    global g_HuntTracker
+
+    hunts := FindAllActiveHunts()
+    if (!hunts.Length)
+        return 0
+    if (g_HuntTracker.pinnedName != "") {
+        want := StrLower(g_HuntTracker.pinnedName)
+        for h in hunts {
+            if (StrLower(h.name) = want)
+                return h
+        }
+    }
+    return hunts[1]
+}
+
+OpenHuntListDialog(*) {
+    global g_HuntTracker, g_HuntListBox, g_HuntListItems, APPEARANCE
+
+    if (IsObject(g_HuntTracker.listGui)) {
+        try {
+            RefreshHuntListDialog()
+            g_HuntTracker.listGui.Show()
+            return
+        }
+    }
+
+    pal := GetMaterialPalette(APPEARANCE)
+    dlg := Gui("+AlwaysOnTop -MaximizeBox -MinimizeBox +ToolWindow", "StockFisch | Active Hunts")
+    dlg.BackColor := "0x" pal.bg
+    ApplyMaterialWindowChrome(dlg, pal)
+    dlg.SetFont("s9 c" pal.text, "Segoe UI")
+    dlg.MarginX := 14, dlg.MarginY := 12
+
+    g_HuntListBox := dlg.AddListBox("w300 r9 Background" pal.surface " c" pal.text, [])
+    trackBtn := button(dlg, "Track", 14, 182, {w: 94, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.bg, fontSize: 9})
+    autoBtn  := button(dlg, "Auto",  117, 182, {w: 94, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.bg, fontSize: 9})
+    refBtn   := button(dlg, "Refresh", 220, 182, {w: 94, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.bg, fontSize: 9})
+
+    trackBtn.OnEvent("Click", (*) => PinSelectedHunt())
+    autoBtn.OnEvent("Click", (*) => ClearPinnedHunt())
+    refBtn.OnEvent("Click", (*) => RefreshHuntListDialog())
+    dlg.OnEvent("Close", (*) => CloseHuntListDialog())
+
+    g_HuntTracker.listGui := dlg
+    g_HuntListItems := []
+    RefreshHuntListDialog()
+    ApplyMaterialControlThemes(dlg, pal)
+    dlg.Show("w328 h224")
+    SetTimer(RefreshHuntListDialog, 2000)
+}
+
+CloseHuntListDialog() {
+    global g_HuntTracker
+    SetTimer(RefreshHuntListDialog, 0)
+    if (IsObject(g_HuntTracker.listGui)) {
+        try g_HuntTracker.listGui.Destroy()
+    }
+    g_HuntTracker.listGui := 0
+}
+
+RefreshHuntListDialog() {
+    global g_HuntTracker, g_HuntListBox, g_HuntListItems
+    if (!IsObject(g_HuntTracker.listGui) || !IsSet(g_HuntListBox) || !g_HuntListBox)
+        return
+    hunts := IsMemoryReady() ? FindAllActiveHunts() : []
+    g_HuntListItems := hunts
+    labels := []
+    for h in hunts {
+        prefix := (g_HuntTracker.pinnedName != "" && StrLower(h.name) = StrLower(g_HuntTracker.pinnedName)) ? "* " : ""
+        labels.Push(prefix h.name " (" Round(h.dist) "m)")
+    }
+    if (!labels.Length)
+        labels.Push("(No active hunts found)")
+    sel := g_HuntListBox.Value
+    g_HuntListBox.Delete()
+    g_HuntListBox.Add(labels)
+    if (sel >= 1 && sel <= labels.Length)
+        g_HuntListBox.Choose(sel)
+}
+
+PinSelectedHunt() {
+    global g_HuntTracker, g_HuntListBox, g_HuntListItems
+    idx := g_HuntListBox.Value
+    if (idx < 1 || idx > g_HuntListItems.Length)
+        return
+    g_HuntTracker.pinnedName := g_HuntListItems[idx].name
+    g_HuntTracker.lastScanAt := 0
+    if (!IsHuntTrackerEnabled())
+        SetHuntTrackerEnabled(true)
+    RefreshHuntListDialog()
+}
+
+ClearPinnedHunt() {
+    global g_HuntTracker
+    g_HuntTracker.pinnedName := ""
+    g_HuntTracker.lastScanAt := 0
+    RefreshHuntListDialog()
 }
 
 HuntDirectionAngle(dx, dy) {
