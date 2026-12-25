@@ -194,8 +194,12 @@ CheckNoCatchAlert() {
         return
 
     if (!Macro.cycleEnabled || Macro.phase = "OFF" || Macro.phase = "APPRAISE"
-        || Macro.phase = "ALTAR_ENCHANT" || Macro.phase = "CAGES")
+        || Macro.phase = "ALTAR_ENCHANT" || Macro.phase = "CAGES" || Macro.phase = "AUTO_HARPOON") {
+        lastCatchAt := 0
+        alerted := false
+        lastCount := -1
         return
+    }
 
     now := A_TickCount
     if (lastStartedAt != WebhookSession.startedAt || lastCount != Macro.fishCaughtCount) {
