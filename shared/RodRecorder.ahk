@@ -169,23 +169,38 @@ ExportRodList(*) {
             b := ReadGuiBounds(rodSf)
             if (b && b.w > 40 && b.h > 40) {
                 if (WinExist("ahk_exe " ROBLOX_INSTANCE)) {
-                    WinActivate("ahk_exe " ROBLOX_INSTANCE)
-                    Sleep(80)
-                    wx := 0, wy := 0
-                    WinGetClientPos(&wx, &wy, , , "ahk_exe " ROBLOX_INSTANCE)
-                    cx := Round(wx + b.x + b.w / 2)
-                    cy := Round(wy + b.y + b.h / 2)
-                    MouseMove(cx, cy, 0)
-                    Sleep(60)
-                    ; Scroll down until 4 consecutive steps add 0 new rods (or 50 steps max).
-                    idle := 0
-                    steps := 0
-                    while (steps < 50 && idle < 4) {
-                        steps += 1
-                        SendInput("{WheelDown 5}")
-                        Sleep(130)
-                        res := scanRodScrollFrame(rodSf)
-                        idle := (res.added > 0) ? 0 : (idle + 1)
+                    prevMouseMode := A_CoordModeMouse
+                    CoordMode("Mouse", "Screen")
+                    try {
+                        WinActivate("ahk_exe " ROBLOX_INSTANCE)
+                        WinWaitActive("ahk_exe " ROBLOX_INSTANCE, , 0.8)
+                        Sleep(140)
+                        wx := 0, wy := 0
+                        WinGetClientPos(&wx, &wy, , , "ahk_exe " ROBLOX_INSTANCE)
+                        cx := Round(wx + b.x + b.w / 2)
+                        cy := Round(wy + b.y + b.h / 2)
+                        MouseMove(cx, cy, 0)
+                        Sleep(90)
+                        ; Jump to the top first so mid-list scrolls never miss earlier rods.
+                        Loop 8 {
+                            SendInput("{WheelUp 10}")
+                            Sleep(45)
+                        }
+                        Sleep(150)
+                        scanRodScrollFrame(rodSf)
+                        ; Scroll down until 6 consecutive steps add 0 new rods (or 60 steps max).
+                        idle := 0
+                        steps := 0
+                        while (steps < 60 && idle < 6) {
+                            steps += 1
+                            MouseMove(cx, cy, 0)
+                            SendInput("{WheelDown 5}")
+                            Sleep(160)
+                            res := scanRodScrollFrame(rodSf)
+                            idle := (res.added > 0) ? 0 : (idle + 1)
+                        }
+                    } finally {
+                        CoordMode("Mouse", prevMouseMode)
                     }
                     debugLines .= "  autoscroll steps=" steps " total=" found.Count "`n"
                 }
