@@ -38,11 +38,15 @@ GetGui() {
     SetGuiIcons(mg, pal)
     ApplyMaterialWindowChrome(mg, pal)
 
-    global g_ThemeBgPic := 0
+    global g_ThemeBgPic := 0, g_ThemeBgBmp := 0
     if (SETTINGS.Has("last_theme") && SETTINGS["last_theme"] = "Toradora") {
         bgPath := A_ScriptDir "\images\toradora_bg.png"
-        if FileExist(bgPath)
+        if FileExist(bgPath) {
+            EnsureGdipToken()
+            DllCall("gdiplus\GdipCreateBitmapFromFile", "WStr", bgPath, "Ptr*", &bgBmp := 0)
+            g_ThemeBgBmp := bgBmp
             g_ThemeBgPic := mg.AddPicture("x0 y0 w504 h640 +0x4000000", bgPath)
+        }
     }
 
     HeaderBar := MaterialHeader(mg, 12, 8, 480, "StockFisch", FULL_VER, pal)
@@ -57,6 +61,8 @@ GetGui() {
     BuildCreditsTab(mg, pal, MainTab)
 
     MainTab.UseTab(0)
+    if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
+        DllCall("SetWindowPos", "Ptr", g_ThemeBgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
     ApplyMaterialControlThemes(mg, pal)
     winPos := ClampWindowPos(504, 640, 1080, 70)
     mg.Show("NoActivate w504 h640 x" winPos.x " y" winPos.y)

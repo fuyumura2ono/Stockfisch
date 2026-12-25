@@ -398,6 +398,36 @@ _GdipFillGradStrokeRounded(gfx, x, y, w, h, r, topHex, botHex, strokeHex, stroke
     DllCall("gdiplus\GdipDeletePath", "Ptr", path)
 }
 
+CreateGlassRectHBitmap(x, y, w, h, radius, fillHex, strokeHex := "", strokePx := 1.0, alpha := 0x9E) {
+    global g_ThemeBgBmp
+    if (!IsSet(g_ThemeBgBmp) || !g_ThemeBgBmp)
+        return 0
+    EnsureGdipToken()
+
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", &pBmp := 0)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", pBmp, "Ptr*", &g := 0)
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", g, "Int", 4)
+    ; Draw the exact matching slice of the wallpaper behind this card/bar.
+    DllCall("gdiplus\GdipDrawImageRectRectI", "Ptr", g, "Ptr", g_ThemeBgBmp, "Int", 0, "Int", 0, "Int", w, "Int", h, "Int", x, "Int", y, "Int", w, "Int", h, "Int", 2, "Ptr", 0, "Ptr", 0, "Ptr", 0)
+
+    inset := strokePx / 2.0
+    path := _GdipBuildRoundedPath(inset, inset, w - strokePx, h - strokePx, radius)
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", HexToArgb(fillHex, alpha), "Ptr*", &brush := 0)
+    DllCall("gdiplus\GdipFillPath", "Ptr", g, "Ptr", brush, "Ptr", path)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", brush)
+
+    if (strokeHex != "" && strokePx > 0) {
+        DllCall("gdiplus\GdipCreatePen1", "UInt", HexToArgb(strokeHex, 204), "Float", strokePx, "Int", 2, "Ptr*", &pen := 0)
+        DllCall("gdiplus\GdipDrawPath", "Ptr", g, "Ptr", pen, "Ptr", path)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pen)
+    }
+    DllCall("gdiplus\GdipDeletePath", "Ptr", path)
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", pBmp, "Ptr*", &hbm := 0, "UInt", 0)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", g)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", pBmp)
+    return hbm
+}
+
 MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1, titleWidth := -1) {
     static CARD_SHADOW_PX := 2.5
     if (!IsObject(pal))
@@ -406,7 +436,8 @@ MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1, t
     rad := (radiusOverride >= 0) ? radiusOverride : pal.radius
     useShadow := (pal.cardStyle = "Elevated") ? CARD_SHADOW_PX : 0
     useSheen := (pal.cardStyle = "Elevated")
-    hbm := CreateGradientRectHBitmap(w, h, rad, pal.surface, pal.surfaceBot, pal.outline, 1.0, pal.bg, useShadow, useSheen)
+    glassHbm := CreateGlassRectHBitmap(x, y, w, h, rad, pal.surface, pal.outline, 1.0, 0x9C)
+    hbm := glassHbm ? glassHbm : CreateGradientRectHBitmap(w, h, rad, pal.surface, pal.surfaceBot, pal.outline, 1.0, pal.bg, useShadow, useSheen)
     bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" hbm)
     DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
 
@@ -415,7 +446,8 @@ MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1, t
         guiObj.AddPicture("x" (x + 12) " y" (y + 11) " w3 h14 Disabled", "HBITMAP:" barHbm)
         guiObj.SetFont("s9 bold c" pal.accent, "Segoe UI")
         tw := (titleWidth > 0) ? titleWidth : (w - 34)
-        guiObj.AddText("x" (x + 21) " y" (y + 9) " w" tw " h18 +0x80 +Background" pal.surface, title)
+        bgOpt := glassHbm ? "+BackgroundTrans" : ("+Background" pal.surface)
+        guiObj.AddText("x" (x + 21) " y" (y + 9) " w" tw " h18 +0x80 " bgOpt, title)
     }
     guiObj.SetFont("s9 norm cDefault", "Segoe UI")
     return bgPic
@@ -464,7 +496,8 @@ class MaterialHeader {
         this.lastColor := ""
 
         topHex := MixHex(this.pal.surface, this.pal.accent, this.pal.backdrop = "Accent Glow" ? 0.14 : 0.04)
-        hbm := CreateGradientRectHBitmap(w, HDR_H, Min(this.pal.radius, 12), topHex, this.pal.surface, this.pal.outline, 1.0, this.pal.bg, 2.0, true)
+        glassHbm := CreateGlassRectHBitmap(x, y, w, HDR_H, Min(this.pal.radius, 12), topHex, this.pal.outline, 1.0, 0x94)
+        hbm := glassHbm ? glassHbm : CreateGradientRectHBitmap(w, HDR_H, Min(this.pal.radius, 12), topHex, this.pal.surface, this.pal.outline, 1.0, this.pal.bg, 2.0, true)
         bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" HDR_H " Disabled", "HBITMAP:" hbm)
         DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
 
@@ -670,7 +703,8 @@ class MaterialTabs {
         this.pills := []
         this.pillStates := []
 
-        barHbm := CreateGradientRectHBitmap(w, BAR_H, Min(this.pal.radius, 12), this.pal.surfaceAlt, this.pal.surfaceBot, this.pal.outline, 1.0, this.pal.bg, 1.5, true)
+        glassHbm := CreateGlassRectHBitmap(x, y, w, BAR_H, Min(this.pal.radius, 12), this.pal.surfaceAlt, this.pal.outline, 1.0, 0x94)
+        barHbm := glassHbm ? glassHbm : CreateGradientRectHBitmap(w, BAR_H, Min(this.pal.radius, 12), this.pal.surfaceAlt, this.pal.surfaceBot, this.pal.outline, 1.0, this.pal.bg, 1.5, true)
         guiObj.AddPicture("x" x " y" y " w" w " h" BAR_H " Disabled", "HBITMAP:" barHbm)
 
         count := labels.Length
