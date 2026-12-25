@@ -69,13 +69,13 @@ PollBossDeepLogStandalone() {
 }
 
 LogBossDeepUiSnapshot(ctx, fishX, barX) {
-    global g_BossDeepLogEnabled, Macro, APPDATA_DIR
+    global g_BossDeepLogEnabled, Macro, APPDATA_DIR, ROD, OFFSETS
     static lastReel := 0, reelStartAt := 0, lastAt := 0, lastState := Map(), lastTopGuis := Map()
 
     if (!g_BossDeepLogEnabled)
         return
     now := A_TickCount
-    if (lastAt && (now - lastAt) < 120)
+    if (lastAt && (now - lastAt) < 100)
         return
     lastAt := now
 
@@ -94,60 +94,74 @@ LogBossDeepUiSnapshot(ctx, fishX, barX) {
         lastTopGuis := Map()
         ps := ReadReelProgressSpeed(ctx)
         bw := (ctx && ctx.HasOwnProp("playerSize")) ? Round(ctx.playerSize.X, 3) : ""
-        out .= "`n=== NEW REEL " FormatTime(, "yyyy-MM-dd HH:mm:ss") " fish=" (fishX != "" ? Round(fishX, 3) : "") " bar=" (barX != "" ? Round(barX, 3) : "") " barW=" bw " ps=" ps " ===`n"
+        out .= "`n=== NEW REEL " FormatTime(, "yyyy-MM-dd HH:mm:ss") " rod='" ROD "' fish=" (fishX != "" ? Round(fishX, 3) : "") " bar=" (barX != "" ? Round(barX, 3) : "") " barW=" bw " ps=" ps " ===`n"
     }
 
     dt := now - reelStartAt
     prog := GetFishingCompletionPercent()
 
-    ; Track newly visible PlayerGui ScreenGuis during the boss fight.
+    ; Track ALL visible PlayerGui top-level children during the reel/boss fight.
     pg := FindPlayerGui()
     if (pg) {
         for top in ReadChildren(pg) {
             tNm := ReadInstanceName(top)
-            tLow := StrLower(tNm)
-            if (tLow = "chat" || tLow = "bubblechat" || tLow = "freecam" || tLow = "topbar" || tLow = "backpack" || tLow = "hotbar" || tLow = "over")
-                continue
+            tCls := ReadClassName(top)
             tVis := IsTopGuiVisible(top) ? 1 : 0
-            if (tVis && !lastTopGuis.Has(tNm)) {
-                lastTopGuis[tNm] := 1
-                out .= "[+" dt "ms p=" prog "] SCREEN_GUI " tNm " vis=1`n"
+            tKey := tNm "|" top
+            if (tVis && !lastTopGuis.Has(tKey)) {
+                lastTopGuis[tKey] := 1
+                out .= "[+" dt "ms p=" prog "] TOP_GUI " tNm " [" tCls "] vis=1 kids=" ReadChildren(top).Length "`n"
             }
         }
     }
 
-    ; Walk reel (depth 5) and record new / changed children (vis, text, or big position change).
+    ; Walk reel deeply (depth 8, up to 3000 nodes) and log EVERY new/changed node.
     stack := [{ addr: reel, p: "reel", d: 0 }]
     visited := 0
-    while (stack.Length && visited < 800) {
+    while (stack.Length && visited < 3000) {
         e := stack.Pop()
         n := e.addr
         visited += 1
         try {
             cls := ReadClassName(n)
-            if (InStr(cls, "UI") = 1)
-                continue
-            vis := (e.d = 0) ? 1 : (ReadGuiObjectVisible(n) ? 1 : 0)
-            p := ReadFramePosition(n)
-            s := ReadFrameSize(n)
-            px := IsReasonableGuiScale(p.X) ? Round(p.X, 3) : "?"
-            py := IsReasonableGuiScale(p.Y) ? Round(p.Y, 3) : "?"
-            sx := IsReasonableGuiScale(s.X) ? Round(s.X, 3) : "?"
-            sy := IsReasonableGuiScale(s.Y) ? Round(s.Y, 3) : "?"
-            txt := ""
-            if (cls = "TextLabel" || cls = "TextButton")
-                txt := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
+            isGui := (cls != "Folder" && InStr(cls, "UI") != 1)
+            vis := (e.d = 0 || !isGui) ? 1 : (ReadGuiObjectVisible(n) ? 1 : 0)
+            px := "", py := "", sx := "", sy := "", abStr := "", rotStr := "", txt := "", img := ""
+            if (isGui) {
+                p := ReadFramePosition(n)
+                s := ReadFrameSize(n)
+                px := IsReasonableGuiScale(p.X) ? Round(p.X, 3) : "?"
+                py := IsReasonableGuiScale(p.Y) ? Round(p.Y, 3) : "?"
+                sx := IsReasonableGuiScale(s.X) ? Round(s.X, 3) : "?"
+                sy := IsReasonableGuiScale(s.Y) ? Round(s.Y, 3) : "?"
+                b := ReadGuiBounds(n)
+                if (b)
+                    abStr := " abs=(" Round(b.x) "," Round(b.y) "," Round(b.w) "x" Round(b.h) ")"
+                if (OFFSETS.Has("FrameRotation")) {
+                    rot := ReadFrameRotation(n)
+                    if (rot != "" && Abs(rot) > 0.01)
+                        rotStr := " rot=" Round(rot, 1)
+                }
+                if (cls = "TextLabel" || cls = "TextButton")
+                    txt := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
+                if ((cls = "ImageLabel" || cls = "ImageButton") && OFFSETS.Has("Image")) {
+                    try img := ReadPropertyString(n, ["Image"])
+                }
+            }
 
-            qp := (IsNumber(px) ? Round(px * 20) : px) "," (IsNumber(py) ? Round(py * 20) : py)
-            sig := cls "|" vis "|" txt "|" qp "|" sx "x" sy
+            qp := (IsNumber(px) ? Round(px * 40) : px) "," (IsNumber(py) ? Round(py * 40) : py)
+            sig := cls "|" vis "|" txt "|" img "|" qp "|" sx "x" sy "|" abStr "|" rotStr
             key := e.p "|" n
             isCore := (e.p = "reel/bar/fish" || e.p = "reel/bar/playerbar" || e.p = "reel/bar/progress")
             if (!isCore && (!lastState.Has(key) || lastState[key] != sig)) {
                 lastState[key] := sig
-                out .= "[+" dt "ms p=" prog " f=" (fishX != "" ? Round(fishX, 2) : "") " b=" (barX != "" ? Round(barX, 2) : "") "] " e.p " [" cls "] v=" vis " pos=(" px "," py ") sz=(" sx "," sy ")" (txt != "" ? " txt='" txt "'" : "") "`n"
+                out .= "[+" dt "ms p=" prog " f=" (fishX != "" ? Round(fishX, 2) : "") " b=" (barX != "" ? Round(barX, 2) : "") "] " e.p " [" cls "] v=" vis
+                    . (isGui ? " pos=(" px "," py ") sz=(" sx "," sy ")" abStr rotStr : "")
+                    . (txt != "" ? " txt='" txt "'" : "")
+                    . (img != "" ? " img='" img "'" : "") "`n"
             }
 
-            if (e.d < 5 && (cls = "ScreenGui" || cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "Folder" || cls = "ScrollingFrame")) {
+            if (e.d < 8) {
                 for ch in ReadChildren(n)
                     stack.Push({ addr: ch, p: e.p "/" ReadInstanceName(ch), d: e.d + 1 })
             }
