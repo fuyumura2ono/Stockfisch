@@ -623,5 +623,12 @@ GetBuiltInThemes() {
         "border_color", "3d2236"
     )
 
+    themes["Toradora"] := Map(
+        "accent_color", "e89448",
+        "bg_color", "101826",
+        "text_color", "f2f5fb",
+        "border_color", "33506e"
+    )
+
     return themes
 }

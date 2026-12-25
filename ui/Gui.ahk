@@ -38,6 +38,13 @@ GetGui() {
     SetGuiIcons(mg, pal)
     ApplyMaterialWindowChrome(mg, pal)
 
+    global g_ThemeBgPic := 0
+    if (SETTINGS.Has("last_theme") && SETTINGS["last_theme"] = "Toradora") {
+        bgPath := A_ScriptDir "\images\toradora_bg.png"
+        if FileExist(bgPath)
+            g_ThemeBgPic := mg.AddPicture("x0 y0 w504 h640 +0x4000000", bgPath)
+    }
+
     HeaderBar := MaterialHeader(mg, 12, 8, 480, "StockFisch", FULL_VER, pal)
     fitTab := (ctrl, *) => FitMainTab(mg, ctrl)
     MainTab := MaterialTabs(mg, 12, 52, 480, ["Home", "Appraise", "More", "Webhook", "Settings", "Changes", "Credits"], pal, fitTab, [54, 77, 54, 72, 77, 69, 69])
@@ -90,8 +97,12 @@ SetGuiIcons(mg, pal := "") {
 }
 
 FitMainTab(mg, tabs) {
+    global g_ThemeBgPic
     static heights := [640, 504, 791, 580, 652, 490, 512]
-    mg.Show("w504 h" heights[tabs.Value])
+    h := heights[tabs.Value]
+    if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
+        try g_ThemeBgPic.Move(0, 0, 504, h)
+    mg.Show("w504 h" h)
     ClearInputFocus(mg)
 }
 
