@@ -337,6 +337,12 @@ CollectNamedBarHazard(ch, nm, hazards) {
         yScale := ReadFrameScaleY(ch)
         if (yScale != "" && IsReasonableGuiScale(p.X) && yScale >= BOSS_SWORD_MIN_Y && yScale <= BOSS_SWORD_MAX_Y)
             hazards.Push([p.X - BOSS_SWORD_HALF_W, p.X + BOSS_SWORD_HALF_W])
+    } else if (nm = "warn") {
+        p := ReadFramePosition(ch), s := ReadFrameSize(ch)
+        if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && p.X > 0.0 && p.X < 1.0 && s.X > 0.005 && s.X < 0.45) {
+            hw := Max(0.08, s.X / 2.0)
+            hazards.Push([p.X - hw, p.X + hw])
+        }
     } else if (InStr(nm, "ZeusOrb") = 1 || nm = "warning" || InStr(nm, "Vortex") || InStr(nm, "Whirlpool")) {
         if (InStr(nm, "Whirlpool") && IsChasmStalkerRodText(ROD))
             return
