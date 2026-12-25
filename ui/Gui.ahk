@@ -161,9 +161,9 @@ BuildHomeTab(mg, pal, MainTab) {
     RodEquipped := mg.AddText("x135 y360 w343 h18 +0x80 c" pal.accent " +Background" pal.surface, GetRodDisplayText())
     RodEquipped.SetFont("s9 bold")
 
-    StatusText   := mg.AddText("x26 y380 w224 h18 +0x80 c" pal.text " +Background" pal.surface, "Status: ---")
-    PowerText    := mg.AddText("x254 y380 w110 h18 c" pal.subText " +Background" pal.surface, "Power: ---")
-    ProgressText := mg.AddText("x369 y380 w109 h18 Right c" pal.subText " +Background" pal.surface, "Prog: ---")
+    StatusText   := mg.AddText("x26 y380 w268 h18 +0x80 +0x4000 c" pal.text " +Background" pal.surface, "Status: ---")
+    PowerText    := mg.AddText("x298 y380 w88 h18 c" pal.subText " +Background" pal.surface, "Power: ---")
+    ProgressText := mg.AddText("x390 y380 w88 h18 Right c" pal.subText " +Background" pal.surface, "Prog: ---")
     for lbl in [StatusText, PowerText, ProgressText]
         lbl.SetFont("s9")
 
