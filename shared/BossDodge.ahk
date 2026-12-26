@@ -298,7 +298,7 @@ CollectBarAndLaserHazards(ctx, hazards) {
         if (nm = "Frame" && IsTerminusModeRuntimeEnabled() && ReadGuiObjectVisible(ch)) {
             p := ReadFramePosition(ch), s := ReadFrameSize(ch)
             if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && p.X > 0.02 && p.X < 0.98 && s.X > 0.02 && s.X < 0.25)
-                hazards.Push([p.X - Max(0.06, s.X / 2.0), p.X + Max(0.06, s.X / 2.0)])
+                hazards.Push([p.X - Max(0.09, s.X / 2.0 + 0.03), p.X + Max(0.09, s.X / 2.0 + 0.03)])
             continue
         }
         if (IsStandardBarChildName(nm) || !ReadGuiObjectVisible(ch))
