@@ -370,7 +370,7 @@ GetDefaultSettings() {
     )
 
     defaults["update"] := Map(
-        "auto_update", 0,
+        "auto_update", 1,
         "show_confirmation", 1,
         "include_beta", 0
     )
