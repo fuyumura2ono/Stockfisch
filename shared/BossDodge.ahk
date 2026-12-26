@@ -310,10 +310,21 @@ CollectBarAndLaserHazards(ctx, hazards) {
 CollectContainerWarnings(container, hazards) {
     global BOSS_LASER_FALLBACK_HALF_W
 
+    cb := ReadGuiBounds(container)
     for ch in ReadChildren(container) {
         nm := ReadInstanceName(ch)
         if ((nm != "warning" && nm != "wyvern" && nm != "whirlpool") || !ReadGuiObjectVisible(ch))
             continue
+        ; Prefer rendered pixel bounds so AnchorPoint (0 vs 0.5) never offsets the hazard edge.
+        b := cb ? ReadGuiBounds(ch) : 0
+        if (b && cb && cb.w > 10 && b.w > 1) {
+            x1 := (b.x - cb.x) / cb.w
+            x2 := (b.x + b.w - cb.x) / cb.w
+            if (x2 > -0.05 && x1 < 1.05 && (x2 - x1) < 0.85) {
+                hazards.Push([x1, x2])
+                continue
+            }
+        }
         p := ReadFramePosition(ch)
         if (!IsReasonableGuiScale(p.X))
             continue
