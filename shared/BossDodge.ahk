@@ -427,8 +427,9 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards) {
         else if (isProj) {
             if (rawHw <= 0.0025 || rawHw >= 0.25 || bx < -0.05 || bx > 1.05)
                 continue
-            ; Ignore tall/screen-covering overlays (e.g. Photic Terrosunder sandstorm).
-            if (barB && barB.h > 5 && IsSet(cb) && cb && cb.h > barB.h * 2.5)
+            ; Ignore wide screen-covering overlays (e.g. Photic Terrosunder sandstorm),
+            ; while still dodging narrow tall projectiles (e.g. Stage 19 falling Trident).
+            if (barB && barB.h > 5 && IsSet(cb) && cb && cb.w > barB.w * 0.5 && cb.h > barB.h * 3.0)
                 continue
             if (IsDistantLampreyProjectile(ch, barInst))
                 continue
