@@ -2696,11 +2696,11 @@ PickCharybdisDipTargetX(controller, ctx, fallbackFishX) {
 }
 
 ResolveCharybdisDangerTarget(controller, ctx, fallbackFishX) {
-    static CHARYBDIS_DIP_TRIGGER := 0.36
-    static CHARYBDIS_WARN_TRIGGER := 0.30
-    static CHARYBDIS_CRITICAL := 0.58
-    static CHARYBDIS_STOP_FILL := 0.20
-    static CHARYBDIS_MIN_PROG := 12.0
+    static CHARYBDIS_DIP_TRIGGER := 0.44
+    static CHARYBDIS_WARN_TRIGGER := 0.36
+    static CHARYBDIS_CRITICAL := 0.62
+    static CHARYBDIS_STOP_FILL := 0.25
+    static CHARYBDIS_MIN_PROG := 24.0
     static CHARYBDIS_RUSH_PROG := 92.0
     static CHARYBDIS_DIP_MAX_MS := 1800
     static CHARYBDIS_MIN_DIP_MS := 250
