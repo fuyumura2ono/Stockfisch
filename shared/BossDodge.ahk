@@ -223,6 +223,9 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "") {
 
     if (!IsBossDodgeEnabled() || fishX = "" || !IsObject(ctx) || !ctx.bar)
         return fishX
+    prog := GetFishingCompletionPercent()
+    if (prog != "" && (prog + 0.0) <= 8.0)
+        return fishX
 
     try {
         hazards := CollectActiveBossHazards(ctx)
@@ -338,6 +341,9 @@ CollectNamedBarHazard(ch, nm, hazards) {
     global BOSS_SCORCH_MIN_WIDTH, BOSS_SWORD_HALF_W, BOSS_SWORD_MIN_Y, BOSS_SWORD_MAX_Y, ROD
 
     if (nm = "ScorchMark") {
+        prog := GetFishingCompletionPercent()
+        if (prog != "" && (prog + 0.0) <= 12.0)
+            return
         p := ReadFramePosition(ch), s := ReadFrameSize(ch)
         if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && s.X >= BOSS_SCORCH_MIN_WIDTH)
             hazards.Push([p.X - (s.X / 2.0), p.X + (s.X / 2.0)])
