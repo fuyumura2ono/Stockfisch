@@ -14,7 +14,7 @@
 ; ============================================================================
 #Requires AutoHotkey v2.0
 
-global BOSS_DODGE_PAD := 0.015
+global BOSS_DODGE_PAD := 0.03
 global BOSS_FALLBACK_BAR_HALF_W := 0.15
 global BOSS_LASER_FALLBACK_HALF_W := 0.075
 global BOSS_SCORCH_MIN_WIDTH := 0.08
