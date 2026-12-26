@@ -3373,21 +3373,13 @@ DetectLullabyMode(metronome := 0) {
 ; guard matters because spamming while the needle sits in the window kept firing
 ; clicks as it swept on past the angle, costing progress.
 class LullabyController {
-    static CLICK_HOLD_MS := 45
-    static CENTER_HOLD_MS := 320
-    static MAX_STEER_HOLD_MS := 650
+    static CLICK_HOLD_MS := 30
 
     clickedThisPass := false
-    holdingRight := false
-    holdStartedAt := 0
-    targetHoldMs := 320
 
     Reset() {
         ReleaseMouse(true)
         this.clickedThisPass := false
-        this.holdingRight := false
-        this.holdStartedAt := 0
-        this.targetHoldMs := LullabyController.CENTER_HOLD_MS
     }
 
     Update(ctx := "") {
@@ -3396,7 +3388,7 @@ class LullabyController {
         metronome := GetMetronome()
         ticker := GetMetronomeTicker(metronome)
         if (!ticker) {
-            this.Reset()
+            this.clickedThisPass := false
             return
         }
 
@@ -3404,32 +3396,7 @@ class LullabyController {
         mode := DetectLullabyMode(metronome)
         global g_LiveModeNote
         g_LiveModeNote := "Lullaby: " mode
-        inWindow := LullabyInAnyWindow(rotation, LullabyWindowsFor(mode))
-
-        fishX := "", barX := ""
-        try {
-            if (!ctx)
-                ctx := GetReelBarContext()
-            if (ctx && ctx.fish && ctx.playerbar) {
-                fishX := ReadFramePosition(ctx.fish).X
-                barX := ReadFramePosition(ctx.playerbar).X
-            }
-        }
-
-        if (this.holdingRight) {
-            now := A_TickCount
-            elapsed := now - this.holdStartedAt
-            ; Never drop the hold early while bar is still below fishX.
-            caughtUp := (fishX != "" && barX != "" && barX >= fishX + 0.05 && elapsed >= 260)
-            timedOut := (elapsed >= LullabyController.MAX_STEER_HOLD_MS)
-            newSlice := (inWindow && !this.clickedThisPass)
-            if (caughtUp || timedOut || newSlice) {
-                ReleaseMouse(true)
-                this.holdingRight := false
-            }
-        }
-
-        if (!inWindow) {
+        if (!LullabyInAnyWindow(rotation, LullabyWindowsFor(mode))) {
             ; Needle is outside every window -- arm the next pass.
             this.clickedThisPass := false
             return
@@ -3438,21 +3405,11 @@ class LullabyController {
         if (this.clickedThisPass)
             return
 
-        ; Prismatic/Serene Hymn use short taps only; other modes hold dynamically
-        ; past the white slice until bar catches up to fishX (or next beat / 650ms cap).
-        isTapOnly := (StrLower(mode) = "prismatic" || StrLower(mode) = "prismatic/serenity" || StrLower(mode) = "serenity")
-        if (isTapOnly || (fishX != "" && barX != "" && barX > fishX + 0.05)) {
-            try {
-                ApplyMouseButtonState("LButton", true)
-                Sleep(LullabyController.CLICK_HOLD_MS)
-            } finally {
-                ReleaseMouse(true)
-            }
-        } else {
+        try {
             ApplyMouseButtonState("LButton", true)
-            this.holdingRight := true
-            this.holdStartedAt := A_TickCount
-            this.targetHoldMs := LullabyController.MAX_STEER_HOLD_MS
+            Sleep(LullabyController.CLICK_HOLD_MS)
+        } finally {
+            ReleaseMouse(true)
         }
 
         this.clickedThisPass := true
