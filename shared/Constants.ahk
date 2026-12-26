@@ -119,7 +119,7 @@ UPDATE          := SETTINGS["update"]
 MAIN            := SETTINGS["main"]
 MAIN["auto_appraise_enabled"] := 0
 MAIN["altar_enchant_enabled"] := 0
-MAIN["terminus_mode_enabled"] := 0
+MAIN["terminus_mode_enabled"] := 1
 MAIN["auto_harpoon_enabled"] := 0
 ; User-specific state split out of `main` so configs (dumps of `main`) stay pure
 ; rod tuning and are safe to share: WEBHOOK = Discord webhook integration,
