@@ -23,7 +23,7 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.2.75"
+FULL_VER        := "v0.2.76"
 ; Roblox offset API bases (tried in order; Cloudflare Worker fallback for ISP blocks).
 PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
 PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
@@ -119,7 +119,7 @@ UPDATE          := SETTINGS["update"]
 MAIN            := SETTINGS["main"]
 MAIN["auto_appraise_enabled"] := 0
 MAIN["altar_enchant_enabled"] := 0
-MAIN["terminus_mode_enabled"] := 1
+MAIN["terminus_mode_enabled"] := 0
 MAIN["auto_harpoon_enabled"] := 0
 ; User-specific state split out of `main` so configs (dumps of `main`) stay pure
 ; rod tuning and are safe to share: WEBHOOK = Discord webhook integration,
@@ -349,7 +349,7 @@ GetDefaultSettings() {
         "auto_adapt_enabled", 1,
         "boss_dodge_enabled", 1,
         "hunt_boss_quirks_enabled", 1,
-        "terminus_auto_spam_enabled", 1,
+        "terminus_auto_spam_enabled", 0,
         "hunt_tracker_enabled", 0,
         "target_reel_mutation", "",
         "mut_filter_hunt_only", 0,
