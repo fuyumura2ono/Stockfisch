@@ -29,7 +29,7 @@ global BOSS_SWORD_MIN_Y := -18.0
 global BOSS_SWORD_MAX_Y := 1.5
 global BOSS_FALLBACK_GRID_STEPS := 20
 global BOSS_FALLBACK_FISH_TIEBREAK := 0.05
-global g_BossDeepLogEnabled := true
+global g_BossDeepLogEnabled := false
 
 IsBossDeepLogEnabled() {
     global g_BossDeepLogEnabled
