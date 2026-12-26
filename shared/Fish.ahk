@@ -2552,7 +2552,7 @@ ShouldStopBloopDip(controller, state, progress, now) {
     static BLOOP_RECHARGE_TARGET := 0.50
     static BLOOP_MIN_DIP_MS := 250
     static BLOOP_PULSE_DROP := 7.0
-    static BLOOP_EMERGENCY_FLOOR_PROG := 10.0
+    static BLOOP_EMERGENCY_FLOOR_PROG := 14.0
 
     if (progress > controller.bloopDipStartProg)
         controller.bloopDipStartProg := progress
@@ -2570,7 +2570,7 @@ ResolveBloopFishTarget(controller, ctx, fallbackFishX) {
     static BLOOP_DIP_TRIGGER_FILL := 0.45
     static BLOOP_WARN_TRIGGER_FILL := 0.48
     static BLOOP_CRITICAL_FILL := 0.22
-    static BLOOP_MIN_PROG := 15.0
+    static BLOOP_MIN_PROG := 22.0
     static BLOOP_RUSH_PROG := 88.0
     static BLOOP_DIP_MAX_MS := 1600
     static BLOOP_DIP_COOLDOWN_MS := 4500
@@ -2611,6 +2611,8 @@ ResolveBloopFishTarget(controller, ctx, fallbackFishX) {
         return ""
     }
 
+    if (progress <= 14.0)
+        return ""
     if (isRising && state.fill > BLOOP_CRITICAL_FILL)
         return ""
     if ((progress < BLOOP_MIN_PROG && state.fill > BLOOP_CRITICAL_FILL) || (progress >= BLOOP_RUSH_PROG && state.fill > BLOOP_CRITICAL_FILL))
