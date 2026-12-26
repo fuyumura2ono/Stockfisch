@@ -211,6 +211,8 @@ Initialize() {
     SyncHarpoonSpearWatcher()
     if (IsHuntTrackerEnabled())
         StartHuntTracker()
+    if (IsBossDeepLogEnabled())
+        SetTimer(PollBossDeepLogStandalone, 150)
 }
 
 ; Paint first. Start the watcher after the initial attempt so it cannot

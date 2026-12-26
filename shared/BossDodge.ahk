@@ -29,7 +29,7 @@ global BOSS_SWORD_MIN_Y := -18.0
 global BOSS_SWORD_MAX_Y := 1.5
 global BOSS_FALLBACK_GRID_STEPS := 20
 global BOSS_FALLBACK_FISH_TIEBREAK := 0.05
-global g_BossDeepLogEnabled := false
+global g_BossDeepLogEnabled := true
 
 IsBossDeepLogEnabled() {
     global g_BossDeepLogEnabled
@@ -385,7 +385,7 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards) {
     static PROJ_MAX_HALF_W := 0.085
     static PROJ_WIDTH_SCALE := 0.35
 
-    barPos := "", barSz := ""
+    barPos := "", barSz := "", barB := 0
     for ch in ReadChildren(reelGui) {
         nm := ReadInstanceName(ch)
         isProj := (nm = "ImageLabel" && IsTerminusModeRuntimeEnabled())
@@ -393,31 +393,42 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards) {
             continue
         if (!ReadGuiObjectVisible(ch))
             continue
-        if (!IsObject(barPos)) {
-            barPos := ReadFramePosition(barInst)
-            barSz := ReadFrameSize(barInst)
-            if (!IsReasonableGuiScale(barPos.X) || !IsReasonableGuiScale(barSz.X) || barSz.X <= 0.05)
-                return
+        if (!barB)
+            barB := ReadGuiBounds(barInst)
+        if (!barB || barB.w <= 10) {
+            if (!IsObject(barPos)) {
+                barPos := ReadFramePosition(barInst)
+                barSz := ReadFrameSize(barInst)
+                if (!IsReasonableGuiScale(barPos.X) || !IsReasonableGuiScale(barSz.X) || barSz.X <= 0.05)
+                    return
+            }
+            p := ReadFramePosition(ch), s := ReadFrameSize(ch)
+            if (!IsReasonableGuiScale(p.X) || !IsReasonableGuiScale(s.X))
+                continue
+            bx := 0.5 + ((p.X - barPos.X) / barSz.X)
+            rawHw := (s.X / barSz.X) / 2.0
+        } else {
+            cb := ReadGuiBounds(ch)
+            if (!cb || cb.w <= 1)
+                continue
+            bx := ((cb.x + cb.w * 0.5) - barB.x) / barB.w
+            rawHw := (cb.w / barB.w) / 2.0
         }
-        p := ReadFramePosition(ch), s := ReadFrameSize(ch)
-        if (!IsReasonableGuiScale(p.X) || !IsReasonableGuiScale(s.X))
-            continue
-        bx := 0.5 + ((p.X - barPos.X) / barSz.X)
         if (nm = "SunRay")
-            hw := Max(BOSS_SUNRAY_MIN_HALF_W, (s.X / barSz.X) / 2.0)
+            hw := Min(0.18, Max(BOSS_SUNRAY_MIN_HALF_W, rawHw))
         else if (nm = "Spotlight")
-            hw := Max(BOSS_SPOTLIGHT_MIN_HALF_W, (s.X / barSz.X) * BOSS_SPOTLIGHT_SCALE)
+            hw := Min(0.18, Max(BOSS_SPOTLIGHT_MIN_HALF_W, rawHw * 2.0 * BOSS_SPOTLIGHT_SCALE))
         else if (isProj) {
-            if (s.X <= PROJ_MIN_W || s.X >= PROJ_MAX_W || bx < -0.05 || bx > 1.05)
+            if (rawHw <= 0.0025 || rawHw >= 0.25 || bx < -0.05 || bx > 1.05)
                 continue
             if (IsDistantLampreyProjectile(ch, barInst))
                 continue
-            hw := Min(PROJ_MAX_HALF_W, Max(PROJ_MIN_HALF_W, (s.X / barSz.X) * PROJ_WIDTH_SCALE))
+            hw := Min(PROJ_MAX_HALF_W, Max(PROJ_MIN_HALF_W, rawHw * 2.0 * PROJ_WIDTH_SCALE))
         } else if (InStr(nm, "Vortex") || InStr(nm, "Whirlpool")) {
             global ROD
             if (InStr(nm, "Whirlpool") && IsChasmStalkerRodText(ROD))
                 continue
-            hw := Max(0.03, (s.X / barSz.X) / 2.0)
+            hw := Max(0.03, rawHw)
         } else
             continue
         hazards.Push([bx - hw, bx + hw])

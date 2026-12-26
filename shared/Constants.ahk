@@ -349,7 +349,7 @@ GetDefaultSettings() {
         "auto_adapt_enabled", 1,
         "boss_dodge_enabled", 1,
         "hunt_boss_quirks_enabled", 1,
-        "terminus_auto_spam_enabled", 0,
+        "terminus_auto_spam_enabled", 1,
         "hunt_tracker_enabled", 0,
         "target_reel_mutation", "",
         "mut_filter_hunt_only", 0,
