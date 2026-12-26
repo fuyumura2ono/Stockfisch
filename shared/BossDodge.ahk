@@ -250,7 +250,7 @@ CollectActiveBossHazards(ctx) {
     reelGui := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
     if (reelGui)
         CollectScreenSpaceHazards(reelGui, ctx.bar, hazards)
-    if (reelGui && g_TerminusAuto.lateStage = 24 && IsTerminusAutoSpamEnabled())
+    if (reelGui && (IsTerminusModeRuntimeEnabled() || (g_TerminusAuto.lateStage = 24 && IsTerminusAutoSpamEnabled())))
         CollectSkolopendraWarnings(reelGui, hazards)
     return hazards
 }
