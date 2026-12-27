@@ -28,7 +28,7 @@ OpenAutoEgg() {
     countEdit := AddMaterialEdit(g, 154, 71, 200, 22, "0", "Number Limit4", pal, pal.surface)
 
     g.AddText("x26 y104 w120 h20 c" pal.subText " +Background" pal.surface, "Open delay (ms)")
-    delayEdit := AddMaterialEdit(g, 154, 101, 200, 22, "700", "Number Limit5", pal, pal.surface)
+    delayEdit := AddMaterialEdit(g, 154, 101, 200, 22, "1050", "Number Limit5", pal, pal.surface)
 
     g.AddText("x26 y132 w328 h32 c" pal.subText " +Background" pal.surface, "Selects an egg, closes bag, clicks to open, then repeats. Type 'kraken egg' or leave 'egg' for all.")
     g.AddText("x26 y168 w328 h18 c" pal.text " +Background" pal.surface, HOTKEYS["start_macro"] " starts or stops while this panel is open.")
@@ -60,19 +60,52 @@ OpenAutoEggLog(*) {
     try Run('notepad.exe "' path '"')
 }
 
-AppendAutoEggReward(eggName, text) {
-    global EggPanel
+IsEggRewardText(text) {
     clean := Trim(RegExReplace(text, "\s+", " "))
-    if (clean = "")
+    if (clean = "" || StrLen(clean) < 4)
+        return false
+    low := StrLower(clean)
+    if (InStr(low, "doing this too fast") || RegExMatch(clean, "^\d+(:\d+)+$"))
+        return false
+    ; Skip the HUD wallet counter (e.g. "404,845,713 C$").
+    if (RegExMatch(clean, "^[\d,]+\s*C\$$"))
+        return false
+    if (RegExMatch(low, "^received\s+"))
+        return true
+    return RegExMatch(low, "truffle worm|cosmetic case|skin crate|king of the kraken|blubbernaut") ? true : false
+}
+
+ParseEggReward(text) {
+    clean := Trim(RegExReplace(text, "[!]+$", ""))
+    clean := Trim(RegExReplace(clean, "^(?i)received\s+", ""))
+    clean := Trim(RegExReplace(clean, "\s+", " "))
+    if (RegExMatch(clean, "^(?:[x×]?\s*([\d,]+)\s*[x×]?)\s+(.+)$", &m)) {
+        qty := Integer(StrReplace(m[1], ","))
+        item := Trim(m[2])
+        if (qty > 0 && item != "")
+            return {name: item, qty: qty}
+    }
+    return {name: clean, qty: 1}
+}
+
+FormatEggRewardTotals(counts) {
+    out := ""
+    for item, qty in counts
+        out .= item " x" qty "`r`n"
+    return out
+}
+
+AppendAutoEggReward(batch, eggName, text) {
+    global EggPanel
+    if !IsEggRewardText(text)
         return
+    clean := Trim(RegExReplace(text, "\s+", " "))
+    parsed := ParseEggReward(clean)
+    batch.rewardCounts[parsed.name] := batch.rewardCounts.Get(parsed.name, 0) + parsed.qty
     stamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
-    line := "[" stamp "] " eggName " -> " clean "`r`n"
-    try FileAppend(line, GetAutoEggLogPath(), "UTF-8")
+    try FileAppend("[" stamp "] " eggName " -> " parsed.name " x" parsed.qty "`r`n", GetAutoEggLogPath(), "UTF-8")
     if EggPanel {
-        try {
-            cur := EggPanel.log.Value
-            EggPanel.log.Value := eggName ": " clean "`r`n" cur
-        }
+        try EggPanel.log.Value := FormatEggRewardTotals(batch.rewardCounts)
     }
 }
 
@@ -160,8 +193,11 @@ ToggleAutoEgg() {
         typedOnce: false,
         emptyScans: 0,
         preLabels: Map(),
-        loggedThisEgg: Map()
+        loggedThisEgg: Map(),
+        rewardCounts: Map()
     }
+    if EggPanel
+        EggPanel.log.Value := ""
     SetTimer(AutoEggTick, 120)
 }
 
@@ -170,6 +206,12 @@ StopAutoEgg(message := "Stopped") {
     SetTimer(AutoEggTick, 0)
     if !EggBatch
         return
+    if (EggBatch.rewardCounts.Count > 0) {
+        summary := FormatEggRewardTotals(EggBatch.rewardCounts)
+        try FileAppend("--- Summary (" EggBatch.opened " eggs) ---`r`n" summary "`r`n", GetAutoEggLogPath(), "UTF-8")
+        if EggPanel
+            try EggPanel.log.Value := summary
+    }
     EggBatch := 0
     Macro.cycleEnabled := false
     Macro.phase := "OFF"
@@ -364,7 +406,7 @@ AutoEggTick() {
                 for lbl in curLabels {
                     if (!b.preLabels.Has(lbl) && !b.loggedThisEgg.Has(lbl)) {
                         b.loggedThisEgg[lbl] := true
-                        AppendAutoEggReward(b.pickedName, lbl)
+                        AppendAutoEggReward(b, b.pickedName, lbl)
                     }
                 }
                 if (now < b.since)
