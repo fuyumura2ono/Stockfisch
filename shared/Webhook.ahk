@@ -247,6 +247,107 @@ SendInstantAlert(title, desc, color := "") {
     SendWebhookPost(url, JSON.stringify(payload))
 }
 
+; Sends a plain-content webhook so mobile Discord shows the full text in the
+; OS notification tray (Components v2 flags=32768 omits top-level content).
+SendPhoneNotificationAlert(text) {
+    global WEBHOOK
+
+    if !WEBHOOK["webhook_enabled"]
+        return
+
+    url := WEBHOOK["webhook_url"]
+    if (url = "")
+        return
+
+    SendWebhookPost(url, JSON.stringify(Map("content", text)))
+}
+
+PollOxygenAlert() {
+    global WEBHOOK, Macro
+    static alerted := false, lastSentAt := 0
+    static LOW_OXYGEN_PCT := 25.0
+    static RESET_OXYGEN_PCT := 40.0
+    static REPEAT_COOLDOWN_MS := 60000
+
+    if (Macro.phase = "OFF" || !WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = ""
+        || !WEBHOOK.Has("webhook_alert_oxygen") || !WEBHOOK["webhook_alert_oxygen"] || !IsMemoryReady()) {
+        alerted := false
+        return
+    }
+
+    pct := ReadOxygenPercent()
+    if (pct = "" || pct >= RESET_OXYGEN_PCT) {
+        alerted := false
+        return
+    }
+
+    now := A_TickCount
+    if (pct < LOW_OXYGEN_PCT && (!alerted || (now - lastSentAt) >= REPEAT_COOLDOWN_MS)) {
+        alerted := true
+        lastSentAt := now
+        SendPhoneNotificationAlert("Low Oxygen Alert: " Round(pct) "% remaining underwater! Resurface now.")
+    }
+}
+
+ReadOxygenPercent() {
+    try {
+        pg := FindPlayerGui()
+        if (!pg)
+            return ""
+        for root in ReadChildren(pg) {
+            try {
+                name := StrLower(ReadInstanceName(root))
+                if (InStr(name, "oxygen") || InStr(name, "diving") || name = "hud" || name = "bars" || name = "stats") {
+                    pct := FindOxygenPercentInSubtree(root, 0, 5, InStr(name, "oxygen") ? true : false)
+                    if (pct != "")
+                        return pct
+                }
+            }
+        }
+    }
+    return ""
+}
+
+FindOxygenPercentInSubtree(node, depth, maxDepth, inOxygenTree) {
+    global OFFSETS
+    if (depth > maxDepth)
+        return ""
+    if (depth > 0 && OFFSETS.Has("FrameVisible") && !ReadByte(node + OFFSETS["FrameVisible"]))
+        return ""
+
+    name := StrLower(ReadInstanceName(node))
+    cls := ReadClassName(node)
+    isOxy := inOxygenTree || InStr(name, "oxygen")
+
+    if (isOxy && cls = "TextLabel") {
+        txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
+        if (RegExMatch(txt, "(\d+(?:\.\d+)?)\s*%", &m)) {
+            val := m[1] + 0.0
+            if (val >= 0.0 && val <= 100.0)
+                return val
+        }
+    }
+
+    if (isOxy && (cls = "Frame" || cls = "ImageLabel") && (name = "fill" || name = "bar" || name = "progress" || name = "amount" || name = "meter")) {
+        sz := ReadFrameSize(node)
+        if (IsReasonableGuiScale(sz.X) && sz.X >= 0.0 && sz.X <= 1.01)
+            return Max(0.0, Min(100.0, sz.X * 100.0))
+        b := ReadGuiBounds(node)
+        pb := ReadGuiBounds(ReadParent(node))
+        if (b && pb && pb.w > 1)
+            return Max(0.0, Min(100.0, b.w * 100.0 / pb.w))
+    }
+
+    if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "Folder")
+        return ""
+    for ch in ReadChildren(node) {
+        res := FindOxygenPercentInSubtree(ch, depth + 1, maxDepth, isOxy)
+        if (res != "")
+            return res
+    }
+    return ""
+}
+
 global WEBHOOK_ALERT_POLL_MS := 750
 global WEBHOOK_ALERT_DEDUP_MS := 15000
 global g_WebhookSeenAlerts := Map()

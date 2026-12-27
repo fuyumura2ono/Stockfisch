@@ -495,7 +495,10 @@ BuildWebhookTab(mg, pal, MainTab) {
     mg.AddText("x296 y435 w180 h19 c" pal.text " +Background" pal.surface, "Pause on Hunt").SetFont("s9")
 
     AlertQuestProgCb := MaterialSwitch(mg, 26, 462, WEBHOOK.Has("webhook_alert_quest_progress") ? WEBHOOK["webhook_alert_quest_progress"] : 0, pal.surface, pal)
-    mg.AddText("x68 y463 w200 h19 c" pal.text " +Background" pal.surface, "Quest Progress").SetFont("s9")
+    mg.AddText("x68 y463 w174 h19 c" pal.text " +Background" pal.surface, "Quest Progress").SetFont("s9")
+
+    AlertOxygenCb := MaterialSwitch(mg, 254, 462, WEBHOOK.Has("webhook_alert_oxygen") ? WEBHOOK["webhook_alert_oxygen"] : 0, pal.surface, pal)
+    mg.AddText("x296 y463 w180 h19 c" pal.text " +Background" pal.surface, "Low Oxygen (<25%)").SetFont("s9")
 
     mg.AddText("x26 y493 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
     huntItems := [
@@ -633,6 +636,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertAppraiseGoalCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_appraise_goal", ctrl.Value))
     AlertQuestDoneCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_done", ctrl.Value))
     AlertQuestProgCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_progress", ctrl.Value))
+    AlertOxygenCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_oxygen", ctrl.Value))
     AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
     AlertHuntCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_hunt", ctrl.Value))
     HuntStopFishCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("hunt_alert_stop_fishing", ctrl.Value))
