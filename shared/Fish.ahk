@@ -3482,6 +3482,8 @@ class LullabyController {
 
 global ZODIAC_MAX_SIGNS := 24
 global ZODIAC_GLYPH_LAYERS := ["baseSign", "glowSign", "glowSign2"]
+global ZODIAC_MIN_BTN_PX := 40
+global ZODIAC_CLICK_COOLDOWN_MS := 220
 
 ; The wheel draws each sign from three unrelated assets (the star bar's outline,
 ; the button's filled glyph and the bloom behind it), so nothing in the running
@@ -3538,8 +3540,10 @@ PickNextZodiacSign(order, board, answered) {
             continue
         }
 
-        if (answered.Has(match.button))
+        if (match.done)
             continue
+        if (answered.Has(match.button) && (A_TickCount - answered[match.button]) < ZODIAC_CLICK_COOLDOWN_MS)
+            return 0
         return match.visible ? match : 0
     }
 
@@ -3591,11 +3595,18 @@ ReadZodiacBoard(container) {
         if (images.Length = 0)
             continue
 
-        board.Push(DescribeZodiacButton(child, images, ReadGuiBounds(child) ? true : false))
+        bounds := ReadGuiBounds(child)
+        ready := (bounds && bounds.w >= ZODIAC_MIN_BTN_PX && bounds.h >= ZODIAC_MIN_BTN_PX) ? true : false
+        board.Push(DescribeZodiacButton(child, images, ready, IsZodiacButtonAnswered(child)))
         if (board.Length >= ZODIAC_MAX_SIGNS)
             break
     }
     return board
+}
+
+IsZodiacButtonAnswered(button) {
+    glow := FindChildByName(button, "glow")
+    return (glow && ReadGuiImage(glow) != "") ? true : false
 }
 
 ReadZodiacGlyphImages(button) {
@@ -3609,7 +3620,7 @@ ReadZodiacGlyphImages(button) {
     return images
 }
 
-DescribeZodiacButton(button, images, visible) {
+DescribeZodiacButton(button, images, visible, done := false) {
     ids := Map()
     sign := ""
     for image in images {
@@ -3620,7 +3631,7 @@ DescribeZodiacButton(button, images, visible) {
             sign := IdentifyZodiacGlyph(image)
     }
 
-    return { button: button, sign: sign, ids: ids, visible: visible }
+    return { button: button, sign: sign, ids: ids, visible: visible, done: done }
 }
 
 ; The stars are laid out by a UIListLayout, so only their on-screen bounds carry
@@ -3683,7 +3694,7 @@ ZodiacSignScreenPoint(button, container) {
 
     bounds := ReadGuiBounds(button)
     row := ReadGuiBounds(container)
-    if (!bounds || !row)
+    if (!bounds || !row || bounds.w < ZODIAC_MIN_BTN_PX || bounds.h < ZODIAC_MIN_BTN_PX)
         return 0
 
     centreX := bounds.x + bounds.w / 2
@@ -3778,7 +3789,7 @@ class StellarwaveController extends FishingController {
         this.cursorParked := true
         ReleaseMouse(true)
         ReliableScreenClick(point[1], point[2])
-        this.answered[pick.button] := true
+        this.answered[pick.button] := A_TickCount
     }
 
     ; The cursor left on the sign row sits over the hotbar, and the recast's
