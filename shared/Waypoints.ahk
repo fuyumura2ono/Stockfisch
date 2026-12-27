@@ -263,39 +263,69 @@ ReadTreasureMapCoords() {
             try {
                 nm := StrLower(ReadInstanceName(root))
                 if (InStr(nm, "hud") || InStr(nm, "gps") || InStr(nm, "compass")
-                    || InStr(nm, "quest") || nm = "chat" || nm = "leaderboard"
-                    || nm = "backpack" || nm = "playerlist")
+                    || InStr(nm, "quest") || InStr(nm, "handwrittennote")
+                    || nm = "chat" || nm = "leaderboard" || nm = "backpack" || nm = "playerlist")
                     continue
                 isMapRoot := (InStr(nm, "treasure") || InStr(nm, "map")) ? true : false
-                CollectTreasureCandidates(root, 0, 7, nm, isMapRoot, candidates)
+                CollectTreasureCandidates(root, 0, 8, nm, isMapRoot, candidates)
             }
         }
     }
+
+    static dumpedOnce := false
+    if (!dumpedOnce) {
+        dumpedOnce := true
+        try {
+            out := "=== FULL TREASURE MAP SCAN " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`r`n"
+            pg := FindPlayerGui()
+            if (pg) {
+                for root in ReadChildren(pg) {
+                    try {
+                        rname := ReadInstanceName(root)
+                        rcls := ReadClassName(root)
+                        out .= "ROOT: " rname " [" rcls "]`r`n"
+                        rl := StrLower(rname)
+                        if (rl = "chat" || rl = "backpack" || rl = "leaderboard" || rl = "playerlist")
+                            continue
+                        DumpTreasureMapTexts(root, 0, 8, rname, &out)
+                    }
+                }
+            }
+            FileAppend(out, APPDATA_DIR "\treasure_map_debug.log", "UTF-8")
+        }
+    }
+
     if (!candidates.Length)
         return 0
 
     best := 0
     bestScore := -1
     for c in candidates {
+        if (!c.onScreen && !c.isMapRoot)
+            continue
         score := (c.isMapRoot ? 10 : 0) + (c.onScreen ? 5 : 0) + (c.explicitXYZ ? 3 : 0)
         if (score >= bestScore) {
             bestScore := score
             best := c
         }
     }
+    return IsObject(best) ? best.coords : 0
+}
 
-    static lastLogSig := ""
-    sig := best.path "|" best.txt
-    if (sig != lastLogSig) {
-        lastLogSig := sig
-        try {
-            out := "=== " FormatTime(, "yyyy-MM-dd HH:mm:ss") " PICKED=" best.path " txt='" best.txt "' ===`r`n"
-            for c in candidates
-                out .= "  root=" c.path " map=" c.isMapRoot " onScreen=" c.onScreen " xyz=" c.explicitXYZ " txt='" c.txt "'`r`n"
-            FileAppend(out, APPDATA_DIR "\treasure_map_debug.log", "UTF-8")
-        }
+DumpTreasureMapTexts(node, depth, maxDepth, path, &out) {
+    if (depth > maxDepth)
+        return
+    cls := ReadClassName(node)
+    if (cls = "TextLabel" || cls = "TextButton" || cls = "TextBox") {
+        txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
+        if (txt != "" && (RegExMatch(txt, "i)jack|forsaken|roslit|coord|treasure|\bX\b|\bY\b|\bZ\b|-?\d{3,4}")))
+            out .= "  [" cls "] " path " -> '" txt "'`r`n"
+        return
     }
-    return best.coords
+    if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder" && cls != "ImageLabel" && cls != "ImageButton")
+        return
+    for ch in ReadChildren(node)
+        DumpTreasureMapTexts(ch, depth + 1, maxDepth, path "/" ReadInstanceName(ch), &out)
 }
 
 CollectTreasureCandidates(node, depth, maxDepth, path, isMapRoot, out) {
