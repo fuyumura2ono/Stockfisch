@@ -246,8 +246,10 @@ UpdateTreasureMapOverlay() {
         HideArrowOverlay(g_TreasureMap)
         return
     }
-    try RenderArrowOverlay(g_TreasureMap, g_TreasureMap.target, "Treasure Map")
-    catch
+    try {
+        t := g_TreasureMap.target
+        RenderArrowOverlay(g_TreasureMap, t, "Map " Round(t[1]) "," Round(t[2]) "," Round(t[3]))
+    } catch
         HideArrowOverlay(g_TreasureMap)
 }
 
