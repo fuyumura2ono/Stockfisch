@@ -254,112 +254,16 @@ UpdateTreasureMapOverlay() {
 }
 
 ReadTreasureMapCoords() {
-    candidates := []
     try {
         pg := FindPlayerGui()
         if (!pg)
             return 0
-        for root in ReadChildren(pg) {
-            try {
-                nm := StrLower(ReadInstanceName(root))
-                if (InStr(nm, "hud") || InStr(nm, "gps") || InStr(nm, "compass")
-                    || InStr(nm, "quest") || InStr(nm, "handwrittennote")
-                    || nm = "chat" || nm = "leaderboard" || nm = "backpack" || nm = "playerlist")
-                    continue
-                isMapRoot := (InStr(nm, "treasure") || InStr(nm, "map")) ? true : false
-                CollectTreasureCandidates(root, 0, 8, nm, isMapRoot, candidates)
-            }
-        }
+        lbl := FindChildPath(pg, ["Treasure Map", "Main", "TreasureMapImage", "CoordinatesLabel"])
+        if (!lbl || !ReadGuiObjectVisible(lbl))
+            return 0
+        txt := Trim(RegExReplace(ReadGuiText(lbl), "<[^>]+>"))
+        if (RegExMatch(txt, "i)X\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Y\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Z\s*[:=]?\s*(-?\d+(?:\.\d+)?)", &m))
+            return [m[1] + 0.0, m[2] + 0.0, m[3] + 0.0]
     }
-
-    static dumpedOnce := false
-    if (!dumpedOnce) {
-        dumpedOnce := true
-        try {
-            out := "=== FULL TREASURE MAP SCAN " FormatTime(, "yyyy-MM-dd HH:mm:ss") " ===`r`n"
-            pg := FindPlayerGui()
-            if (pg) {
-                for root in ReadChildren(pg) {
-                    try {
-                        rname := ReadInstanceName(root)
-                        rcls := ReadClassName(root)
-                        out .= "ROOT: " rname " [" rcls "]`r`n"
-                        rl := StrLower(rname)
-                        if (rl = "chat" || rl = "backpack" || rl = "leaderboard" || rl = "playerlist")
-                            continue
-                        DumpTreasureMapTexts(root, 0, 8, rname, &out)
-                    }
-                }
-            }
-            FileAppend(out, APPDATA_DIR "\treasure_map_debug.log", "UTF-8")
-        }
-    }
-
-    if (!candidates.Length)
-        return 0
-
-    best := 0
-    bestScore := -1
-    for c in candidates {
-        if (!c.onScreen && !c.isMapRoot)
-            continue
-        score := (c.isMapRoot ? 10 : 0) + (c.onScreen ? 5 : 0) + (c.explicitXYZ ? 3 : 0)
-        if (score >= bestScore) {
-            bestScore := score
-            best := c
-        }
-    }
-    return IsObject(best) ? best.coords : 0
-}
-
-DumpTreasureMapTexts(node, depth, maxDepth, path, &out) {
-    if (depth > maxDepth)
-        return
-    cls := ReadClassName(node)
-    if (cls = "TextLabel" || cls = "TextButton" || cls = "TextBox") {
-        txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
-        if (txt != "" && (RegExMatch(txt, "i)jack|forsaken|roslit|coord|treasure|\bX\b|\bY\b|\bZ\b|-?\d{3,4}")))
-            out .= "  [" cls "] " path " -> '" txt "'`r`n"
-        return
-    }
-    if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder" && cls != "ImageLabel" && cls != "ImageButton")
-        return
-    for ch in ReadChildren(node)
-        DumpTreasureMapTexts(ch, depth + 1, maxDepth, path "/" ReadInstanceName(ch), &out)
-}
-
-CollectTreasureCandidates(node, depth, maxDepth, path, isMapRoot, out) {
-    global OFFSETS
-    if (depth > maxDepth)
-        return
-    if (depth > 0 && OFFSETS.Has("FrameVisible") && !ReadByte(node + OFFSETS["FrameVisible"]))
-        return
-    cls := ReadClassName(node)
-    if (cls = "TextLabel") {
-        txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
-        if (txt != "") {
-            coords := 0
-            explicitXYZ := false
-            if (RegExMatch(txt, "i)X\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Y\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Z\s*[:=]?\s*(-?\d+(?:\.\d+)?)", &m)) {
-                coords := [m[1] + 0.0, m[2] + 0.0, m[3] + 0.0]
-                explicitXYZ := true
-            } else if (RegExMatch(txt, "^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$", &m)) {
-                x := m[1] + 0.0, y := m[2] + 0.0, z := m[3] + 0.0
-                if (Abs(x) <= 50000 && Abs(y) <= 50000 && Abs(z) <= 50000 && (x != 0 || y != 0 || z != 0))
-                    coords := [x, y, z]
-            }
-            if (IsObject(coords)) {
-                b := ReadGuiBounds(node)
-                onScreen := (b && b.w > 1 && b.h > 1) ? true : false
-                out.Push({coords: coords, txt: txt, path: path, isMapRoot: isMapRoot, onScreen: onScreen, explicitXYZ: explicitXYZ})
-            }
-        }
-        return
-    }
-    if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder")
-        return
-    for ch in ReadChildren(node) {
-        cn := ReadInstanceName(ch)
-        CollectTreasureCandidates(ch, depth + 1, maxDepth, path "/" cn, isMapRoot || InStr(StrLower(cn), "treasure") || InStr(StrLower(cn), "map"), out)
-    }
+    return 0
 }
