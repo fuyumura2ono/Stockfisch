@@ -108,6 +108,7 @@ ExportRodList(*) {
 
     debugLines := ""
     rodSf := 0
+    rodSfArea := 0
     try {
         pg := FindPlayerGui()
         if (pg) {
@@ -155,10 +156,14 @@ ExportRodList(*) {
                             debugLines .= "  SKIP sf=" sfPath "`n"
                             continue
                         }
-                        if (!rodSf)
+                        sb := ReadGuiBounds(sf)
+                        sArea := sb ? (sb.w * sb.h) : 0
+                        if (sArea > rodSfArea) {
                             rodSf := sf
+                            rodSfArea := sArea
+                        }
                         res := scanRodScrollFrame(sf)
-                        debugLines .= "  sf=" sfPath " initial_added=" res.added " visited=" res.visited "`n"
+                        debugLines .= "  sf=" sfPath " area=" Round(sArea) " initial_added=" res.added " visited=" res.visited "`n"
                     }
                 }
             }
@@ -175,10 +180,15 @@ ExportRodList(*) {
                         WinActivate("ahk_exe " ROBLOX_INSTANCE)
                         WinWaitActive("ahk_exe " ROBLOX_INSTANCE, , 0.8)
                         Sleep(140)
-                        wx := 0, wy := 0
-                        WinGetClientPos(&wx, &wy, , , "ahk_exe " ROBLOX_INSTANCE)
-                        cx := Round(wx + b.x + b.w / 2)
-                        cy := Round(wy + b.y + b.h / 2)
+                        pt := GuiToScreen(b.x + b.w / 2, b.y + b.h / 2)
+                        if (!IsObject(pt))
+                            throw Error("Could not map ScrollingFrame bounds to screen.")
+                        cx := Round(pt[1])
+                        cy := Round(pt[2])
+                        MouseMove(cx, cy, 0)
+                        Sleep(30)
+                        MouseMove(cx + 1, cy, 0)
+                        Sleep(30)
                         MouseMove(cx, cy, 0)
                         Sleep(90)
                         ; Jump to the top first so mid-list scrolls never miss earlier rods.
