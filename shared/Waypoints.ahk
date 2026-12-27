@@ -195,3 +195,107 @@ OpenWaypointsDialog(*) {
     hwnd := panel.Hwnd
     panel.Show("w430 h286")
 }
+
+global g_TreasureMap := {
+    target: 0,
+    enabled: false,
+    gui: 0,
+    accent: 0x52e5ff,
+    lastText: "",
+    lastAngle: -999
+}
+
+PollTreasureMapWaypoint() {
+    global g_TreasureMap, ROBLOX_INSTANCE
+    if (!IsMemoryReady() || !WinActive("ahk_exe " ROBLOX_INSTANCE)) {
+        StopTreasureMapWaypoint()
+        return
+    }
+    toolName := StrLower(Trim(GetEquippedToolName()))
+    if (!InStr(toolName, "treasure map")) {
+        StopTreasureMapWaypoint()
+        return
+    }
+    coords := ReadTreasureMapCoords()
+    if (!IsObject(coords))
+        return
+    g_TreasureMap.target := coords
+    if (!g_TreasureMap.enabled) {
+        g_TreasureMap.enabled := true
+        g_TreasureMap.lastAngle := -999
+        g_TreasureMap.lastText := ""
+        EnsureBeaconOverlay(g_TreasureMap)
+        SetTimer(UpdateTreasureMapOverlay, 33)
+    }
+}
+
+StopTreasureMapWaypoint() {
+    global g_TreasureMap
+    if (!g_TreasureMap.enabled)
+        return
+    g_TreasureMap.enabled := false
+    g_TreasureMap.target := 0
+    SetTimer(UpdateTreasureMapOverlay, 0)
+    HideArrowOverlay(g_TreasureMap)
+}
+
+UpdateTreasureMapOverlay() {
+    global g_TreasureMap, ROBLOX_INSTANCE
+    if (!g_TreasureMap.enabled || !IsObject(g_TreasureMap.target)
+        || !IsMemoryReady() || !WinActive("ahk_exe " ROBLOX_INSTANCE)) {
+        HideArrowOverlay(g_TreasureMap)
+        return
+    }
+    try RenderArrowOverlay(g_TreasureMap, g_TreasureMap.target, "Treasure Map")
+    catch
+        HideArrowOverlay(g_TreasureMap)
+}
+
+ReadTreasureMapCoords() {
+    try {
+        pg := FindPlayerGui()
+        if (!pg)
+            return 0
+        for root in ReadChildren(pg) {
+            try {
+                nm := StrLower(ReadInstanceName(root))
+                if (nm = "chat" || nm = "leaderboard" || nm = "backpack" || nm = "playerlist")
+                    continue
+                res := FindTreasureCoordsInSubtree(root, 0, 5)
+                if (IsObject(res))
+                    return res
+            }
+        }
+    }
+    return 0
+}
+
+FindTreasureCoordsInSubtree(node, depth, maxDepth) {
+    global OFFSETS
+    if (depth > maxDepth)
+        return 0
+    if (depth > 0 && OFFSETS.Has("FrameVisible") && !ReadByte(node + OFFSETS["FrameVisible"]))
+        return 0
+    cls := ReadClassName(node)
+    if (cls = "TextLabel") {
+        txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
+        if (txt != "") {
+            if (RegExMatch(txt, "i)X\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Y\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Z\s*[:=]?\s*(-?\d+(?:\.\d+)?)", &m))
+                return [m[1] + 0.0, m[2] + 0.0, m[3] + 0.0]
+            if (RegExMatch(txt, "^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$", &m)) {
+                x := m[1] + 0.0, y := m[2] + 0.0, z := m[3] + 0.0
+                if (Abs(x) <= 50000 && Abs(y) <= 50000 && Abs(z) <= 50000 && (x != 0 || y != 0 || z != 0))
+                    return [x, y, z]
+            }
+        }
+        return 0
+    }
+    if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder")
+        return 0
+    for ch in ReadChildren(node) {
+        res := FindTreasureCoordsInSubtree(ch, depth + 1, maxDepth)
+        if (IsObject(res))
+            return res
+    }
+    return 0
+}
