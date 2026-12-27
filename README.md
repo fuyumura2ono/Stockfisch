@@ -28,7 +28,7 @@
 
 ---
 
-## ✨ Features
+## Features
 
 | Category | What it does |
 | :--- | :--- |
@@ -43,7 +43,7 @@
 
 ---
 
-## 🎣 Supported Rods
+## Supported Rods
 
 Specialized controllers run automatically based on your equipped rod — no manual mode switching needed:
 
@@ -59,7 +59,7 @@ Specialized controllers run automatically based on your equipped rod — no manu
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 1. Install **[AutoHotkey v2 (64-bit)](https://www.autohotkey.com/)**.
 2. Download the latest **`.zip`** from **[Releases](https://github.com/fuyumura2ono/Stockfisch/releases/latest)** and extract it into its own folder.
@@ -71,7 +71,7 @@ Specialized controllers run automatically based on your equipped rod — no manu
 
 ---
 
-## ⌨️ Hotkeys
+## Hotkeys
 
 | Key | Action |
 | :--- | :--- |
@@ -81,7 +81,7 @@ Specialized controllers run automatically based on your equipped rod — no manu
 
 ---
 
-## 🎨 Themes
+## Themes
 
 Dark Material 3 UI with translucent frosted-glass panels that slice the wallpaper directly behind each card, header, and tab bar:
 
@@ -92,7 +92,7 @@ Dark Material 3 UI with translucent frosted-glass panels that slice the wallpape
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```text
 StockFisch/
