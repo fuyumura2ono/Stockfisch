@@ -34,8 +34,8 @@ SendWebhookPost(url, payload) {
     try {
         wr := ComObject("WinHttp.WinHttpRequest.5.1")
         wr.SetTimeouts(2500, 2500, 4000, 4000)
-        wr.Open("POST", url, true)
-        wr.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
+        wr.Open("POST", url (InStr(url, "?") ? "&" : "?") "with_components=true", true)
+        wr.SetRequestHeader("Content-Type", "application/json")
         wr.Send(payload)
         ; Keep the request alive without making the fishing loop wait for Discord.
         SetTimer(PollWebhook.Bind(wr, A_TickCount), -150)
@@ -97,6 +97,10 @@ BuildSummaryPayload() {
 
     runtimeMs := WebhookSession.startedAt ? (A_TickCount - WebhookSession.startedAt) : 0
 
+    headerText := "## StockFisch Summary"
+    if (WEBHOOK["webhook_summary_session_time"])
+        headerText .= "`n**Session runtime:** " FormatSessionRuntime(runtimeMs)
+
     statLines := []
     if (WEBHOOK["webhook_summary_fish"]) {
         statLines.Push("**Caught:** " Macro.fishCaughtCount)
@@ -122,28 +126,28 @@ BuildSummaryPayload() {
     if (WEBHOOK["webhook_summary_totem_state"])
         identityLines.Push("**Auto Totem:** " GetTotemStateText())
 
-    sections := []
-    if (WEBHOOK["webhook_summary_session_time"])
-        sections.Push("**Session runtime:** " FormatSessionRuntime(runtimeMs))
-    if (statLines.Length > 0)
-        sections.Push(JoinLines(statLines))
-    if (identityLines.Length > 0)
-        sections.Push(JoinLines(identityLines))
+    innerComponents := []
+    innerComponents.Push(Map("type", 10, "content", headerText))
 
-    notif := "StockFisch Summary"
-    if (WEBHOOK["webhook_summary_fish"])
-        notif .= ": " Macro.fishCaughtCount " caught, " Macro.fishLostCount " lost"
+    if (statLines.Length > 0) {
+        innerComponents.Push(Map("type", 14))
+        innerComponents.Push(Map("type", 10, "content", JoinLines(statLines)))
+    }
 
-    embed := Map(
-        "title", "StockFisch Summary",
-        "color", GetWebhookAccentColor()
+    if (identityLines.Length > 0) {
+        innerComponents.Push(Map("type", 14))
+        innerComponents.Push(Map("type", 10, "content", JoinLines(identityLines)))
+    }
+
+    container := Map(
+        "type", 17,
+        "accent_color", GetWebhookAccentColor(),
+        "components", innerComponents
     )
-    if (sections.Length > 0)
-        embed["description"] := JoinLines(sections)
 
     payload := Map(
-        "content", notif,
-        "embeds", [embed]
+        "flags", 32768,
+        "components", [container]
     )
 
     return JSON.stringify(payload)
@@ -190,7 +194,7 @@ CheckNoCatchAlert() {
         return
 
     if (!Macro.cycleEnabled || Macro.phase = "OFF" || Macro.phase = "APPRAISE"
-        || Macro.phase = "ALTAR_ENCHANT" || Macro.phase = "CAGES" || Macro.phase = "AUTO_HARPOON") {
+        || Macro.phase = "ALTAR_ENCHANT" || Macro.phase = "CAGES" || Macro.phase = "EGGS" || Macro.phase = "AUTO_HARPOON") {
         lastCatchAt := 0
         alerted := false
         lastCount := -1
@@ -222,22 +226,22 @@ SendInstantAlert(title, desc, color := "") {
     if (url = "")
         return
 
+    content := "## " title
+    if (desc != "")
+        content .= "`n" desc
+
     if (color = "")
         color := GetWebhookAccentColor()
 
-    plainDesc := StrReplace(StrReplace(desc, "**", ""), "`n", " | ")
-    notif := title (plainDesc != "" ? " - " SubStr(plainDesc, 1, 140) : "")
-
-    embed := Map(
-        "title", title,
-        "color", color
+    container := Map(
+        "type", 17,
+        "accent_color", color,
+        "components", [Map("type", 10, "content", content)]
     )
-    if (desc != "")
-        embed["description"] := desc
 
     payload := Map(
-        "content", notif,
-        "embeds", [embed]
+        "flags", 32768,
+        "components", [container]
     )
 
     SendWebhookPost(url, JSON.stringify(payload))

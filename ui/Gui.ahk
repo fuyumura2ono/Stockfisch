@@ -390,11 +390,13 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     mg.AddText("x26 y481 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
     RefreshMainTotemDdls(false)
 
-    MaterialCard(mg, 12, 509, 480, 174, "Harpoon & Spear", pal, -1, 200)
-    twigBtn := button(mg, "Splitbranch Twig", 203, 512, {w: 142, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    MaterialCard(mg, 12, 509, 480, 174, "Harpoon & Spear", pal, -1, 160)
+    twigBtn := button(mg, "Splitbranch", 180, 512, {w: 112, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     twigBtn.OnEvent("Click", OpenSplitbranch)
-    cagesBtn := button(mg, "Crab Cages", 354, 512, {w: 122, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    cagesBtn := button(mg, "Crab Cages", 298, 512, {w: 88, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     cagesBtn.OnEvent("Click", (*) => OpenCrabCages())
+    eggsBtn := button(mg, "Auto Eggs", 392, 512, {w: 84, h: 21, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    eggsBtn.OnEvent("Click", (*) => OpenAutoEgg())
     AutoHarpoonToggle := MaterialSwitch(mg, 26, 534, MAIN["auto_harpoon_enabled"], pal.surface, pal)
     AutoHarpoonToggle.OnEvent("Click", SaveAutoHarpoonEnabled)
     mg.AddText("x68 y535 w369 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Harpoon (" HOTKEYS["start_macro"] " aims, shoots & pulls)").SetFont("s9 bold")
@@ -574,11 +576,11 @@ BuildWebhookTab(mg, pal, MainTab) {
             return
         }
         try {
-            payload := '{"content":"StockFisch Webhook Test - Your webhook is configured correctly.","embeds":[{"title":"StockFisch Webhook Test","description":"Your webhook is configured correctly.","color":5763719}]}'
+            payload := '{"flags":32768,"components":[{"type":17,"accent_color":5763719,"components":[{"type":10,"content":"## StockFisch Webhook Test\nYour webhook is configured correctly."}]}]}'
             wr := ComObject("WinHttp.WinHttpRequest.5.1")
             wr.SetTimeouts(2500, 2500, 4000, 4000)
-            wr.Open("POST", url, true)
-            wr.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
+            wr.Open("POST", url (InStr(url, "?") ? "&" : "?") "with_components=true", true)
+            wr.SetRequestHeader("Content-Type", "application/json")
             SendAndWaitResponsive(wr, payload, 15000)
             status := wr.Status
             if (status < 200 || status >= 300)

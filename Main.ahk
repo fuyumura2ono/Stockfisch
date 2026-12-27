@@ -40,6 +40,7 @@
 #Include shared\Memory.ahk
 #Include shared\Totem.ahk
 #Include shared\CrabCage.ahk
+#Include shared\AutoEgg.ahk
 #Include shared\Splitbranch.ahk
 #Include shared\HuntTracker.ahk
 #Include shared\Waypoints.ahk
@@ -82,6 +83,7 @@ HandleUnhandledError(err, mode) {
     global Macro, ENV
 
     try StopCrabCages("Stopped on error")
+    try StopAutoEgg("Stopped on error")
     try ReleaseAllFishingMouse(true)
 
     try {

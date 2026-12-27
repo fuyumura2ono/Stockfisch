@@ -32,9 +32,13 @@ _FlagBuildUnsupported(tipText) {
 }
 
 StartMacro() {
-    global Macro, CagePanel
+    global Macro, CagePanel, EggPanel
     if CagePanel {
         ToggleCrabCages()
+        return
+    }
+    if EggPanel {
+        ToggleAutoEgg()
         return
     }
 
@@ -108,6 +112,7 @@ FixRoblox() {
     if (Macro.cycleEnabled || Macro.phase != "OFF")
         StopActiveMacroCycle()
     StopCrabCages("Stopped for Roblox reattachment.")
+    StopAutoEgg("Stopped for Roblox reattachment.")
     ; Re-attaching empties OFFSETS, which makes every memory read throw until it
     ; is repopulated. This runs on a hotkey thread that can land mid-tick, so drop
     ; the inputs before touching attachment state rather than leaving a held
