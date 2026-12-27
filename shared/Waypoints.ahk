@@ -207,25 +207,38 @@ global g_TreasureMap := {
 
 PollTreasureMapWaypoint() {
     global g_TreasureMap, ROBLOX_INSTANCE
+    static ARRIVE_DIST_M := 10.0
+
     if (!IsMemoryReady() || !WinActive("ahk_exe " ROBLOX_INSTANCE)) {
-        StopTreasureMapWaypoint()
+        HideArrowOverlay(g_TreasureMap)
         return
     }
+
     toolName := StrLower(Trim(GetEquippedToolName()))
-    if (!InStr(toolName, "treasure map")) {
-        StopTreasureMapWaypoint()
+    if (InStr(toolName, "treasure map")) {
+        coords := ReadTreasureMapCoords()
+        if (IsObject(coords)) {
+            g_TreasureMap.target := coords
+            if (!g_TreasureMap.enabled) {
+                g_TreasureMap.enabled := true
+                g_TreasureMap.lastAngle := -999
+                g_TreasureMap.lastText := ""
+                EnsureBeaconOverlay(g_TreasureMap)
+                SetTimer(UpdateTreasureMapOverlay, 33)
+            }
+        }
         return
     }
-    coords := ReadTreasureMapCoords()
-    if (!IsObject(coords))
-        return
-    g_TreasureMap.target := coords
-    if (!g_TreasureMap.enabled) {
-        g_TreasureMap.enabled := true
-        g_TreasureMap.lastAngle := -999
-        g_TreasureMap.lastText := ""
-        EnsureBeaconOverlay(g_TreasureMap)
-        SetTimer(UpdateTreasureMapOverlay, 33)
+
+    ; Keep tracking after putting the map away until within 10m of the chest.
+    if (g_TreasureMap.enabled && IsObject(g_TreasureMap.target)) {
+        ppos := GetCharacterRootPosition()
+        if (IsObject(ppos)) {
+            t := g_TreasureMap.target
+            dx := t[1] - ppos[1], dy := t[2] - ppos[2], dz := t[3] - ppos[3]
+            if (Sqrt(dx * dx + dy * dy + dz * dz) < ARRIVE_DIST_M)
+                StopTreasureMapWaypoint()
+        }
     }
 }
 
