@@ -19,7 +19,7 @@ OpenAutoEgg() {
     g.BackColor := "0x" pal.bg
     ApplyMaterialWindowChrome(g, pal)
     g.SetFont("s9 c" pal.text, "Segoe UI")
-    MaterialCard(g, 12, 10, 362, 232, "Auto Egg Opener", pal, -1, -1, true)
+    MaterialCard(g, 12, 10, 362, 314, "Auto Egg Opener", pal, -1, -1, true)
 
     g.AddText("x26 y44 w120 h20 c" pal.subText " +Background" pal.surface, "Egg filter")
     filterEdit := AddMaterialEdit(g, 154, 41, 200, 22, "egg", "", pal, pal.surface)
@@ -30,16 +30,87 @@ OpenAutoEgg() {
     g.AddText("x26 y104 w120 h20 c" pal.subText " +Background" pal.surface, "Open delay (ms)")
     delayEdit := AddMaterialEdit(g, 154, 101, 200, 22, "700", "Number Limit5", pal, pal.surface)
 
-    g.AddText("x26 y134 w328 h34 c" pal.subText " +Background" pal.surface, "Selects an egg in inventory, closes bag, clicks to open, then repeats. Type 'kraken egg' or leave 'egg' for all.")
-    g.AddText("x26 y174 w328 h18 c" pal.text " +Background" pal.surface, HOTKEYS["start_macro"] " starts or stops while this panel is open.")
-    status := g.AddText("x26 y196 w328 h20 c" pal.accent " +Background" pal.surface, "Ready")
+    g.AddText("x26 y132 w328 h32 c" pal.subText " +Background" pal.surface, "Selects an egg, closes bag, clicks to open, then repeats. Type 'kraken egg' or leave 'egg' for all.")
+    g.AddText("x26 y168 w328 h18 c" pal.text " +Background" pal.surface, HOTKEYS["start_macro"] " starts or stops while this panel is open.")
+    status := g.AddText("x26 y188 w236 h20 c" pal.accent " +Background" pal.surface, "Ready")
     status.SetFont("s9 bold")
+    logLink := g.AddText("x270 y188 w84 h20 Right c" pal.subText " +Background" pal.surface, "Open log")
+    logLink.SetFont("s8 underline")
+    logLink.OnEvent("Click", OpenAutoEggLog)
 
-    EggPanel := {win: g, filter: filterEdit, count: countEdit, delay: delayEdit, status: status}
+    rewardBox := g.AddEdit("x26 y212 w328 h96 ReadOnly Multi VScroll -WantReturn c" pal.text " Background" pal.inputBg, "")
+    rewardBox.SetFont("s8", "Consolas")
+
+    EggPanel := {win: g, filter: filterEdit, count: countEdit, delay: delayEdit, status: status, log: rewardBox}
     g.OnEvent("Close", CloseAutoEgg)
     g.OnEvent("Escape", CloseAutoEgg)
     ApplyMaterialControlThemes(g, pal)
-    g.Show("w386 h254")
+    g.Show("w386 h336")
+}
+
+GetAutoEggLogPath() {
+    global APPDATA_DIR
+    return APPDATA_DIR "\egg_rewards.log"
+}
+
+OpenAutoEggLog(*) {
+    path := GetAutoEggLogPath()
+    if !FileExist(path)
+        FileAppend("", path, "UTF-8")
+    try Run('notepad.exe "' path '"')
+}
+
+AppendAutoEggReward(eggName, text) {
+    global EggPanel
+    clean := Trim(RegExReplace(text, "\s+", " "))
+    if (clean = "")
+        return
+    stamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+    line := "[" stamp "] " eggName " -> " clean "`r`n"
+    try FileAppend(line, GetAutoEggLogPath(), "UTF-8")
+    if EggPanel {
+        try {
+            cur := EggPanel.log.Value
+            EggPanel.log.Value := eggName ": " clean "`r`n" cur
+        }
+    }
+}
+
+SnapshotEggNotifLabels() {
+    seen := Map()
+    try {
+        pg := FindPlayerGui()
+        if (!pg)
+            return seen
+        for root in ReadChildren(pg) {
+            try {
+                switch ReadInstanceName(root) {
+                    case "hud", "notifications", "toasts", "announcements":
+                        CollectEggNotifLabels(root, 0, 5, seen)
+                }
+            }
+        }
+    }
+    return seen
+}
+
+CollectEggNotifLabels(node, depth, maxDepth, seen) {
+    global OFFSETS
+    if (depth > maxDepth)
+        return
+    if (depth > 0 && OFFSETS.Has("FrameVisible") && !ReadByte(node + OFFSETS["FrameVisible"]))
+        return
+    cls := ReadClassName(node)
+    if (cls = "TextLabel") {
+        clean := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
+        if (StrLen(clean) >= 3 && StrLen(clean) <= 180)
+            seen[clean] := true
+        return
+    }
+    if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder")
+        return
+    for ch in ReadChildren(node)
+        CollectEggNotifLabels(ch, depth + 1, maxDepth, seen)
 }
 
 CloseAutoEgg(*) {
@@ -87,7 +158,9 @@ ToggleAutoEgg() {
         keys: [],
         pickedName: "",
         typedOnce: false,
-        emptyScans: 0
+        emptyScans: 0,
+        preLabels: Map(),
+        loggedThisEgg: Map()
     }
     SetTimer(AutoEggTick, 120)
 }
@@ -275,6 +348,8 @@ AutoEggTick() {
                     return
                 if CameraDragActive()
                     return
+                b.preLabels := SnapshotEggNotifLabels()
+                b.loggedThisEgg := Map()
                 MoveCursorToGameCentre()
                 Sleep(40)
                 Click()
@@ -285,6 +360,13 @@ AutoEggTick() {
                 b.since := A_TickCount + b.delayMs
 
             case "cooldown":
+                curLabels := SnapshotEggNotifLabels()
+                for lbl in curLabels {
+                    if (!b.preLabels.Has(lbl) && !b.loggedThisEgg.Has(lbl)) {
+                        b.loggedThisEgg[lbl] := true
+                        AppendAutoEggReward(b.pickedName, lbl)
+                    }
+                }
                 if (now < b.since)
                     return
                 b.step := "open_bag"
