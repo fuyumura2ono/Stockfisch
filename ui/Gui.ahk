@@ -574,11 +574,11 @@ BuildWebhookTab(mg, pal, MainTab) {
             return
         }
         try {
-            payload := '{"flags":32768,"components":[{"type":17,"accent_color":5763719,"components":[{"type":10,"content":"## StockFisch Webhook Test\nYour webhook is configured correctly."}]}]}'
+            payload := '{"content":"StockFisch Webhook Test - Your webhook is configured correctly.","embeds":[{"title":"StockFisch Webhook Test","description":"Your webhook is configured correctly.","color":5763719}]}'
             wr := ComObject("WinHttp.WinHttpRequest.5.1")
             wr.SetTimeouts(2500, 2500, 4000, 4000)
-            wr.Open("POST", url (InStr(url, "?") ? "&" : "?") "with_components=true", true)
-            wr.SetRequestHeader("Content-Type", "application/json")
+            wr.Open("POST", url, true)
+            wr.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
             SendAndWaitResponsive(wr, payload, 15000)
             status := wr.Status
             if (status < 200 || status >= 300)

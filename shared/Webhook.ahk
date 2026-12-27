@@ -35,7 +35,7 @@ SendWebhookPost(url, payload) {
         wr := ComObject("WinHttp.WinHttpRequest.5.1")
         wr.SetTimeouts(2500, 2500, 4000, 4000)
         wr.Open("POST", url, true)
-        wr.SetRequestHeader("Content-Type", "application/json")
+        wr.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
         wr.Send(payload)
         ; Keep the request alive without making the fishing loop wait for Discord.
         SetTimer(PollWebhook.Bind(wr, A_TickCount), -150)
@@ -226,7 +226,7 @@ SendInstantAlert(title, desc, color := "") {
         color := GetWebhookAccentColor()
 
     plainDesc := StrReplace(StrReplace(desc, "**", ""), "`n", " | ")
-    notif := title (plainDesc != "" ? " — " SubStr(plainDesc, 1, 140) : "")
+    notif := title (plainDesc != "" ? " - " SubStr(plainDesc, 1, 140) : "")
 
     embed := Map(
         "title", title,
