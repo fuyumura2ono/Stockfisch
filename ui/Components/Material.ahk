@@ -428,26 +428,32 @@ CreateGlassRectHBitmap(x, y, w, h, radius, fillHex, strokeHex := "", strokePx :=
     return hbm
 }
 
-MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1, titleWidth := -1) {
+MaterialCard(guiObj, x, y, w, h, title := "", pal := "", radiusOverride := -1, titleWidth := -1, hero := false) {
     static CARD_SHADOW_PX := 2.5
     if (!IsObject(pal))
         pal := GetMaterialPalette()
 
     rad := (radiusOverride >= 0) ? radiusOverride : pal.radius
-    useShadow := (pal.cardStyle = "Elevated") ? CARD_SHADOW_PX : 0
+    if (hero)
+        rad := Min(14, rad + 2)
+    useShadow := (pal.cardStyle = "Elevated") ? (hero ? CARD_SHADOW_PX + 1.0 : CARD_SHADOW_PX) : 0
     useSheen := (pal.cardStyle = "Elevated")
-    glassHbm := CreateGlassRectHBitmap(x, y, w, h, rad, pal.surface, pal.outline, 1.0, 0x9C)
-    hbm := glassHbm ? glassHbm : CreateGradientRectHBitmap(w, h, rad, pal.surface, pal.surfaceBot, pal.outline, 1.0, pal.bg, useShadow, useSheen)
+    strokeHex := hero ? MixHex(pal.outline, pal.accent, 0.35) : pal.outline
+    glassAlpha := hero ? 0xB2 : 0x9C
+    glassHbm := CreateGlassRectHBitmap(x, y, w, h, rad, pal.surface, strokeHex, hero ? 1.2 : 1.0, glassAlpha)
+    hbm := glassHbm ? glassHbm : CreateGradientRectHBitmap(w, h, rad, pal.surface, pal.surfaceBot, strokeHex, hero ? 1.2 : 1.0, pal.bg, useShadow, useSheen)
     bgPic := guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" hbm)
     DllCall("SetWindowPos", "Ptr", bgPic.Hwnd, "Ptr", 1, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x13)
 
     if (title != "") {
-        barHbm := CreateRoundedRectHBitmap(3, 14, 2, pal.accent, "", 0, pal.surface)
-        guiObj.AddPicture("x" (x + 12) " y" (y + 11) " w3 h14 Disabled", "HBITMAP:" barHbm)
-        guiObj.SetFont("s9 bold c" pal.accent, "Segoe UI")
-        tw := (titleWidth > 0) ? titleWidth : (w - 34)
+        barColor := hero ? pal.accent : MixHex(pal.subText, pal.outline, 0.35)
+        barHbm := CreateRoundedRectHBitmap(hero ? 3 : 2, 13, 2, barColor, "", 0, pal.surface)
+        guiObj.AddPicture("x" (x + 13) " y" (y + 12) " w" (hero ? 3 : 2) " h13 Disabled", "HBITMAP:" barHbm)
+        titleColor := hero ? pal.text : pal.subText
+        guiObj.SetFont((hero ? "s9 bold c" : "s8 bold c") titleColor, "Segoe UI")
+        tw := (titleWidth > 0) ? titleWidth : (w - 36)
         bgOpt := glassHbm ? "+BackgroundTrans" : ("+Background" pal.surface)
-        guiObj.AddText("x" (x + 21) " y" (y + 9) " w" tw " h18 +0x80 " bgOpt, title)
+        guiObj.AddText("x" (x + 22) " y" (y + 10) " w" tw " h18 +0x80 " bgOpt, title)
     }
     guiObj.SetFont("s9 norm cDefault", "Segoe UI")
     return bgPic
@@ -505,10 +511,10 @@ class MaterialHeader {
         if FileExist(iconPath)
             guiObj.AddPicture("x" (x + 12) " y" (y + 9) " w" ICON_SIZE " h" ICON_SIZE " +Background" topHex, "HBITMAP:" LoadHQBitmap(iconPath, ICON_SIZE, ICON_SIZE))
 
-        guiObj.SetFont("s10 bold c" this.pal.text, "Segoe UI")
-        guiObj.AddText("x" (x + 38) " y" (y + 8) " w92 h20 +0x80 +BackgroundTrans", title)
+        guiObj.SetFont("s11 bold c" this.pal.text, "Segoe UI")
+        guiObj.AddText("x" (x + 38) " y" (y + 7) " w96 h22 +0x80 +BackgroundTrans", title)
 
-        verX := x + 136
+        verX := x + 138
         verW := Max(56, Min(116, StrLen(versionText) * 7 + 14))
         verHbm := CreateRoundedRectHBitmap(verW, 18, 9, this.pal.tonal, "", 0, topHex)
         guiObj.AddPicture("x" verX " y" (y + 10) " w" verW " h18 Disabled", "HBITMAP:" verHbm)

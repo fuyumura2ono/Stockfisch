@@ -125,11 +125,28 @@ BuildHomeTab(mg, pal, MainTab) {
     TuningEditMap := Map()
 
     MainTab.UseTab(1)
-    MaterialCard(mg, 12, 94, 480, 234, "Tuning Adjustments", pal, -1, 146)
-    autoAdaptSw := MaterialSwitch(mg, 310, 98, IsAutoAdaptEnabled(), pal.surface, pal)
+    MaterialCard(mg, 12, 94, 480, 144, "Live Session", pal, -1, -1, true)
+    mg.AddText("x26 y122 w96 h18 c" pal.subText " +Background" pal.surface, "Rod equipped").SetFont("s9")
+    RodEquipped := mg.AddText("x124 y122 w354 h18 +0x80 c" pal.accent " +Background" pal.surface, GetRodDisplayText())
+    RodEquipped.SetFont("s9 bold")
+
+    StatusText   := mg.AddText("x26 y144 w268 h18 +0x80 +0x4000 c" pal.text " +Background" pal.surface, "Status: ---")
+    PowerText    := mg.AddText("x298 y144 w88 h18 c" pal.subText " +Background" pal.surface, "Power: ---")
+    ProgressText := mg.AddText("x390 y144 w88 h18 Right c" pal.subText " +Background" pal.surface, "Prog: ---")
+    for lbl in [StatusText, PowerText, ProgressText]
+        lbl.SetFont("s9")
+
+    LiveProgressBar := MaterialProgressBar(mg, 26, 166, 452, 10, pal.surface, pal)
+
+    CaughtText      := AddStatTile(mg, 24,  183, 144, 46, "Caught",     "0",    pal)
+    LostText        := AddStatTile(mg, 179, 183, 144, 46, "Lost",       "0",    pal)
+    SuccessRateText := AddStatTile(mg, 334, 183, 144, 46, "Catch rate", "0.0%", pal)
+
+    MaterialCard(mg, 12, 246, 480, 234, "Tuning Adjustments", pal, -1, 146)
+    autoAdaptSw := MaterialSwitch(mg, 310, 250, IsAutoAdaptEnabled(), pal.surface, pal)
     autoAdaptSw.OnEvent("Click", (ctrl, *) => SetAutoAdaptEnabled(ctrl.Value))
-    mg.AddText("x352 y99 w104 h18 c" pal.text " +Background" pal.surface, "Auto-Adapt").SetFont("s9 bold")
-    AddHelpBadge(mg, 461, 99, "Auto-Adapt", "Live-scales tracking from each rod's bar width, fish speed, and overshoots (learns across catches). Turn off for fixed manual sliders only.", pal)
+    mg.AddText("x352 y251 w104 h18 c" pal.text " +Background" pal.surface, "Auto-Adapt").SetFont("s9 bold")
+    AddHelpBadge(mg, 461, 251, "Auto-Adapt", "Live-scales tracking from each rod's bar width, fish speed, and overshoots (learns across catches). Turn off for fixed manual sliders only.", pal)
 
     tuningRows := [
         { key: "update_rate",         label: "Update rate",         fmt: "{:d}",   min: 1,    max: 35,   isInt: true,  dec: 0, range: "1 - 35",     title: "Update Rate",         tip: "Controls how often the macro updates balancing decisions (ms)." },
@@ -143,7 +160,7 @@ BuildHomeTab(mg, pal, MainTab) {
     ]
 
     for idx, row in tuningRows {
-        ry := 121 + (idx - 1) * 22
+        ry := 273 + (idx - 1) * 22
         mg.AddText("x26 y" ry " w168 h18 c" pal.text " +Background" pal.surface, row.label).SetFont("s9")
         AddHelpBadge(mg, 201, ry + 1, row.title, row.tip, pal)
         editCtrl := AddMaterialEdit(mg, 254, ry - 2, 71, 20, Format(row.fmt, MAIN[row.key]), "", pal, pal.surface)
@@ -152,37 +169,20 @@ BuildHomeTab(mg, pal, MainTab) {
         BindTuningField(editCtrl, row)
     }
 
-    AdaptStatusText := mg.AddText("x26 y301 w452 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
+    AdaptStatusText := mg.AddText("x26 y453 w452 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
     AdaptStatusText.SetFont("s8 bold")
     UpdateAdaptStatusUi()
 
-    MaterialCard(mg, 12, 334, 480, 134, "Live Session", pal)
-    mg.AddText("x26 y360 w107 h18 c" pal.subText " +Background" pal.surface, "Rod Equipped:").SetFont("s9")
-    RodEquipped := mg.AddText("x135 y360 w343 h18 +0x80 c" pal.accent " +Background" pal.surface, GetRodDisplayText())
-    RodEquipped.SetFont("s9 bold")
-
-    StatusText   := mg.AddText("x26 y380 w268 h18 +0x80 +0x4000 c" pal.text " +Background" pal.surface, "Status: ---")
-    PowerText    := mg.AddText("x298 y380 w88 h18 c" pal.subText " +Background" pal.surface, "Power: ---")
-    ProgressText := mg.AddText("x390 y380 w88 h18 Right c" pal.subText " +Background" pal.surface, "Prog: ---")
-    for lbl in [StatusText, PowerText, ProgressText]
-        lbl.SetFont("s9")
-
-    LiveProgressBar := MaterialProgressBar(mg, 26, 401, 452, 8, pal.surface, pal)
-
-    CaughtText      := AddStatTile(mg, 24,  416, 143, 42, "CAUGHT",   "0",    pal)
-    LostText        := AddStatTile(mg, 179, 416, 143, 42, "LOST",     "0",    pal)
-    SuccessRateText := AddStatTile(mg, 335, 416, 143, 42, "CATCH RATE", "0.0%", pal)
-
-    MaterialCard(mg, 12, 474, 480, 64, "Quick Hotkeys", pal)
+    MaterialCard(mg, 12, 488, 480, 60, "Quick Hotkeys", pal)
     hkSummary := "Start: " HOTKEYS["start_macro"] "   |   Fix: " HOTKEYS["fix_roblox"] "   |   Reload: " HOTKEYS["reload"]
-    mg.AddText("x26 y503 w330 h19 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
-    editHkBtn := button(mg, "Edit Keys", 374, 499, {w: 104, h: 25, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    mg.AddText("x26 y516 w330 h19 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
+    editHkBtn := button(mg, "Edit Keys", 374, 512, {w: 104, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     editHkBtn.OnEvent("Click", (*) => MainTab.Choose(5))
 
-    MaterialCard(mg, 12, 544, 480, 84, "Profiles & Config", pal)
+    MaterialCard(mg, 12, 556, 480, 76, "Profiles & Config", pal)
     configList := ListConfigs()
     ddlItems := configList.Length > 0 ? configList : ["No configs"]
-    ConfigDDL := mg.AddDDL("x26 y570 w199 h200", ddlItems)
+    ConfigDDL := mg.AddDDL("x26 y581 w199 h200", ddlItems)
     lastConfig := SETTINGS.Has("last_config") ? SETTINGS["last_config"] : ""
     if (lastConfig != "" && configList.Length > 0) {
         try ControlChooseString(lastConfig, ConfigDDL)
@@ -192,40 +192,40 @@ BuildHomeTab(mg, pal, MainTab) {
         ConfigDDL.Choose(1)
     }
 
-    LoadConfigBtn   := button(mg, "Load", 235, 569, {w: 55, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    SaveConfigBtn   := button(mg, "Save", 295, 569, {w: 54, h: 24, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-    NewConfigBtn    := button(mg, "New",  354, 569, {w: 55, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    DeleteConfigBtn := button(mg, "Del",  414, 569, {w: 62, h: 24, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    LoadConfigBtn   := button(mg, "Load", 235, 580, {w: 55, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    SaveConfigBtn   := button(mg, "Save", 295, 580, {w: 54, h: 24, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    NewConfigBtn    := button(mg, "New",  354, 580, {w: 55, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    DeleteConfigBtn := button(mg, "Del",  414, 580, {w: 62, h: 24, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
 
     LoadConfigBtn.OnEvent("Click", (*) => OnLoadConfig(ConfigDDL))
     SaveConfigBtn.OnEvent("Click", (*) => OnSaveConfig(ConfigDDL))
     NewConfigBtn.OnEvent("Click", (*) => OnNewConfig(ConfigDDL))
     DeleteConfigBtn.OnEvent("Click", (*) => OnDeleteConfig(ConfigDDL))
 
-    OpenConfigsBtn := mg.AddText("x26 y602 w126 h18 c" pal.accent " +Background" pal.surface, "Configs folder")
-    OpenConfigsBtn.SetFont("s9 underline")
+    OpenConfigsBtn := mg.AddText("x26 y611 w126 h16 c" pal.subText " +Background" pal.surface, "Configs folder")
+    OpenConfigsBtn.SetFont("s8 underline")
     OpenConfigsBtn.OnEvent("Click", (*) => Run("explorer.exe `"" CONFIGS_DIR "`""))
 
-    ImportConfigsBtn := mg.AddText("x160 y602 w58 h18 c" pal.accent " +Background" pal.surface, "Import")
-    ImportConfigsBtn.SetFont("s9 underline")
+    ImportConfigsBtn := mg.AddText("x160 y611 w58 h16 c" pal.subText " +Background" pal.surface, "Import")
+    ImportConfigsBtn.SetFont("s8 underline")
     ImportConfigsBtn.OnEvent("Click", (*) => OnImportConfigs(ConfigDDL))
 
-    ExportConfigBtn := mg.AddText("x225 y602 w59 h18 c" pal.accent " +Background" pal.surface, "Export")
-    ExportConfigBtn.SetFont("s9 underline")
+    ExportConfigBtn := mg.AddText("x225 y611 w59 h16 c" pal.subText " +Background" pal.surface, "Export")
+    ExportConfigBtn.SetFont("s8 underline")
     ExportConfigBtn.OnEvent("Click", (*) => OnExportConfig(ConfigDDL))
 
-    OpenAdvSettingsBtn := mg.AddText("x339 y602 w137 h18 Right c" pal.accent " +Background" pal.surface, "Adv. Settings")
-    OpenAdvSettingsBtn.SetFont("s9 bold underline")
+    OpenAdvSettingsBtn := mg.AddText("x339 y611 w137 h16 Right c" pal.accent " +Background" pal.surface, "Adv. Settings")
+    OpenAdvSettingsBtn.SetFont("s8 bold underline")
     OpenAdvSettingsBtn.OnEvent("Click", (*) => GetAdvSettingsGui())
 }
 
 AddStatTile(mg, x, y, w, h, label, valueText, pal) {
     tileHbm := CreateRoundedRectHBitmap(w, h, Min(pal.radius, 8), pal.inputBg, pal.outline, 1.0, pal.surface)
     mg.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" tileHbm)
-    mg.SetFont("s7 bold c" pal.subText, "Segoe UI")
-    mg.AddText("x" x " y" (y + 4) " w" w " h12 Center +BackgroundTrans", label)
-    mg.SetFont("s11 bold c" pal.text, "Segoe UI")
-    valCtrl := mg.AddText("x" x " y" (y + 17) " w" w " h20 Center +Background" pal.inputBg, valueText)
+    mg.SetFont("s8 c" pal.subText, "Segoe UI")
+    mg.AddText("x" x " y" (y + 5) " w" w " h14 Center +BackgroundTrans", label)
+    mg.SetFont("s12 bold c" pal.text, "Segoe UI")
+    valCtrl := mg.AddText("x" x " y" (y + 20) " w" w " h22 Center +Background" pal.inputBg, valueText)
     mg.SetFont("s9 norm cDefault", "Segoe UI")
     return valCtrl
 }
