@@ -258,12 +258,30 @@ ReadTreasureMapCoords() {
         pg := FindPlayerGui()
         if (!pg)
             return 0
-        for root in ReadChildren(pg) {
+        children := ReadChildren(pg)
+        ; Pass 1: only scan roots named like the Treasure Map GUI so we never
+        ; accidentally lock onto the HUD/GPS or another unrelated UI element.
+        for root in children {
             try {
                 nm := StrLower(ReadInstanceName(root))
-                if (nm = "chat" || nm = "leaderboard" || nm = "backpack" || nm = "playerlist")
+                if (InStr(nm, "treasure") || InStr(nm, "map")) {
+                    res := FindTreasureCoordsInSubtree(root, 0, 6)
+                    if (IsObject(res))
+                        return res
+                }
+            }
+        }
+        ; Pass 2: fallback excluding known non-map roots (HUD/GPS/quests/chat).
+        for root in children {
+            try {
+                nm := StrLower(ReadInstanceName(root))
+                if (InStr(nm, "hud") || InStr(nm, "gps") || InStr(nm, "compass")
+                    || InStr(nm, "quest") || nm = "chat" || nm = "leaderboard"
+                    || nm = "backpack" || nm = "playerlist")
                     continue
-                res := FindTreasureCoordsInSubtree(root, 0, 5)
+                if (InStr(nm, "treasure") || InStr(nm, "map"))
+                    continue
+                res := FindTreasureCoordsInSubtree(root, 0, 6)
                 if (IsObject(res))
                     return res
             }
