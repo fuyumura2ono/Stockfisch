@@ -413,6 +413,8 @@ CreateControllerForRod(rodName) {
         return HalibutController()
     if (IsNevermoorRodText(rodName))
         return NevermoorController()
+    if (IsWishkeeperRodText(rodName))
+        return WishkeeperController()
     return FishingController()
 }
 
@@ -2076,12 +2078,13 @@ class FishingController {
         targetInfo := this.ResolveControlTarget(ctx, rawFishPos, playerbarPos)
         global g_LiveModeNote
         switch targetInfo.mode {
-            case "NEVERMOOR": g_LiveModeNote := "Nevermoor: Icicle"
-            case "HALIBUT":   g_LiveModeNote := "Halibut: Target"
-            case "DODGE":     g_LiveModeNote := "Dodge"
-            case "BLOOP":     g_LiveModeNote := "Bloop"
-            case "CHARYBDIS": g_LiveModeNote := "Charybdis"
-            default:          g_LiveModeNote := ""
+            case "NEVERMOOR":  g_LiveModeNote := "Nevermoor: Icicle"
+            case "WISHKEEPER": g_LiveModeNote := "Wishkeeper: Gift"
+            case "HALIBUT":    g_LiveModeNote := "Halibut: Target"
+            case "DODGE":      g_LiveModeNote := "Dodge"
+            case "BLOOP":      g_LiveModeNote := "Bloop"
+            case "CHARYBDIS":  g_LiveModeNote := "Charybdis"
+            default:           g_LiveModeNote := ""
         }
         fishPos := targetInfo.pos
         if (fishPos = "" || playerbarPos = "" || !IsReasonableGuiScale(fishPos) || !IsReasonableGuiScale(playerbarPos)) {
@@ -2132,6 +2135,10 @@ class FishingController {
             icicleX := GetNevermoorIcicleX(ctx)
             halTarget := ResolveHalibutTargetX(rawFishPos, icicleX, ctx, this)
             mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "NEVERMOOR" : "NORM"
+        } else if (this.__Class = "WishkeeperController") {
+            dropX := GetWishkeeperDropX(ctx)
+            halTarget := ResolveHalibutTargetX(rawFishPos, dropX, ctx, this)
+            mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "WISHKEEPER" : "NORM"
         } else if (this.__Class = "FishingController") {
             halTarget := ResolveHalibutFallbackTarget(this, ctx, rawFishPos)
             mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "HALIBUT" : "NORM"
@@ -3122,6 +3129,51 @@ class NevermoorController extends FishingController {
 
         icicleX := GetNevermoorIcicleX(ctx)
         return ResolveHalibutTargetX(fishX, icicleX, ctx, this)
+    }
+}
+
+GetWishkeeperDropX(ctx) {
+    static MIN_BAR_X := -0.05
+    static MAX_BAR_X := 1.05
+
+    if (!ctx || !ctx.bar)
+        return ""
+
+    container := FindChildByName(ctx.bar, "juiceContainer")
+    if (!container || !ReadGuiObjectVisible(container))
+        return ""
+
+    bestX := ""
+    bestY := -999999.0
+    for ch in ReadChildren(container) {
+        if (ReadInstanceName(ch) != "juiceDrop" || !ReadGuiObjectVisible(ch))
+            continue
+        pos := ReadFramePosition(ch)
+        if (!IsReasonableGuiScale(pos.X) || pos.X < MIN_BAR_X || pos.X > MAX_BAR_X)
+            continue
+        b := ReadGuiBounds(ch)
+        yScore := b ? (b.y + b.h) : 0
+        if (yScore > bestY) {
+            bestY := yScore
+            bestX := pos.X
+        }
+    }
+    return bestX
+}
+
+; Santa's Wishkeeper spawns raining juiceDrop presents in reel > bar > juiceContainer.
+; Shift playerbar just enough to catch the lowest drop while staying on fish.
+class WishkeeperController extends FishingController {
+    GetFishPosition(ctx := "") {
+        if (ctx = "")
+            ctx := GetReelBarContext()
+
+        fishX := super.GetFishPosition(ctx)
+        if (!ctx || !ctx.bar)
+            return fishX
+
+        dropX := GetWishkeeperDropX(ctx)
+        return ResolveHalibutTargetX(fishX, dropX, ctx, this)
     }
 }
 

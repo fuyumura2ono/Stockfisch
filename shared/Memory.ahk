@@ -787,6 +787,10 @@ IsNevermoorRodText(text) {
     return InStr(StrLower(NormalizeRodDisplayText(text)), "nevermoor") ? true : false
 }
 
+IsWishkeeperRodText(text) {
+    return InStr(StrLower(NormalizeRodDisplayText(text)), "wishkeeper") ? true : false
+}
+
 IsChasmStalkerRodText(text) {
     clean := StrLower(NormalizeRodDisplayText(text))
     return (InStr(clean, "chasm-stalker") || InStr(clean, "chasm stalker")) ? true : false
