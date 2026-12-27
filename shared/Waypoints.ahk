@@ -254,68 +254,82 @@ UpdateTreasureMapOverlay() {
 }
 
 ReadTreasureMapCoords() {
+    candidates := []
     try {
         pg := FindPlayerGui()
         if (!pg)
             return 0
-        children := ReadChildren(pg)
-        ; Pass 1: only scan roots named like the Treasure Map GUI so we never
-        ; accidentally lock onto the HUD/GPS or another unrelated UI element.
-        for root in children {
-            try {
-                nm := StrLower(ReadInstanceName(root))
-                if (InStr(nm, "treasure") || InStr(nm, "map")) {
-                    res := FindTreasureCoordsInSubtree(root, 0, 6)
-                    if (IsObject(res))
-                        return res
-                }
-            }
-        }
-        ; Pass 2: fallback excluding known non-map roots (HUD/GPS/quests/chat).
-        for root in children {
+        for root in ReadChildren(pg) {
             try {
                 nm := StrLower(ReadInstanceName(root))
                 if (InStr(nm, "hud") || InStr(nm, "gps") || InStr(nm, "compass")
                     || InStr(nm, "quest") || nm = "chat" || nm = "leaderboard"
                     || nm = "backpack" || nm = "playerlist")
                     continue
-                if (InStr(nm, "treasure") || InStr(nm, "map"))
-                    continue
-                res := FindTreasureCoordsInSubtree(root, 0, 6)
-                if (IsObject(res))
-                    return res
+                isMapRoot := (InStr(nm, "treasure") || InStr(nm, "map")) ? true : false
+                CollectTreasureCandidates(root, 0, 7, nm, isMapRoot, candidates)
             }
         }
     }
-    return 0
+    if (!candidates.Length)
+        return 0
+
+    best := 0
+    bestScore := -1
+    for c in candidates {
+        score := (c.isMapRoot ? 10 : 0) + (c.onScreen ? 5 : 0) + (c.explicitXYZ ? 3 : 0)
+        if (score >= bestScore) {
+            bestScore := score
+            best := c
+        }
+    }
+
+    static lastLogSig := ""
+    sig := best.path "|" best.txt
+    if (sig != lastLogSig) {
+        lastLogSig := sig
+        try {
+            out := "=== " FormatTime(, "yyyy-MM-dd HH:mm:ss") " PICKED=" best.path " txt='" best.txt "' ===`r`n"
+            for c in candidates
+                out .= "  root=" c.path " map=" c.isMapRoot " onScreen=" c.onScreen " xyz=" c.explicitXYZ " txt='" c.txt "'`r`n"
+            FileAppend(out, APPDATA_DIR "\treasure_map_debug.log", "UTF-8")
+        }
+    }
+    return best.coords
 }
 
-FindTreasureCoordsInSubtree(node, depth, maxDepth) {
+CollectTreasureCandidates(node, depth, maxDepth, path, isMapRoot, out) {
     global OFFSETS
     if (depth > maxDepth)
-        return 0
+        return
     if (depth > 0 && OFFSETS.Has("FrameVisible") && !ReadByte(node + OFFSETS["FrameVisible"]))
-        return 0
+        return
     cls := ReadClassName(node)
     if (cls = "TextLabel") {
         txt := Trim(RegExReplace(ReadGuiText(node), "<[^>]+>"))
         if (txt != "") {
-            if (RegExMatch(txt, "i)X\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Y\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Z\s*[:=]?\s*(-?\d+(?:\.\d+)?)", &m))
-                return [m[1] + 0.0, m[2] + 0.0, m[3] + 0.0]
-            if (RegExMatch(txt, "^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$", &m)) {
+            coords := 0
+            explicitXYZ := false
+            if (RegExMatch(txt, "i)X\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Y\s*[:=]?\s*(-?\d+(?:\.\d+)?)\D+Z\s*[:=]?\s*(-?\d+(?:\.\d+)?)", &m)) {
+                coords := [m[1] + 0.0, m[2] + 0.0, m[3] + 0.0]
+                explicitXYZ := true
+            } else if (RegExMatch(txt, "^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$", &m)) {
                 x := m[1] + 0.0, y := m[2] + 0.0, z := m[3] + 0.0
                 if (Abs(x) <= 50000 && Abs(y) <= 50000 && Abs(z) <= 50000 && (x != 0 || y != 0 || z != 0))
-                    return [x, y, z]
+                    coords := [x, y, z]
+            }
+            if (IsObject(coords)) {
+                b := ReadGuiBounds(node)
+                onScreen := (b && b.w > 1 && b.h > 1) ? true : false
+                out.Push({coords: coords, txt: txt, path: path, isMapRoot: isMapRoot, onScreen: onScreen, explicitXYZ: explicitXYZ})
             }
         }
-        return 0
+        return
     }
     if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder")
-        return 0
+        return
     for ch in ReadChildren(node) {
-        res := FindTreasureCoordsInSubtree(ch, depth + 1, maxDepth)
-        if (IsObject(res))
-            return res
+        cn := ReadInstanceName(ch)
+        CollectTreasureCandidates(ch, depth + 1, maxDepth, path "/" cn, isMapRoot || InStr(StrLower(cn), "treasure") || InStr(StrLower(cn), "map"), out)
     }
-    return 0
 }
