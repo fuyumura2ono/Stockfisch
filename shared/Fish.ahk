@@ -3235,7 +3235,8 @@ class TranquilityController {
         if (this.cachedContainer && IsCachedAddrValid(this.cachedContainer, "LaneContainer") && this.cachedLanes.Length = 4) {
             allValid := true
             Loop 4 {
-                if (!this.cachedLanes[A_Index] || this.cachedKeys[A_Index] = "") {
+                ln := this.cachedLanes[A_Index]
+                if (!ln || this.cachedKeys[A_Index] = "" || !IsCachedAddrValid(ln, "Lane" A_Index)) {
                     allValid := false
                     break
                 }
@@ -3327,14 +3328,8 @@ class TranquilityController {
 
             for noteAddr in ReadChildren(lane) {
                 noteName := ReadInstanceName(noteAddr)
-                if ((noteName != "Note" && noteName != "SpecialNote") || ReadClassName(noteAddr) != "ImageLabel") {
-                    if (noteName != "Receptor" && noteName != "KeyLabel" && !this.seenOther.Has(noteName)) {
-                        this.seenOther[noteName] := true
-                        global ROD_DATA_DIR
-                        try FileAppend("  OTHER Lane" A_Index ": " noteName "[" ReadClassName(noteAddr) "]`r`n", ROD_DATA_DIR "\tranquility_debug.log", "UTF-8")
-                    }
+                if ((noteName != "Note" && noteName != "SpecialNote") || ReadClassName(noteAddr) != "ImageLabel")
                     continue
-                }
 
                 seenNotes[noteAddr] := true
                 if (this.hitNotes.Has(noteAddr) || !ReadGuiObjectVisible(noteAddr))
@@ -3398,8 +3393,6 @@ class TranquilityController {
         SetTimer(this.ReleaseLaneKey.Bind(this, key), -TranquilityController.KEY_HOLD_MS)
         this.lastKeySentAt[key] := now
         this.hitNotes[noteAddr] := now
-        global ROD_DATA_DIR
-        try FileAppend("  PRESS key='" key "' at=" now "`r`n", ROD_DATA_DIR "\tranquility_debug.log", "UTF-8")
         return true
     }
 
