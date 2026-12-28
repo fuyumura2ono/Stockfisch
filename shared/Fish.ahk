@@ -3311,6 +3311,8 @@ class TranquilityController {
 
         now := A_TickCount
         seenNotes := Map()
+        totalNotes := 0
+        visNotes := 0
 
         Loop 4 {
             lane := this.cachedLanes[A_Index]
@@ -3332,8 +3334,10 @@ class TranquilityController {
                     continue
 
                 seenNotes[noteAddr] := true
+                totalNotes += 1
                 if (this.hitNotes.Has(noteAddr) || !ReadGuiObjectVisible(noteAddr))
                     continue
+                visNotes += 1
 
                 pos := ReadNotePosition(noteAddr)
                 if (!IsReasonableGuiScale(pos.sy))
@@ -3368,6 +3372,12 @@ class TranquilityController {
         for noteAddr in this.CloneKeys(this.noteHist) {
             if (!seenNotes.Has(noteAddr))
                 this.noteHist.Delete(noteAddr)
+        }
+        static lastHb := 0
+        if (now - lastHb >= 1500) {
+            lastHb := now
+            global ROD_DATA_DIR, Macro
+            try FileAppend("  HB phase=" Macro.phase " notes=" totalNotes " vis=" visNotes " held=" this.heldKeys.Count " keys=" this.cachedKeys[1] this.cachedKeys[2] this.cachedKeys[3] this.cachedKeys[4] "`r`n", ROD_DATA_DIR "\tranquility_debug.log", "UTF-8")
         }
     }
 
