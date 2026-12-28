@@ -3202,6 +3202,7 @@ class TranquilityController {
         this.noteHist := Map()
         this.lastKeySentAt := Map()
         this.heldKeys := Map()
+        this.seenOther := Map()
         this.cachedRoot := 0
         this.cachedContainer := 0
         this.cachedLanes := []
@@ -3215,6 +3216,7 @@ class TranquilityController {
         this.hitNotes := Map()
         this.noteHist := Map()
         this.lastKeySentAt := Map()
+        this.seenOther := Map()
         this.cachedRoot := 0
         this.cachedContainer := 0
         this.cachedLanes := []
@@ -3265,7 +3267,40 @@ class TranquilityController {
         this.cachedLanes := lanes
         this.cachedKeys := keys
         this.cachedReceptors := receptors
+        this.DumpLayoutOnce(root, container, lanes, keys, receptors)
         return true
+    }
+
+    DumpLayoutOnce(root, container, lanes, keys, receptors) {
+        global ROD_DATA_DIR, Macro, ROD
+        try {
+            out := "=== TRANQUILITY LAYOUT " FormatTime(, "yyyy-MM-dd HH:mm:ss") " phase=" Macro.phase " rod='" ROD "' ===`r`n"
+            out .= "root_children:"
+            for ch in ReadChildren(root)
+                out .= " " ReadInstanceName(ch) "[" ReadClassName(ch) "]"
+            out .= "`r`ncontainer_children:"
+            for ch in ReadChildren(container)
+                out .= " " ReadInstanceName(ch) "[" ReadClassName(ch) "]"
+            out .= "`r`n"
+            Loop 4 {
+                ln := lanes[A_Index]
+                k := keys[A_Index]
+                rec := receptors[A_Index]
+                vis := ln ? ReadGuiObjectVisible(ln) : -1
+                ry := "?"
+                if (rec) {
+                    rp := ReadNotePosition(rec)
+                    ry := IsReasonableGuiScale(rp.sy) ? Round(rp.sy, 4) : "bad"
+                }
+                kids := ""
+                if (ln) {
+                    for ch in ReadChildren(ln)
+                        kids .= " " ReadInstanceName(ch) "[" ReadClassName(ch) "]"
+                }
+                out .= "Lane" A_Index " addr=" ln " vis=" vis " key='" k "' recY=" ry " kids:" kids "`r`n"
+            }
+            FileAppend(out, ROD_DATA_DIR "\tranquility_debug.log", "UTF-8")
+        }
     }
 
     Update(ctx := "") {
@@ -3292,8 +3327,14 @@ class TranquilityController {
 
             for noteAddr in ReadChildren(lane) {
                 noteName := ReadInstanceName(noteAddr)
-                if ((noteName != "Note" && noteName != "SpecialNote") || ReadClassName(noteAddr) != "ImageLabel")
+                if ((noteName != "Note" && noteName != "SpecialNote") || ReadClassName(noteAddr) != "ImageLabel") {
+                    if (noteName != "Receptor" && noteName != "KeyLabel" && !this.seenOther.Has(noteName)) {
+                        this.seenOther[noteName] := true
+                        global ROD_DATA_DIR
+                        try FileAppend("  OTHER Lane" A_Index ": " noteName "[" ReadClassName(noteAddr) "]`r`n", ROD_DATA_DIR "\tranquility_debug.log", "UTF-8")
+                    }
                     continue
+                }
 
                 seenNotes[noteAddr] := true
                 if (this.hitNotes.Has(noteAddr) || !ReadGuiObjectVisible(noteAddr))
@@ -3357,6 +3398,8 @@ class TranquilityController {
         SetTimer(this.ReleaseLaneKey.Bind(this, key), -TranquilityController.KEY_HOLD_MS)
         this.lastKeySentAt[key] := now
         this.hitNotes[noteAddr] := now
+        global ROD_DATA_DIR
+        try FileAppend("  PRESS key='" key "' at=" now "`r`n", ROD_DATA_DIR "\tranquility_debug.log", "UTF-8")
         return true
     }
 
