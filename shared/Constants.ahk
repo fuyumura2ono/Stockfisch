@@ -364,7 +364,8 @@ GetDefaultSettings() {
         "auto_harpoon_filter", "",
         "auto_harpoon_afk_move", 0,
         "passive_mode_enabled", 0,
-        "physics_controller_enabled", 0
+        "physics_controller_enabled", 0,
+        "no_memory_mode", 0
     )
 
     defaults["last_config"] := ""

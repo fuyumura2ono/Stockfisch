@@ -242,6 +242,11 @@ RunMacroTick() {
     if (Macro.phase = "CAGES")
         return
 
+    if (IsNoMemoryModeEnabled()) {
+        UpdateNoMemTick()
+        return
+    }
+
     if ((Macro.phase = "CASTED" || Macro.phase = "SHAKE") && HandleSplitbranchChoice())
         return
 
@@ -492,6 +497,19 @@ StartMacroCycle() {
     ; an ordinary release.
     ReleaseAllFishingMouse(true)
     Controller.Reset()
+    if (IsNoMemoryModeEnabled()) {
+        PixelVisionResetCatch()
+        if (DetectNoMemReelStart()) {
+            ResetCastCycleState()
+            EnterNoMemFishingPhase()
+            UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
+            ApplyCompactMode(true)
+            return
+        }
+        InitializeCastCycle()
+        ApplyCompactMode(true)
+        return
+    }
     if (DetectActiveMinigamePhase() != "") {
         ResetCastCycleState()
         RecorderBeginCast()
@@ -522,6 +540,8 @@ StopMacroCycle(nextPhase := "OFF") {
     ; phase left that would ever release it.
     ReleaseAllFishingMouse(true)
     Controller.Reset()
+    if (IsNoMemoryModeEnabled())
+        PixelVisionResetCatch()
     FlushTerminusDeepLog()
 
     Macro.powerPercent := ""

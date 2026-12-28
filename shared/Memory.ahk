@@ -339,10 +339,14 @@ IsRobloxAttached() {
 }
 
 IsMemoryReady() {
+    if (IsNoMemoryModeEnabled())
+        return false
     return IsRobloxAttached() && AreOffsetsLoaded()
 }
 
 AttachToRoblox(pid := 0) {
+    if (IsNoMemoryModeEnabled())
+        throw Error("No-Memory Mode is enabled.")
     if (pid)
         return AttachToRobloxPid(pid)
 
@@ -366,6 +370,9 @@ AttachToRoblox(pid := 0) {
 
 AttachToRobloxPid(pid) {
     global RBLX_PID, RBLX_BASE, H_PROCESS
+
+    if (IsNoMemoryModeEnabled())
+        throw Error("No-Memory Mode is enabled.")
 
     if !pid
         throw Error("Roblox is not running.")
@@ -394,6 +401,11 @@ AttachToRobloxPid(pid) {
 }
 
 EnsureRobloxReady(showMessage := true, attemptAttach := true) {
+    if (IsNoMemoryModeEnabled()) {
+        UpdateRobloxUiState()
+        return false
+    }
+
     currentPid := GetRobloxPID()
 
     if !currentPid {

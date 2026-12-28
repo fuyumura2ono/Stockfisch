@@ -47,6 +47,23 @@ StartMacro() {
         return
     }
 
+    if (IsNoMemoryModeEnabled()) {
+        if (!GetNoMemRobloxHwnd()) {
+            MsgBox("Roblox window not found. Open Roblox first to fish in No-Memory Mode.", "Roblox Not Found")
+            return
+        }
+        if (IsAutoAppraiseRuntimeEnabled() || IsAltarEnchantRuntimeEnabled() || IsAutoHarpoonRuntimeEnabled() || IsTerminusModeRuntimeEnabled()) {
+            MsgBox("Appraise, Altar Enchant, Auto Harpoon, and Terminus require memory reading. Turn off No-Mem to use those modes.", "No-Memory Mode")
+            return
+        }
+        UpdateRobloxUiState()
+        EnsureRobloxForegroundCursor()
+        Macro.cycleEnabled := true
+        if (Macro.phase = "OFF" || Macro.phase = "DONE" || Macro.phase = "FAILED")
+            StartMacroCycle()
+        return
+    }
+
     if !EnsureRobloxReady(true, true)
         return
 
@@ -120,6 +137,15 @@ FixRoblox() {
     ; the inputs before touching attachment state rather than leaving a held
     ; button to whatever the next (failing) tick does.
     ReleaseAllFishingMouse(true)
+
+    if (IsNoMemoryModeEnabled()) {
+        ResetRobloxAttachmentState()
+        ClearMacroPhaseCache()
+        PixelVisionResetCalibration()
+        UpdateRobloxUiState()
+        MsgBox("No-Memory Mode is active (zero memory reads). Pixel vision calibration has been reset.", "No-Memory Mode")
+        return
+    }
 
     pid := GetRobloxPID()
     if (!pid) {

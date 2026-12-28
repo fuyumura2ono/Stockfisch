@@ -233,6 +233,10 @@ BuildHomeTab(mg, pal, MainTab) {
     UpdateAdaptStatusUi()
 
     MaterialCard(mg, 12, 488, 480, 60, "Quick Hotkeys", pal, -1, 140)
+    noMemSw := MaterialSwitch(mg, 152, 491, IsNoMemoryModeEnabled(), pal.surface, pal)
+    noMemSw.OnEvent("Click", (ctrl, *) => SetNoMemoryModeEnabled(ctrl.Value))
+    mg.AddText("x194 y492 w74 h18 c" pal.text " +Background" pal.surface, "No-Mem").SetFont("s9 bold")
+    AddHelpBadge(mg, 270, 492, "No-Memory Mode", "Zero OpenProcess / zero memory reading. Uses pure screen pixel vision for Cast, Shake, and Reel (works with Physics or PD). Disables memory-only features like auto rod detection, Boss Dodge, Appraise, and Waypoints.", pal)
     passiveSw := MaterialSwitch(mg, 310, 491, IsPassiveModeEnabled(), pal.surface, pal)
     passiveSw.OnEvent("Click", (ctrl, *) => SetPassiveModeEnabled(ctrl.Value))
     mg.AddText("x352 y492 w104 h18 c" pal.text " +Background" pal.surface, "Passive Mode").SetFont("s9 bold")
@@ -1078,6 +1082,8 @@ GetRodDisplayText() {
 
 GetAttachStatusText() {
     global g_BuildUnsupported, g_AttachFailReason
+    if (IsNoMemoryModeEnabled())
+        return GetNoMemRobloxHwnd() ? "No-Memory Mode (Pixel Vision)" : "Waiting for Roblox (No-Mem)..."
     if (!GetRobloxPID())
         return "Waiting for Roblox..."
     if (IsSet(g_BuildUnsupported) && g_BuildUnsupported)
@@ -1097,7 +1103,12 @@ UpdateRobloxUiState() {
         RodEquipped.Text := GetRodDisplayText()
 
     if IsSet(HeaderBar) && HeaderBar {
-        if (ROD != "")
+        if (IsNoMemoryModeEnabled()) {
+            if (GetNoMemRobloxHwnd())
+                HeaderBar.SetStatus("No-Mem Ready", "ok")
+            else
+                HeaderBar.SetStatus("No-Mem Wait", "wait")
+        } else if (ROD != "")
             HeaderBar.SetStatus("Fisch Attached", "ok")
         else if (IsMemoryReady() && IsInFischGame())
             HeaderBar.SetStatus("Joining...", "joining")

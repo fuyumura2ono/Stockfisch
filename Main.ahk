@@ -45,6 +45,7 @@
 #Include shared\HuntTracker.ahk
 #Include shared\Waypoints.ahk
 #Include shared\BackgroundMode.ahk
+#Include shared\PixelVision.ahk
 #Include shared\Appraise.ahk
 #Include shared\Hotkeys.ahk
 #Include shared\BlackFairy.ahk
@@ -106,6 +107,7 @@ ReleaseInputsOnExit(reason, code) {
     try StopBlackFairyMacro()
     try StopHarpoonSpearWatcher()
     try FlushTerminusDeepLog()
+    try CleanupPixelVisionGdi()
 }
 
 HandleSingleInstance()
@@ -226,7 +228,7 @@ Initialize() {
 FinishStartup() {
     global Macro
     try {
-        if (Macro.phase = "OFF" && EnsureRobloxReady(false, true) && IsInFischGame())
+        if (!IsNoMemoryModeEnabled() && Macro.phase = "OFF" && EnsureRobloxReady(false, true) && IsInFischGame())
             ReadHotbarRodNow()
     } finally {
         SetTimer(RobloxAttachWatcher, ATTACH_WATCHER_INTERVAL_MS)
@@ -280,6 +282,11 @@ RobloxAttachWatcher() {
     ; Fisch to attach / Attached). Cheap: GetAttachStatusText short-circuits to a plain
     ; string before touching process memory when there's nothing useful to read.
     UpdateRobloxUiState()
+
+    if (IsNoMemoryModeEnabled()) {
+        _HotbarInitAt := 0
+        return
+    }
 
     ; Already attached: the only remaining work is grabbing the rod name. The rod (and the
     ; macro behavior keyed off it) reads WRONG if grabbed mid-load, so we don't time from

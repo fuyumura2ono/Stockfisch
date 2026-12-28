@@ -31,6 +31,7 @@ XTernal source (Main.ahk, shared/, ui/) and NOT to those third-party files.
 
 Background Mode (shared/BackgroundMode.ahk, shared/BackgroundHost.ahk), the
 optional Physics Controller (ApplyPhysicsBrakingControl in shared/Fish.ahk),
-and Streamproof display affinity adapt concepts from Benz-Fisch-Macro
+No-Memory Pixel Vision Mode (shared/PixelVision.ahk), and Streamproof display
+affinity adapt concepts from Benz-Fisch-Macro
 (https://github.com/benza505/Benz-Fisch-Macro) and MMacro 1.4.2 by Manas,
 licensed under GNU GPL-3.0.
