@@ -22,6 +22,26 @@
 ; ============================================================================
 #Requires AutoHotkey v2.0
 
+GetCurrentSessionId() {
+    static sid := -1
+    if (sid < 0) {
+        out := 0
+        if DllCall("kernel32\ProcessIdToSessionId", "UInt", DllCall("kernel32\GetCurrentProcessId", "UInt"), "UInt*", &out, "Int")
+            sid := out
+    }
+    return sid
+}
+
+IsSameWindowsSession(pid) {
+    mySid := GetCurrentSessionId()
+    if (mySid < 0 || !pid)
+        return true
+    out := 0
+    if !DllCall("kernel32\ProcessIdToSessionId", "UInt", pid, "UInt*", &out, "Int")
+        return true
+    return (out = mySid)
+}
+
 GetRobloxPID() {
     global ROBLOX_INSTANCE
 
@@ -29,7 +49,8 @@ GetRobloxPID() {
     if (windowed.Length > 0)
         return windowed[1]
 
-    return ProcessExist(ROBLOX_INSTANCE)
+    pid := ProcessExist(ROBLOX_INSTANCE)
+    return (pid && IsSameWindowsSession(pid)) ? pid : 0
 }
 
 GetWindowedRobloxPIDs() {
