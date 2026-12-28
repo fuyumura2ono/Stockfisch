@@ -266,7 +266,8 @@ GetDefaultSettings() {
         "backdrop_style", "Accent Glow",
         "window_opacity", 100,
         "always_on_top", 1,
-        "compact_while_running", 0
+        "compact_while_running", 0,
+        "streamproof_enabled", 0
     )
 
     defaults["env"] := "prod"
@@ -333,6 +334,8 @@ GetDefaultSettings() {
         "webhook_alert_quest_done", 1,
         "webhook_alert_quest_progress", 0,
         "webhook_alert_oxygen", 0,
+        "webhook_alert_disconnect", 1,
+        "webhook_alert_rarity", "None",
         "webhook_alert_no_catch", 1,
         "webhook_alert_hunt", 1,
         "hunt_alert_stop_fishing", 0,
@@ -360,7 +363,8 @@ GetDefaultSettings() {
         "altar_relic_name", "Enchant Relic",
         "auto_harpoon_filter", "",
         "auto_harpoon_afk_move", 0,
-        "passive_mode_enabled", 0
+        "passive_mode_enabled", 0,
+        "physics_controller_enabled", 0
     )
 
     defaults["last_config"] := ""

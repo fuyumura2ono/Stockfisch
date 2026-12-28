@@ -74,6 +74,7 @@ GetGui() {
     winPos := ClampWindowPos(504, 640, 1080, 70)
     mg.Show("NoActivate w504 h640 x" winPos.x " y" winPos.y)
     ApplyGuiOpacity(mg, opacityPct, pal)
+    ApplyStreamproofToHwnd(mg.Hwnd)
     UpdateRobloxUiState()
     UpdateMacroStatus("OFF", "---", "---")
 
@@ -111,7 +112,7 @@ SetGuiIcons(mg, pal := "") {
 
 FitMainTab(mg, tabs) {
     global g_ThemeBgPic
-    static heights := [640, 504, 791, 610, 652, 490, 512]
+    static heights := [640, 504, 791, 640, 676, 490, 512]
     h := heights[tabs.Value]
     if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
         try g_ThemeBgPic.Move(0, 0, 504, h)
@@ -146,6 +147,32 @@ SaveCompactWhileRunning(val) {
         ApplyCompactMode(true)
 }
 
+IsStreamproofEnabled() {
+    global APPEARANCE
+    return APPEARANCE.Has("streamproof_enabled") && APPEARANCE["streamproof_enabled"] ? true : false
+}
+
+ApplyStreamproofToHwnd(hwnd) {
+    if (!hwnd)
+        return
+    ; WDA_EXCLUDEFROMCAPTURE (0x11) hides the window from OBS, Discord screenshare, and screenshots.
+    try DllCall("user32\SetWindowDisplayAffinity", "Ptr", hwnd, "UInt", IsStreamproofEnabled() ? 0x11 : 0x0)
+}
+
+SaveStreamproofEnabled(val) {
+    global APPEARANCE, SETTINGS, g_MainGui, g_HuntTracker, g_Waypoints, g_TreasureMap
+    v := val ? 1 : 0
+    APPEARANCE["streamproof_enabled"] := v
+    SETTINGS["appearance"]["streamproof_enabled"] := v
+    SaveSettingsFile()
+    if (IsSet(g_MainGui) && g_MainGui)
+        ApplyStreamproofToHwnd(g_MainGui.Hwnd)
+    for st in [g_HuntTracker, g_Waypoints, g_TreasureMap] {
+        if (IsObject(st) && IsObject(st.gui))
+            ApplyStreamproofToHwnd(st.gui.Hwnd)
+    }
+}
+
 BuildHomeTab(mg, pal, MainTab) {
     global MAIN, HOTKEYS, SETTINGS, USERPREFS, CONFIGS_DIR
     global RodEquipped, StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, LiveProgressBar, AdaptStatusText
@@ -170,7 +197,11 @@ BuildHomeTab(mg, pal, MainTab) {
     LostText        := AddStatTile(mg, 179, 183, 144, 46, "Lost",       "0",    pal)
     SuccessRateText := AddStatTile(mg, 334, 183, 144, 46, "Catch rate", "0.0%", pal)
 
-    MaterialCard(mg, 12, 246, 480, 234, "Tuning Adjustments", pal, -1, 146)
+    MaterialCard(mg, 12, 246, 480, 234, "Tuning", pal, -1, 78)
+    physSw := MaterialSwitch(mg, 152, 250, IsPhysicsControllerEnabled(), pal.surface, pal)
+    physSw.OnEvent("Click", (ctrl, *) => SetPhysicsControllerEnabled(ctrl.Value))
+    mg.AddText("x194 y251 w74 h18 c" pal.text " +Background" pal.surface, "Physics").SetFont("s9 bold")
+    AddHelpBadge(mg, 270, 251, "Physics Controller", "Car-braking stopping-distance controller with live acceleration learning, latency sim, and center-hedging (replaces PD sliders when ON).", pal)
     autoAdaptSw := MaterialSwitch(mg, 310, 250, IsAutoAdaptEnabled(), pal.surface, pal)
     autoAdaptSw.OnEvent("Click", (ctrl, *) => SetAutoAdaptEnabled(ctrl.Value))
     mg.AddText("x352 y251 w104 h18 c" pal.text " +Background" pal.surface, "Auto-Adapt").SetFont("s9 bold")
@@ -511,7 +542,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     SummaryCastTimeoutsCb := MaterialSwitch(mg, 254, 306, WEBHOOK["webhook_summary_cast_timeouts"], pal.surface, pal)
     mg.AddText("x296 y307 w175 h19 c" pal.text " +Background" pal.surface, "Cast Timeouts").SetFont("s9")
 
-    MaterialCard(mg, 12, 350, 480, 244, "Alerts", pal)
+    MaterialCard(mg, 12, 350, 480, 274, "Alerts", pal)
     AlertTotemFailedCb := MaterialSwitch(mg, 26, 378, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
     mg.AddText("x68 y379 w174 h19 c" pal.text " +Background" pal.surface, "Totem Failed").SetFont("s9")
 
@@ -538,6 +569,9 @@ BuildWebhookTab(mg, pal, MainTab) {
 
     ReportOnStopCb := MaterialSwitch(mg, 26, 490, WEBHOOK.Has("webhook_report_on_stop") ? WEBHOOK["webhook_report_on_stop"] : 0, pal.surface, pal)
     mg.AddText("x68 y491 w174 h19 c" pal.text " +Background" pal.surface, "Report on Stop").SetFont("s9")
+
+    AlertDisconnectCb := MaterialSwitch(mg, 254, 490, WEBHOOK.Has("webhook_alert_disconnect") ? WEBHOOK["webhook_alert_disconnect"] : 1, pal.surface, pal)
+    mg.AddText("x296 y491 w180 h19 c" pal.text " +Background" pal.surface, "Disconnect Alert").SetFont("s9")
 
     mg.AddText("x26 y521 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
     huntItems := [
@@ -600,6 +634,13 @@ BuildWebhookTab(mg, pal, MainTab) {
     mg.AddText("x26 y551 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
     AlertFishNamesEdit := AddMaterialEdit(mg, 118, 548, 358, 21, "", "", pal, pal.surface)
     mg.AddText("x26 y572 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
+
+    mg.AddText("x26 y595 w90 h18 c" pal.subText " +Background" pal.surface, "Rarity Alert").SetFont("s9")
+    AlertRarityDdl := mg.AddDDL("x118 y592 w358 h140", ["None", "Mythical+", "Exotic+", "Secret+", "Limited/Event"])
+    savedRarity := WEBHOOK.Has("webhook_alert_rarity") ? WEBHOOK["webhook_alert_rarity"] : "None"
+    try ControlChooseString(savedRarity, AlertRarityDdl)
+    catch
+        AlertRarityDdl.Choose(1)
 
     WebhookUrlEdit.Value := WEBHOOK["webhook_url"]
     WebhookEnabled.Value := WEBHOOK["webhook_enabled"]
@@ -677,6 +718,8 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertQuestProgCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_progress", ctrl.Value))
     AlertOxygenCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_oxygen", ctrl.Value))
     ReportOnStopCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_report_on_stop", ctrl.Value))
+    AlertDisconnectCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_disconnect", ctrl.Value))
+    AlertRarityDdl.OnEvent("Change", (ctrl, *) => PersistWebhookFlag("webhook_alert_rarity", ctrl.Text))
     AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
     AlertHuntCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_hunt", ctrl.Value))
     HuntStopFishCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("hunt_alert_stop_fishing", ctrl.Value))
@@ -706,7 +749,7 @@ BuildSettingsTab(mg, pal, MainTab) {
         BindHotkeyControl(hkCtrl, row.key)
     }
 
-    MaterialCard(mg, 12, 228, 480, 412, "Appearance & Material UI", pal)
+    MaterialCard(mg, 12, 228, 480, 436, "Appearance & Material UI", pal)
     builtInThemes := GetBuiltInThemes()
     themeNames := []
     for name, _ in builtInThemes
@@ -792,6 +835,10 @@ BuildSettingsTab(mg, pal, MainTab) {
 
     checkUpdBtn := button(mg, "Check", 403, 599, {w: 73, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     checkUpdBtn.OnEvent("Click", (*) => CheckForUpdatesManually())
+
+    mg.AddText("x26 y631 w240 h18 c" pal.text " +Background" pal.surface, "Streamproof (Hide from Capture)").SetFont("s9")
+    streamproofSw := MaterialSwitch(mg, 432, 630, IsStreamproofEnabled(), pal.surface, pal)
+    streamproofSw.OnEvent("Click", (ctrl, *) => SaveStreamproofEnabled(ctrl.Value))
 
     ThemeDDL.OnEvent("Change", (*) => ApplyThemePreset(ThemeDDL, builtInThemes, appearanceFields, pal))
     OpacityDDL.OnEvent("Change", (ctrl, *) => ApplyLiveOpacity(mg, ctrl))

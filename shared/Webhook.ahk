@@ -374,7 +374,8 @@ PollWebhookGameAlerts() {
     if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = "")
         return
     fishFilter := WEBHOOK.Has("webhook_alert_fish_names") ? Trim(WEBHOOK["webhook_alert_fish_names"]) : ""
-    if (fishFilter = "")
+    rarityMode := WEBHOOK.Has("webhook_alert_rarity") ? Trim(WEBHOOK["webhook_alert_rarity"]) : "None"
+    if (fishFilter = "" && (rarityMode = "" || rarityMode = "None"))
         return
 
     now := A_TickCount
@@ -392,7 +393,7 @@ PollWebhookGameAlerts() {
             try {
                 switch ReadInstanceName(root) {
                     case "hud", "notifications", "toasts", "announcements", "QuestGui", "AnglerQuest":
-                        ScanWebhookAlertsSubtree(root, 0, 4, fishTokens, now)
+                        ScanWebhookAlertsSubtree(root, 0, 4, fishTokens, rarityMode, now)
                 }
             }
         }
@@ -400,7 +401,7 @@ PollWebhookGameAlerts() {
     }
 }
 
-ScanWebhookAlertsSubtree(node, depth, maxDepth, fishTokens, now) {
+ScanWebhookAlertsSubtree(node, depth, maxDepth, fishTokens, rarityMode, now) {
     global OFFSETS
     if (depth > maxDepth)
         return
@@ -409,23 +410,106 @@ ScanWebhookAlertsSubtree(node, depth, maxDepth, fishTokens, now) {
         return
     cls := ReadClassName(node)
     if (cls = "TextLabel") {
-        CheckWebhookAlertLabel(ReadGuiText(node), fishTokens, now)
+        CheckWebhookAlertLabel(ReadGuiText(node), fishTokens, rarityMode, now)
         return
     }
     if (cls != "ScreenGui" && cls != "Frame" && cls != "CanvasGroup" && cls != "ScrollingFrame" && cls != "Folder")
         return
     for ch in ReadChildren(node)
-        ScanWebhookAlertsSubtree(ch, depth + 1, maxDepth, fishTokens, now)
+        ScanWebhookAlertsSubtree(ch, depth + 1, maxDepth, fishTokens, rarityMode, now)
 }
 
-CheckWebhookAlertLabel(rawText, fishTokens, now) {
+IsRarityCatchAlertText(clean, rarityMode) {
+    if (rarityMode = "" || rarityMode = "None")
+        return false
+    low := StrLower(clean)
+    ; Only trigger on actual catch/award popups so HUD headers don't false-fire.
+    if (!InStr(low, "caught") && !InStr(low, "fished") && !InStr(low, "reeled"))
+        return false
+    switch rarityMode {
+        case "Mythical+":
+            return RegExMatch(low, "\b(mythical|exotic|secret|apex|extinct|limited|special|relic)\b") ? true : false
+        case "Exotic+":
+            return RegExMatch(low, "\b(exotic|secret|apex|extinct|limited|special)\b") ? true : false
+        case "Secret+":
+            return RegExMatch(low, "\b(secret|apex|extinct)\b") ? true : false
+        case "Limited/Event":
+            return RegExMatch(low, "\b(limited|special|event|apex|extinct)\b") ? true : false
+    }
+    return false
+}
+
+CheckWebhookAlertLabel(rawText, fishTokens, rarityMode, now) {
     clean := Trim(RegExReplace(rawText, "<[^>]+>"))
     if (StrLen(clean) < 6 || StrLen(clean) > 220)
         return
     if (fishTokens.Length > 0 && IsFishCaughtAlertText(clean, fishTokens)) {
         if (TryClaimWebhookAlert("fish|" clean, now))
             SendInstantAlert("Target Fish Caught!", clean, 0x6CD494)
+        return
     }
+    if (IsRarityCatchAlertText(clean, rarityMode)) {
+        if (TryClaimWebhookAlert("rarity|" clean, now))
+            SendInstantAlert("Rare Catch (" rarityMode ")!", clean, 0xFFD166)
+    }
+}
+
+PollDisconnectAlert() {
+    global WEBHOOK, Macro
+    static alerted := false
+
+    if (Macro.phase = "OFF" || !WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = ""
+        || !WEBHOOK.Has("webhook_alert_disconnect") || !WEBHOOK["webhook_alert_disconnect"]
+        || !IsMemoryReady()) {
+        alerted := false
+        return
+    }
+
+    msg := ReadRobloxDisconnectPrompt()
+    if (msg = "") {
+        alerted := false
+        return
+    }
+    if (!alerted) {
+        alerted := true
+        SendPhoneNotificationAlert("Roblox Disconnected: " msg)
+    }
+}
+
+ReadRobloxDisconnectPrompt() {
+    try {
+        cg := GetCoreGui()
+        if (!cg)
+            return ""
+        prompt := FindChildPath(cg, ["RobloxPromptGui", "promptOverlay", "ErrorPrompt"])
+        if (!prompt || !ReadGuiObjectVisible(prompt))
+            return ""
+        parts := []
+        CollectPromptLabels(prompt, 0, 5, parts)
+        if (!parts.Length)
+            return "Connection lost."
+        out := ""
+        for p in parts
+            out .= (out = "" ? "" : " — ") p
+        return SubStr(out, 1, 220)
+    }
+    return ""
+}
+
+CollectPromptLabels(node, depth, maxDepth, out) {
+    if (depth > maxDepth || out.Length >= 3)
+        return
+    cls := ReadClassName(node)
+    if (cls = "TextLabel") {
+        t := Trim(RegExReplace(ReadGuiText(node), "\s+", " "))
+        if (StrLen(t) >= 3 && t != "Leave" && t != "Reconnect" && t != "OK")
+            out.Push(t)
+        return
+    }
+    if (cls != "Frame" && cls != "CanvasGroup" && cls != "ImageLabel")
+        return
+    for ch in ReadChildren(node)
+        CollectPromptLabels(ch, depth + 1, maxDepth, out)
 }
 
 TryClaimWebhookAlert(key, now) {

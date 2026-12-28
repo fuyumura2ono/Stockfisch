@@ -212,6 +212,7 @@ Initialize() {
     SetTimer(PollTrackedQuestAlerts, WEBHOOK_ALERT_POLL_MS, -1)
     SetTimer(PollHuntAlert, 2500, -1)
     SetTimer(PollOxygenAlert, 1000, -1)
+    SetTimer(PollDisconnectAlert, 2500, -1)
     SetTimer(PollTreasureMapWaypoint, 500, -1)
     SyncHarpoonSpearWatcher()
     if (IsHuntTrackerEnabled())

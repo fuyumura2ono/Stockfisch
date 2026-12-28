@@ -409,6 +409,19 @@ SetPassiveModeEnabled(val) {
     SaveSettingsFile()
 }
 
+IsPhysicsControllerEnabled() {
+    global USERPREFS
+    return USERPREFS.Has("physics_controller_enabled") && USERPREFS["physics_controller_enabled"] ? true : false
+}
+
+SetPhysicsControllerEnabled(val) {
+    global USERPREFS, SETTINGS
+    v := val ? 1 : 0
+    USERPREFS["physics_controller_enabled"] := v
+    SETTINGS["user"]["physics_controller_enabled"] := v
+    SaveSettingsFile()
+}
+
 CreateControllerForRod(rodName) {
     if (IsTranquilityRodText(rodName))
         return TranquilityController()
@@ -2096,7 +2109,7 @@ class FishingController {
             "lastReleaseClearAt", "lastMotionAt", "adaptLastTickAt",
             "bloopDipUntil", "bloopLastDipEndedAt", "bloopDipStartProg",
             "bloopDipSide", "charybdisDipUntil", "charybdisDipStartedAt",
-            "charybdisDipSide"
+            "charybdisDipSide", "physState"
         ] {
             if (this.HasOwnProp(propName))
                 this.DeleteProp(propName)
@@ -2164,6 +2177,10 @@ class FishingController {
         if (RecoverStuckReleaseHold(this, playerbarPos, motion.barVel, motion.barAccel, fishPos - playerbarPos, ap.barWidth))
             return
         UpdateLiveBarAccel(this, playerbarPos, motion.barAccel, motion.dtScale, ap.barWidth)
+        if (IsPhysicsControllerEnabled()) {
+            ApplyPhysicsBrakingControl(this, fishPos, playerbarPos, ap.barWidth, targetInfo.mode != "NORM")
+            return
+        }
         ApplyFishingPwmControl(this, fishPos - playerbarPos, pidFishVel, motion.barVel, playerbarPos, ap, motion.brakeBarVel)
     }
 
@@ -2433,6 +2450,209 @@ ApplyFishingPwmControl(controller, error, fishVel, barVel, playerbarPos, ap, bra
         controller.Hold()
     } else {
         controller.Release()
+    }
+}
+
+; Car-braking physics controller (adapted from GPL-3.0 Benz-Fisch-Macro control.py).
+; Simulates input latency ahead, hedges toward center, brakes via v = sqrt(2*a*d),
+; and learns live bar acceleration from constant-input segments.
+ApplyPhysicsBrakingControl(controller, targetPos, playerbarPos, barWidth, disableHedge := false) {
+    static BRAKE := 0.65
+    static HEDGE := 0.45
+    static FOLLOW := 0.50
+    static BASE_LATENCY := 0.045
+    static INIT_ACCEL := 1.1
+    static WIN_FRAMES := 1.6
+
+    t := A_TickCount / 1000.0
+    if (!controller.HasOwnProp("physState") || !IsObject(controller.physState)) {
+        controller.physState := {
+            bar: [],
+            line: [],
+            cmd: [],
+            accel: INIT_ACCEL,
+            hold: false,
+            lastLearn: 0.0,
+            seenLine: "",
+            seenBar: "",
+            seenT: 0.0,
+            frame: 1.0 / 60.0
+        }
+    }
+    st := controller.physState
+
+    if (st.seenLine != "" && Abs(targetPos - st.seenLine) < 0.0004 && Abs(playerbarPos - st.seenBar) < 0.0004 && (t - st.seenT) < 0.09)
+        return
+
+    if (st.seenT > 0.0) {
+        dtFrame := t - st.seenT
+        if (dtFrame > 0.003 && dtFrame < 0.15)
+            st.frame := st.frame * 0.85 + dtFrame * 0.15
+    }
+    st.seenLine := targetPos
+    st.seenBar := playerbarPos
+    st.seenT := t
+
+    if (st.line.Length > 0 && Abs(targetPos - st.line[st.line.Length][2]) > 0.12)
+        st.line := []
+
+    st.bar.Push([t, playerbarPos])
+    if (st.bar.Length > 12)
+        st.bar.RemoveAt(1)
+
+    st.line.Push([t, targetPos])
+    if (st.line.Length > 12)
+        st.line.RemoveAt(1)
+
+    vb := PhysicsSlope(st.bar, Max(0.055, WIN_FRAMES * st.frame))
+    vl := PhysicsSlope(st.line, Max(0.075, WIN_FRAMES * st.frame))
+
+    lat := BASE_LATENCY + Max(0.0, st.frame - (1.0 / 60.0))
+    x := playerbarPos
+    vbSim := vb
+    now := t
+    tEnd := t + lat
+    while (now < tEnd) {
+        dt := Min(0.005, tEnd - now)
+        a := PhysicsCmdAt(st.cmd, now - lat) ? st.accel : -st.accel
+        x += vbSim * dt + 0.5 * a * dt * dt
+        vbSim += a * dt
+        if (x <= 0.0) {
+            x := 0.0
+            if (vbSim < 0.0)
+                vbSim := 0.0
+        } else if (x >= 1.0) {
+            x := 1.0
+            if (vbSim > 0.0)
+                vbSim := 0.0
+        }
+        now += dt
+    }
+
+    half := (barWidth > 0.04 && barWidth < 0.90) ? (barWidth * 0.5) : 0.15
+    tgt := targetPos + vl * (lat + 0.03)
+    if (!disableHedge) {
+        off := HEDGE * half
+        if (tgt < 0.5)
+            tgt += Min(off, 0.5 - tgt)
+        else
+            tgt -= Min(off, tgt - 0.5)
+    }
+    minTgt := Min(0.49, half + 0.004)
+    maxTgt := Max(0.51, 1.0 - half - 0.004)
+    tgt := Max(minTgt, Min(maxTgt, tgt))
+
+    err := tgt - x
+    v := Min(Sqrt(2.0 * BRAKE * st.accel * Abs(err)), 9.0 * Abs(err))
+    want := FOLLOW * vl + (err > 0.0 ? v : -v)
+    hold := (vbSim < want)
+
+    hold ? controller.Hold() : controller.Release()
+    st.hold := hold
+    st.cmd.Push([t, hold])
+    if (st.cmd.Length > 40)
+        st.cmd.RemoveAt(1)
+
+    PhysicsLearnAccel(st, t, lat)
+}
+
+PhysicsSlope(samples, windowSec) {
+    n := samples.Length
+    if (n < 2)
+        return 0.0
+
+    tCut := samples[n][1] - windowSec
+    startIdx := n - 1
+    while (startIdx > 1 && samples[startIdx - 1][1] >= tCut)
+        startIdx -= 1
+
+    cnt := n - startIdx + 1
+    if (cnt < 2)
+        return 0.0
+
+    sumT := 0.0
+    sumX := 0.0
+    i := startIdx
+    while (i <= n) {
+        sumT += samples[i][1]
+        sumX += samples[i][2]
+        i += 1
+    }
+    meanT := sumT / cnt
+    meanX := sumX / cnt
+
+    num := 0.0
+    den := 0.0
+    i := startIdx
+    while (i <= n) {
+        dt := samples[i][1] - meanT
+        num += dt * (samples[i][2] - meanX)
+        den += dt * dt
+        i += 1
+    }
+    return (den > 1e-9) ? (num / den) : 0.0
+}
+
+PhysicsCmdAt(cmdList, ts) {
+    val := false
+    for _, item in cmdList {
+        if (item[1] <= ts)
+            val := item[2]
+        else
+            break
+    }
+    return val
+}
+
+PhysicsLearnAccel(st, t, lat) {
+    if ((t - st.lastLearn) < 0.10 || st.bar.Length < 7 || st.cmd.Length < 2)
+        return
+
+    wCut := t - 0.15
+    pts := []
+    for _, s in st.bar {
+        if (s[1] >= wCut) {
+            if (s[2] <= 0.02 || s[2] >= 0.98)
+                return
+            pts.Push(s)
+        }
+    }
+    if (pts.Length < 7)
+        return
+
+    tStart := pts[1][1] - lat - 0.02
+    tEnd := t - lat + 0.01
+    cmdVal := PhysicsCmdAt(st.cmd, tStart)
+    for _, item in st.cmd {
+        if (item[1] >= tStart && item[1] <= tEnd && item[2] != cmdVal)
+            return
+    }
+
+    mid := Floor(pts.Length / 2)
+    h1 := []
+    h2 := []
+    t1Sum := 0.0
+    t2Sum := 0.0
+    for idx, p in pts {
+        if (idx <= mid) {
+            h1.Push(p)
+            t1Sum += p[1]
+        } else {
+            h2.Push(p)
+            t2Sum += p[1]
+        }
+    }
+    dtMid := (t2Sum / h2.Length) - (t1Sum / h1.Length)
+    if (dtMid <= 0.04)
+        return
+
+    v1 := PhysicsSlope(h1, 1.0)
+    v2 := PhysicsSlope(h2, 1.0)
+    signedAcc := (v2 - v1) / dtMid
+    acc := cmdVal ? signedAcc : -signedAcc
+    if (acc > 0.25 && acc < 8.0) {
+        st.accel += 0.2 * (acc - st.accel)
+        st.lastLearn := t
     }
 }
 

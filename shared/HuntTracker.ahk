@@ -64,6 +64,7 @@ EnsureBeaconOverlay(state) {
     ov := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x80000 -DPIScale")
     ov.Show("NoActivate x-9999 y-9999 w260 h72")
     ov.Hide()
+    ApplyStreamproofToHwnd(ov.Hwnd)
     state.gui := ov
 }
 
