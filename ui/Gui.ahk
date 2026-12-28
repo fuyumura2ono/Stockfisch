@@ -206,8 +206,10 @@ BuildHomeTab(mg, pal, MainTab) {
     passiveSw.OnEvent("Click", (ctrl, *) => SetPassiveModeEnabled(ctrl.Value))
     mg.AddText("x352 y492 w104 h18 c" pal.text " +Background" pal.surface, "Passive Mode").SetFont("s9 bold")
     AddHelpBadge(mg, 461, 492, "Passive Mode", "Waits quietly without casting or shaking. Cast manually, and StockFisch automatically takes over the reel/minigame once a fish bites.", pal)
-    hkSummary := "Start: " HOTKEYS["start_macro"] "   |   Fix: " HOTKEYS["fix_roblox"] "   |   Reload: " HOTKEYS["reload"]
-    mg.AddText("x26 y516 w330 h19 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
+    hkSummary := "Start: " HOTKEYS["start_macro"] " | Fix: " HOTKEYS["fix_roblox"] " | Reload: " HOTKEYS["reload"]
+    mg.AddText("x26 y516 w250 h19 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
+    bgModeBtn := button(mg, "Bg Mode", 282, 512, {w: 84, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    bgModeBtn.OnEvent("Click", OpenBackgroundMode)
     editHkBtn := button(mg, "Edit Keys", 374, 512, {w: 104, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     editHkBtn.OnEvent("Click", (*) => MainTab.Choose(5))
 

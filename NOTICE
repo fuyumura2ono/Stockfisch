@@ -28,3 +28,7 @@ The contents of the library/ directory are third-party works and are the
 property of their respective authors, licensed under their own terms. The
 copyright and license notices above apply ONLY to the original OpenMacro
 XTernal source (Main.ahk, shared/, ui/) and NOT to those third-party files.
+
+Background Mode (shared/BackgroundMode.ahk, shared/BackgroundHost.ahk) adapts
+Windows Child Session concepts from Benz-Fisch-Macro (https://github.com/benza505/Benz-Fisch-Macro)
+and MMacro 1.4.2 by Manas, licensed under GNU GPL-3.0.

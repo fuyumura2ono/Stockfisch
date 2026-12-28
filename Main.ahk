@@ -44,6 +44,7 @@
 #Include shared\Splitbranch.ahk
 #Include shared\HuntTracker.ahk
 #Include shared\Waypoints.ahk
+#Include shared\BackgroundMode.ahk
 #Include shared\Appraise.ahk
 #Include shared\Hotkeys.ahk
 #Include shared\BlackFairy.ahk
