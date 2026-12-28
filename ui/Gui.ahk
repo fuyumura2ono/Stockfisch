@@ -58,6 +58,7 @@ GetGui() {
     HeaderBar := MaterialHeader(mg, 12, 8, 480, "StockFisch", FULL_VER, pal)
     fitTab := (ctrl, *) => FitMainTab(mg, ctrl)
     MainTab := MaterialTabs(mg, 12, 52, 480, ["Home", "Appraise", "More", "Webhook", "Settings", "Changes", "Credits"], pal, fitTab, [54, 77, 54, 72, 77, 69, 69])
+    global g_MainGui := mg, g_MainTab := MainTab
     BuildHomeTab(mg, pal, MainTab)
     BuildAppraiseTab(mg, pal, MainTab)
     BuildMoreFeaturesTab(mg, pal, MainTab)
@@ -110,12 +111,39 @@ SetGuiIcons(mg, pal := "") {
 
 FitMainTab(mg, tabs) {
     global g_ThemeBgPic
-    static heights := [640, 504, 791, 580, 652, 490, 512]
+    static heights := [640, 504, 791, 646, 652, 490, 512]
     h := heights[tabs.Value]
     if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
         try g_ThemeBgPic.Move(0, 0, 504, h)
     mg.Show("w504 h" h)
     ClearInputFocus(mg)
+}
+
+ApplyCompactMode(running) {
+    global g_MainGui, g_MainTab, APPEARANCE, g_ThemeBgPic
+    if (!IsSet(g_MainGui) || !g_MainGui || !IsSet(g_MainTab) || !g_MainTab)
+        return
+    if (!APPEARANCE.Has("compact_while_running") || !APPEARANCE["compact_while_running"])
+        return
+    if (running) {
+        if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
+            try g_ThemeBgPic.Move(0, 0, 504, 52)
+        try g_MainGui.Show("NoActivate w504 h52")
+    } else {
+        try FitMainTab(g_MainGui, g_MainTab)
+    }
+}
+
+SaveCompactWhileRunning(val) {
+    global APPEARANCE, SETTINGS, Macro
+    v := val ? 1 : 0
+    APPEARANCE["compact_while_running"] := v
+    SETTINGS["appearance"]["compact_while_running"] := v
+    SaveSettingsFile()
+    if (!v)
+        ApplyCompactMode(false)
+    else if (Macro.cycleEnabled && Macro.phase != "OFF")
+        ApplyCompactMode(true)
 }
 
 BuildHomeTab(mg, pal, MainTab) {
@@ -173,7 +201,11 @@ BuildHomeTab(mg, pal, MainTab) {
     AdaptStatusText.SetFont("s8 bold")
     UpdateAdaptStatusUi()
 
-    MaterialCard(mg, 12, 488, 480, 60, "Quick Hotkeys", pal)
+    MaterialCard(mg, 12, 488, 480, 60, "Quick Hotkeys", pal, -1, 140)
+    passiveSw := MaterialSwitch(mg, 310, 491, IsPassiveModeEnabled(), pal.surface, pal)
+    passiveSw.OnEvent("Click", (ctrl, *) => SetPassiveModeEnabled(ctrl.Value))
+    mg.AddText("x352 y492 w104 h18 c" pal.text " +Background" pal.surface, "Passive Mode").SetFont("s9 bold")
+    AddHelpBadge(mg, 461, 492, "Passive Mode", "Waits quietly without casting or shaking. Cast manually, and StockFisch automatically takes over the reel/minigame once a fish bites.", pal)
     hkSummary := "Start: " HOTKEYS["start_macro"] "   |   Fix: " HOTKEYS["fix_roblox"] "   |   Reload: " HOTKEYS["reload"]
     mg.AddText("x26 y516 w330 h19 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
     editHkBtn := button(mg, "Edit Keys", 374, 512, {w: 104, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
@@ -477,7 +509,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     SummaryCastTimeoutsCb := MaterialSwitch(mg, 254, 306, WEBHOOK["webhook_summary_cast_timeouts"], pal.surface, pal)
     mg.AddText("x296 y307 w175 h19 c" pal.text " +Background" pal.surface, "Cast Timeouts").SetFont("s9")
 
-    MaterialCard(mg, 12, 350, 480, 214, "Alerts", pal)
+    MaterialCard(mg, 12, 350, 480, 280, "Alerts", pal)
     AlertTotemFailedCb := MaterialSwitch(mg, 26, 378, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
     mg.AddText("x68 y379 w174 h19 c" pal.text " +Background" pal.surface, "Totem Failed").SetFont("s9")
 
@@ -502,7 +534,13 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertOxygenCb := MaterialSwitch(mg, 254, 462, WEBHOOK.Has("webhook_alert_oxygen") ? WEBHOOK["webhook_alert_oxygen"] : 0, pal.surface, pal)
     mg.AddText("x296 y463 w180 h19 c" pal.text " +Background" pal.surface, "Low Oxygen (<25%)").SetFont("s9")
 
-    mg.AddText("x26 y493 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
+    ReportOnStopCb := MaterialSwitch(mg, 26, 490, WEBHOOK.Has("webhook_report_on_stop") ? WEBHOOK["webhook_report_on_stop"] : 0, pal.surface, pal)
+    mg.AddText("x68 y491 w174 h19 c" pal.text " +Background" pal.surface, "Report on Stop").SetFont("s9")
+
+    DesktopToastCb := MaterialSwitch(mg, 254, 490, WEBHOOK.Has("desktop_notifications") ? WEBHOOK["desktop_notifications"] : 0, pal.surface, pal)
+    mg.AddText("x296 y491 w180 h19 c" pal.text " +Background" pal.surface, "Desktop Toasts").SetFont("s9")
+
+    mg.AddText("x26 y521 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
     huntItems := [
         "Any Hunt",
         "Abaia",
@@ -554,20 +592,24 @@ BuildWebhookTab(mg, pal, MainTab) {
         "Whale Shark",
         "Wyvern"
     ]
-    AlertHuntFilterDdl := mg.AddDDL("x118 y490 w358 h220", huntItems)
+    AlertHuntFilterDdl := mg.AddDDL("x118 y518 w358 h220", huntItems)
     savedHunt := WEBHOOK.Has("hunt_alert_filter") ? WEBHOOK["hunt_alert_filter"] : "Any Hunt"
     try ControlChooseString(savedHunt, AlertHuntFilterDdl)
     catch
         AlertHuntFilterDdl.Choose(1)
 
-    mg.AddText("x26 y523 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
-    AlertFishNamesEdit := AddMaterialEdit(mg, 118, 520, 358, 21, "", "", pal, pal.surface)
-    mg.AddText("x26 y544 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
+    mg.AddText("x26 y551 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
+    AlertFishNamesEdit := AddMaterialEdit(mg, 118, 548, 358, 21, "", "", pal, pal.surface)
+    mg.AddText("x26 y572 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
+
+    mg.AddText("x26 y595 w90 h18 c" pal.subText " +Background" pal.surface, "Ping User ID").SetFont("s9")
+    PingUserIdEdit := AddMaterialEdit(mg, 118, 592, 358, 21, "", "Number Limit22", pal, pal.surface)
 
     WebhookUrlEdit.Value := WEBHOOK["webhook_url"]
     WebhookEnabled.Value := WEBHOOK["webhook_enabled"]
     WebhookInterval.Value := WEBHOOK["webhook_summary_interval_min"]
     AlertFishNamesEdit.Value := WEBHOOK["webhook_alert_fish_names"]
+    PingUserIdEdit.Value := WEBHOOK.Has("webhook_ping_user_id") ? WEBHOOK["webhook_ping_user_id"] : ""
 
     SendTestWebhook(*) {
         url := Trim(WebhookUrlEdit.Value)
@@ -608,6 +650,7 @@ BuildWebhookTab(mg, pal, MainTab) {
         WEBHOOK["webhook_enabled"] := WebhookEnabled.Value
         WEBHOOK["webhook_summary_interval_min"] := rawInterval + 0
         WEBHOOK["webhook_alert_fish_names"] := Trim(AlertFishNamesEdit.Value)
+        WEBHOOK["webhook_ping_user_id"] := Trim(PingUserIdEdit.Value)
         SaveSettingsFile()
 
         SaveWebhookBtn.ctrl.Value := "Saved!"
@@ -639,11 +682,14 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertQuestDoneCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_done", ctrl.Value))
     AlertQuestProgCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_progress", ctrl.Value))
     AlertOxygenCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_oxygen", ctrl.Value))
+    ReportOnStopCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_report_on_stop", ctrl.Value))
+    DesktopToastCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("desktop_notifications", ctrl.Value))
     AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
     AlertHuntCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_hunt", ctrl.Value))
     HuntStopFishCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("hunt_alert_stop_fishing", ctrl.Value))
     AlertHuntFilterDdl.OnEvent("Change", (ctrl, *) => PersistWebhookFlag("hunt_alert_filter", ctrl.Text))
     AlertFishNamesEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_alert_fish_names", Trim(AlertFishNamesEdit.Value)))
+    PingUserIdEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_ping_user_id", Trim(PingUserIdEdit.Value)))
 }
 
 BuildSettingsTab(mg, pal, MainTab) {
@@ -708,9 +754,14 @@ BuildSettingsTab(mg, pal, MainTab) {
     catch
         OpacityDDL.Choose(1)
 
-    mg.AddText("x26 y395 w194 h18 c" pal.text " +Background" pal.surface, "Always on Top").SetFont("s9")
+    mg.AddText("x26 y395 w112 h18 c" pal.text " +Background" pal.surface, "Always on Top").SetFont("s9")
     curOnTop := APPEARANCE.Has("always_on_top") ? APPEARANCE["always_on_top"] : 1
-    AlwaysOnTopSw := MaterialSwitch(mg, 432, 394, curOnTop, pal.surface, pal)
+    AlwaysOnTopSw := MaterialSwitch(mg, 144, 394, curOnTop, pal.surface, pal)
+
+    mg.AddText("x216 y395 w206 h18 c" pal.text " +Background" pal.surface, "Compact While Running").SetFont("s9")
+    curCompact := APPEARANCE.Has("compact_while_running") ? APPEARANCE["compact_while_running"] : 0
+    CompactRunSw := MaterialSwitch(mg, 432, 394, curCompact, pal.surface, pal)
+    CompactRunSw.OnEvent("Click", (ctrl, *) => SaveCompactWhileRunning(ctrl.Value))
 
     Border(mg, 26, 421, 452, 1, pal.outline)
 

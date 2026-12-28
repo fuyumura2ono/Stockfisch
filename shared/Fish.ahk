@@ -396,6 +396,19 @@ IsTerminusModeRuntimeEnabled() {
     return MAIN.Has("terminus_mode_enabled") && MAIN["terminus_mode_enabled"] ? true : false
 }
 
+IsPassiveModeEnabled() {
+    global USERPREFS
+    return USERPREFS.Has("passive_mode_enabled") && USERPREFS["passive_mode_enabled"] ? true : false
+}
+
+SetPassiveModeEnabled(val) {
+    global USERPREFS, SETTINGS
+    v := val ? 1 : 0
+    USERPREFS["passive_mode_enabled"] := v
+    SETTINGS["user"]["passive_mode_enabled"] := v
+    SaveSettingsFile()
+}
+
 CreateControllerForRod(rodName) {
     if (IsTranquilityRodText(rodName))
         return TranquilityController()
@@ -435,6 +448,7 @@ StartTerminusCycle() {
     ResetTerminusAutoState()
     Macro.phase := "TERMINUS"
     UpdateMacroStatus("TERMINUS", "---", "---")
+    ApplyCompactMode(true)
 }
 
 StartMacroCycle() {
@@ -470,10 +484,12 @@ StartMacroCycle() {
         RecorderBeginCast()
         if (TryEnterActiveMinigamePhase()) {
             UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
+            ApplyCompactMode(true)
             return
         }
     }
     InitializeCastCycle()
+    ApplyCompactMode(true)
 }
 
 StopMacroCycle(nextPhase := "OFF") {
@@ -519,6 +535,7 @@ StopMacroCycle(nextPhase := "OFF") {
         ClearAltarEnchantCache()
         StopBlackFairyMacro()
         ResetTerminusAutoState()
+        ApplyCompactMode(false)
     }
     Macro.phase := nextPhase
 
@@ -550,6 +567,9 @@ GetMacroDisplayStatus() {
 
     if (Macro.phase = "TERMINUS")
         return Macro.fishingStartedAt ? "TERMINUS REEL" : "TERMINUS"
+
+    if (Macro.phase = "CASTING" && IsPassiveModeEnabled())
+        return "PASSIVE (WAIT)"
 
     taskStatus := GetFishingTaskStatusText()
     return (taskStatus != "") ? taskStatus : Macro.phase
@@ -587,6 +607,12 @@ UpdateCastingPhase() {
     global Macro, MAIN
 
     Macro.progressPercent := ""
+
+    if (IsPassiveModeEnabled()) {
+        Macro.powerPercent := ""
+        TryEnterActiveMinigamePhase()
+        return
+    }
 
     cycleStartDelayMs := GetCycleStartDelayMs()
     if (cycleStartDelayMs > 0 && (A_TickCount - Macro.castStartedAt) < cycleStartDelayMs)
@@ -3318,9 +3344,10 @@ class TranquilityController {
             rec := (this.cachedReceptors.Length >= A_Index) ? this.cachedReceptors[A_Index] : 0
             if (rec) {
                 rpos := ReadNotePosition(rec)
-                if (IsReasonableGuiScale(rpos.sy) && rpos.sy > 0.5 && rpos.sy < 1.05)
+                if (IsReasonableGuiScale(rpos.sy) && ((rpos.sy > 0.5 && rpos.sy < 1.05) || (rpos.sy >= -0.05 && rpos.sy < 0.45)))
                     targetY := rpos.sy
             }
+            isUpscroll := (targetY < 0.45)
 
             for noteAddr in ReadChildren(lane) {
                 noteName := ReadInstanceName(noteAddr)
@@ -3341,13 +3368,22 @@ class TranquilityController {
                     prev := this.noteHist[noteAddr]
                     dt := now - prev.at
                     dy := pos.sy - prev.y
-                    ; Only apply lead on genuine downward motion to ignore shake/jitter quirks.
-                    if (dt > 0 && dt <= 250 && dy >= 0.001) {
-                        vel := Min(TranquilityController.MAX_NOTE_VEL, dy / dt)
-                        lead := Min(TranquilityController.MAX_LEAD_Y, vel * TranquilityController.LEAD_MS)
-                        predY := pos.sy + lead
+                    if (isUpscroll) {
+                        if (dt > 0 && dt <= 250 && dy <= -0.001) {
+                            vel := Min(TranquilityController.MAX_NOTE_VEL, Abs(dy) / dt)
+                            lead := Min(TranquilityController.MAX_LEAD_Y, vel * TranquilityController.LEAD_MS)
+                            predY := pos.sy - lead
+                        }
+                        crossed := (prev.y >= targetY && predY <= targetY)
+                    } else {
+                        ; Only apply lead on genuine downward motion to ignore shake/jitter quirks.
+                        if (dt > 0 && dt <= 250 && dy >= 0.001) {
+                            vel := Min(TranquilityController.MAX_NOTE_VEL, dy / dt)
+                            lead := Min(TranquilityController.MAX_LEAD_Y, vel * TranquilityController.LEAD_MS)
+                            predY := pos.sy + lead
+                        }
+                        crossed := (prev.y <= targetY && predY >= targetY)
                     }
-                    crossed := (prev.y <= targetY && predY >= targetY)
                 }
                 this.noteHist[noteAddr] := { y: pos.sy, at: now }
 

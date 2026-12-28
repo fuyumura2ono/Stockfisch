@@ -184,6 +184,34 @@ SendSummaryWebhook() {
     WebhookSession.lastSummaryAt := A_TickCount
 }
 
+SendStopSummaryWebhook() {
+    global WEBHOOK, Macro, WebhookSession
+
+    if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = "")
+        return
+    if (!WEBHOOK.Has("webhook_report_on_stop") || !WEBHOOK["webhook_report_on_stop"])
+        return
+    if (WebhookSession.startedAt = 0 || (Macro.fishCaughtCount + Macro.fishLostCount) = 0)
+        return
+
+    SendWebhookPost(WEBHOOK["webhook_url"], BuildSummaryPayload())
+    WebhookSession.lastSummaryAt := A_TickCount
+}
+
+FormatWebhookPingPrefix() {
+    global WEBHOOK
+    uid := WEBHOOK.Has("webhook_ping_user_id") ? Trim(WEBHOOK["webhook_ping_user_id"]) : ""
+    return RegExMatch(uid, "^\d{15,22}$") ? ("<@" uid "> ") : ""
+}
+
+SendDesktopToast(title, desc := "") {
+    global WEBHOOK
+    if (!WEBHOOK.Has("desktop_notifications") || !WEBHOOK["desktop_notifications"])
+        return
+    body := Trim(RegExReplace(desc, "\*\*|`r|`n", " "))
+    try TrayTip(body != "" ? SubStr(body, 1, 180) : title, title, "Mute")
+}
+
 CheckNoCatchAlert() {
     global WEBHOOK, Macro, WebhookSession
     static NO_CATCH_ALERT_MS := 300000
@@ -219,6 +247,8 @@ CheckNoCatchAlert() {
 SendInstantAlert(title, desc, color := "") {
     global WEBHOOK
 
+    SendDesktopToast(title, desc)
+
     if !WEBHOOK["webhook_enabled"]
         return
 
@@ -226,7 +256,8 @@ SendInstantAlert(title, desc, color := "") {
     if (url = "")
         return
 
-    content := "## " title
+    ping := FormatWebhookPingPrefix()
+    content := ping "## " title
     if (desc != "")
         content .= "`n" desc
 
@@ -252,6 +283,8 @@ SendInstantAlert(title, desc, color := "") {
 SendPhoneNotificationAlert(text) {
     global WEBHOOK
 
+    SendDesktopToast("StockFisch Alert", text)
+
     if !WEBHOOK["webhook_enabled"]
         return
 
@@ -259,7 +292,7 @@ SendPhoneNotificationAlert(text) {
     if (url = "")
         return
 
-    SendWebhookPost(url, JSON.stringify(Map("content", text)))
+    SendWebhookPost(url, JSON.stringify(Map("content", FormatWebhookPingPrefix() text)))
 }
 
 PollOxygenAlert() {

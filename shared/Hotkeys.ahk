@@ -96,7 +96,9 @@ StartMacro() {
 
 StopActiveMacroCycle() {
     global Macro
+    SendStopSummaryWebhook()
     Macro.cycleEnabled := false
+    ApplyCompactMode(false)
     if (Macro.phase = "APPRAISE")
         StopAppraiseCycle()
     else if (Macro.phase = "ALTAR_ENCHANT")
