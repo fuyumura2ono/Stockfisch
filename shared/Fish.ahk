@@ -1515,7 +1515,7 @@ IsReasonableGuiScale(value) {
 }
 
 GetTranquilityLaneKey(index, root := 0, lane := 0) {
-    static fallbackKeys := Map(1, "A", 2, "S", 3, "D", 4, "F")
+    static fallbackKeys := Map(1, "a", 2, "s", 3, "d", 4, "f")
 
     root := root ? root : GetTranquilityRoot()
     label := root ? FindChildByName(root, "KeyLabel" index) : 0
@@ -1525,7 +1525,7 @@ GetTranquilityLaneKey(index, root := 0, lane := 0) {
     if (label) {
         keyText := Trim(ReadGuiText(label))
         if (StrLen(keyText) = 1)
-            return StrUpper(keyText)
+            return StrLower(keyText)
     }
 
     return fallbackKeys.Has(index) ? fallbackKeys[index] : ""
@@ -3219,8 +3219,17 @@ class TranquilityController {
     }
 
     EnsureCache() {
-        if (this.cachedContainer && IsCachedAddrValid(this.cachedContainer, "LaneContainer") && this.cachedLanes.Length = 4)
-            return true
+        if (this.cachedContainer && IsCachedAddrValid(this.cachedContainer, "LaneContainer") && this.cachedLanes.Length = 4) {
+            allValid := true
+            Loop 4 {
+                if (!this.cachedLanes[A_Index] || this.cachedKeys[A_Index] = "") {
+                    allValid := false
+                    break
+                }
+            }
+            if (allValid)
+                return true
+        }
         root := GetTranquilityRoot()
         container := root ? GetTranquilityLaneContainer(root) : 0
         if (!root || !container) {
