@@ -3251,11 +3251,17 @@ class TranquilityController {
     }
 
     EnsureCache() {
-        if (this.cachedContainer && IsCachedAddrValid(this.cachedContainer, "LaneContainer") && this.cachedLanes.Length = 4) {
+        pg := FindPlayerGui()
+        if (pg && this.cachedContainer && this.cachedRoot
+            && IsCachedPath(this.cachedContainer, pg, ["TranquilityRodRhythmGame", "RhythmGame", "LaneContainer"])
+            && ReadGuiObjectVisible(this.cachedRoot) && ReadGuiObjectVisible(this.cachedContainer)
+            && this.cachedLanes.Length = 4) {
             allValid := true
             Loop 4 {
                 ln := this.cachedLanes[A_Index]
-                if (!ln || this.cachedKeys[A_Index] = "" || !IsCachedAddrValid(ln, "Lane" A_Index)) {
+                if (!ln || this.cachedKeys[A_Index] = ""
+                    || !IsCachedAddrValid(ln, "Lane" A_Index)
+                    || ReadParent(ln) != this.cachedContainer) {
                     allValid := false
                     break
                 }
@@ -3266,12 +3272,14 @@ class TranquilityController {
         root := GetTranquilityRoot()
         container := root ? GetTranquilityLaneContainer(root) : 0
         if (!root || !container) {
-            this.cachedRoot := 0
-            this.cachedContainer := 0
-            this.cachedLanes := []
-            this.cachedKeys := []
-            this.cachedReceptors := []
+            this.Reset()
             return false
+        }
+        if (container != this.cachedContainer) {
+            this.ReleaseAllHeldKeys()
+            this.hitNotes := Map()
+            this.noteHist := Map()
+            this.lastKeySentAt := Map()
         }
         lanes := []
         keys := []
