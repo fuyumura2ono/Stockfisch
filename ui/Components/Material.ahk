@@ -619,6 +619,8 @@ class MaterialSwitch {
         this.pal := IsObject(pal) ? pal : GetMaterialPalette()
         this.parentBg := (parentBg != "") ? NormalizeHexColor(parentBg) : this.pal.surface
         this.val := initialVal ? 1 : 0
+        this.locked := false
+        this.lockFeature := ""
         this.callbacks := []
 
         hbm := this._RenderBitmap()
@@ -652,7 +654,20 @@ class MaterialSwitch {
             this.callbacks.Push(callback)
     }
 
+    SetLocked(isLocked, featureName := "") {
+        next := isLocked ? true : false
+        this.lockFeature := featureName
+        if (next = this.locked)
+            return
+        this.locked := next
+        try this.ctrl.Value := "HBITMAP:" this._RenderBitmap()
+    }
+
     _HandleClick() {
+        if (this.locked) {
+            ShowMemoryRequiredPopup(this.lockFeature)
+            return
+        }
         this.Value := !this.val
         for cb in this.callbacks
             cb(this, "")
@@ -672,14 +687,20 @@ class MaterialSwitch {
         DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", gfx, "Int", GDIP_SMOOTHING_AA)
         DllCall("gdiplus\GdipGraphicsClear", "Ptr", gfx, "UInt", HexToArgb(this.parentBg, 255))
 
-        trackFill := this.val ? this.pal.accent : MixHex(this.parentBg, this.pal.text, 0.09)
-        trackStroke := this.val ? "" : this.pal.subText
-        _GdipFillGradStrokeRounded(gfx, 1.0, 1.0, w - 2.5, h - 2.5, (h - 2.5) / 2.0, trackFill, this.val ? this.pal.accentDark : trackFill, trackStroke, 1.4 * dpi)
+        if (this.locked) {
+            trackFill := MixHex(this.parentBg, this.pal.outline, 0.35)
+            trackStroke := MixHex(this.parentBg, this.pal.subText, 0.35)
+            _GdipFillGradStrokeRounded(gfx, 1.0, 1.0, w - 2.5, h - 2.5, (h - 2.5) / 2.0, trackFill, trackFill, trackStroke, 1.2 * dpi)
+        } else {
+            trackFill := this.val ? this.pal.accent : MixHex(this.parentBg, this.pal.text, 0.09)
+            trackStroke := this.val ? "" : this.pal.subText
+            _GdipFillGradStrokeRounded(gfx, 1.0, 1.0, w - 2.5, h - 2.5, (h - 2.5) / 2.0, trackFill, this.val ? this.pal.accentDark : trackFill, trackStroke, 1.4 * dpi)
+        }
 
         thumbSize := this.val ? (h * 0.68) : (h * 0.52)
         thumbX := this.val ? (w - thumbSize - h * 0.16) : (h * 0.24)
         thumbY := (h - thumbSize) / 2.0
-        thumbColor := this.val ? this.pal.accentText : this.pal.subText
+        thumbColor := this.locked ? MixHex(this.parentBg, this.pal.subText, 0.45) : (this.val ? this.pal.accentText : this.pal.subText)
         DllCall("gdiplus\GdipCreateSolidFill", "UInt", HexToArgb(thumbColor, 255), "Ptr*", &tBrush := 0)
         DllCall("gdiplus\GdipFillEllipse", "Ptr", gfx, "Ptr", tBrush, "Float", thumbX, "Float", thumbY, "Float", thumbSize, "Float", thumbSize)
         DllCall("gdiplus\GdipDeleteBrush", "Ptr", tBrush)

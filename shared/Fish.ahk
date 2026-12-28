@@ -483,6 +483,8 @@ StartMacroCycle() {
 
     if (Macro.phase = "OFF") {
         ResetFishingTasks()
+        if (IsNoMemoryModeEnabled())
+            PixelVisionResetSession()
 
         if (WebhookSession.startedAt = 0) {
             WebhookSession.startedAt := A_TickCount
@@ -2477,12 +2479,15 @@ ApplyFishingPwmControl(controller, error, fishVel, barVel, playerbarPos, ap, bra
 ; Simulates input latency ahead, hedges toward center, brakes via v = sqrt(2*a*d),
 ; and learns live bar acceleration from constant-input segments.
 ApplyPhysicsBrakingControl(controller, targetPos, playerbarPos, barWidth, disableHedge := false) {
+    global g_PixelVision
     static BRAKE := 0.65
     static HEDGE := 0.45
     static FOLLOW := 0.50
-    static BASE_LATENCY := 0.045
     static INIT_ACCEL := 1.1
     static WIN_FRAMES := 1.6
+
+    baseLatency := IsNoMemoryModeEnabled() ? (Max(10, Min(200, GetNoMemPref("nomem_latency_ms", 45) + 0)) / 1000.0) : 0.045
+    seedAccel := (IsNoMemoryModeEnabled() && g_PixelVision.learnedAccel > 0.3 && g_PixelVision.learnedAccel < 7.5) ? g_PixelVision.learnedAccel : INIT_ACCEL
 
     t := A_TickCount / 1000.0
     if (!controller.HasOwnProp("physState") || !IsObject(controller.physState)) {
@@ -2490,7 +2495,7 @@ ApplyPhysicsBrakingControl(controller, targetPos, playerbarPos, barWidth, disabl
             bar: [],
             line: [],
             cmd: [],
-            accel: INIT_ACCEL,
+            accel: seedAccel,
             hold: false,
             lastLearn: 0.0,
             seenLine: "",
@@ -2527,7 +2532,7 @@ ApplyPhysicsBrakingControl(controller, targetPos, playerbarPos, barWidth, disabl
     vb := PhysicsSlope(st.bar, Max(0.055, WIN_FRAMES * st.frame))
     vl := PhysicsSlope(st.line, Max(0.075, WIN_FRAMES * st.frame))
 
-    lat := BASE_LATENCY + Max(0.0, st.frame - (1.0 / 60.0))
+    lat := baseLatency + Max(0.0, st.frame - (1.0 / 60.0))
     x := playerbarPos
     vbSim := vb
     now := t

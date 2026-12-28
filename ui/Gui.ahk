@@ -58,7 +58,7 @@ GetGui() {
     HeaderBar := MaterialHeader(mg, 12, 8, 480, "StockFisch", FULL_VER, pal)
     fitTab := (ctrl, *) => FitMainTab(mg, ctrl)
     MainTab := MaterialTabs(mg, 12, 52, 480, ["Home", "Appraise", "More", "Webhook", "Settings", "Changes", "Credits"], pal, fitTab, [54, 77, 54, 72, 77, 69, 69])
-    global g_MainGui := mg, g_MainTab := MainTab
+    global g_MainGui := mg, g_MainTab := MainTab, g_MemOnlyControls := []
     BuildHomeTab(mg, pal, MainTab)
     BuildAppraiseTab(mg, pal, MainTab)
     BuildMoreFeaturesTab(mg, pal, MainTab)
@@ -75,6 +75,7 @@ GetGui() {
     mg.Show("NoActivate w504 h640 x" winPos.x " y" winPos.y)
     ApplyGuiOpacity(mg, opacityPct, pal)
     ApplyStreamproofToHwnd(mg.Hwnd)
+    SyncMemOnlyControlsUi()
     UpdateRobloxUiState()
     UpdateMacroStatus("OFF", "---", "---")
 
@@ -160,16 +161,62 @@ ApplyStreamproofToHwnd(hwnd) {
 }
 
 SaveStreamproofEnabled(val) {
-    global APPEARANCE, SETTINGS, g_MainGui, g_HuntTracker, g_Waypoints, g_TreasureMap
+    global APPEARANCE, SETTINGS, g_MainGui, g_HuntTracker, g_Waypoints, g_TreasureMap, NoMemSettingsGui
     v := val ? 1 : 0
     APPEARANCE["streamproof_enabled"] := v
     SETTINGS["appearance"]["streamproof_enabled"] := v
     SaveSettingsFile()
     if (IsSet(g_MainGui) && g_MainGui)
         ApplyStreamproofToHwnd(g_MainGui.Hwnd)
+    if (IsSet(NoMemSettingsGui) && IsObject(NoMemSettingsGui))
+        ApplyStreamproofToHwnd(NoMemSettingsGui.Hwnd)
     for st in [g_HuntTracker, g_Waypoints, g_TreasureMap] {
         if (IsObject(st) && IsObject(st.gui))
             ApplyStreamproofToHwnd(st.gui.Hwnd)
+    }
+}
+
+RegisterMemOnlyControl(ctrl, featureName) {
+    global g_MemOnlyControls
+    if (!IsSet(g_MemOnlyControls) || !IsObject(g_MemOnlyControls))
+        g_MemOnlyControls := []
+    g_MemOnlyControls.Push({ ctrl: ctrl, name: featureName })
+}
+
+SyncMemOnlyControlsUi() {
+    global g_MemOnlyControls
+    global AppraiseStatusText, AltarEnchantStatusText, MainTotemStatusText, HarpoonSpearStatusText, RodRecorderStatusText, AdaptStatusText
+
+    locked := IsNoMemoryModeEnabled()
+    if (IsSet(g_MemOnlyControls) && IsObject(g_MemOnlyControls)) {
+        for _, item in g_MemOnlyControls {
+            try item.ctrl.SetLocked(locked, item.name)
+        }
+    }
+
+    lockMsg := "Locked: Turn off No-Mem (memory-reading feature)"
+    if (locked) {
+        if (IsSet(AppraiseStatusText) && AppraiseStatusText)
+            try AppraiseStatusText.Value := lockMsg
+        if (IsSet(AltarEnchantStatusText) && AltarEnchantStatusText)
+            try AltarEnchantStatusText.Value := lockMsg
+        if (IsSet(MainTotemStatusText) && MainTotemStatusText)
+            try MainTotemStatusText.Value := lockMsg
+        if (IsSet(HarpoonSpearStatusText) && HarpoonSpearStatusText)
+            try HarpoonSpearStatusText.Value := lockMsg
+        if (IsSet(RodRecorderStatusText) && RodRecorderStatusText)
+            try RodRecorderStatusText.Value := lockMsg
+        if (IsSet(AdaptStatusText) && AdaptStatusText)
+            try AdaptStatusText.Value := "No-Memory Mode: using " (IsPhysicsControllerEnabled() ? "Physics Controller" : "Manual Tuning Sliders")
+    } else {
+        if (IsSet(AppraiseStatusText) && AppraiseStatusText)
+            try AppraiseStatusText.Value := "Status: Ready."
+        if (IsSet(AltarEnchantStatusText) && AltarEnchantStatusText)
+            try AltarEnchantStatusText.Value := "Status: Ready."
+        try MainTotemStatusText.Value := GetAutoTotemPreviewStatus()
+        try UpdateHarpoonSpearStatusUi()
+        try UpdateRodRecorderStatusUi()
+        try UpdateAdaptStatusUi()
     }
 }
 
@@ -199,11 +246,12 @@ BuildHomeTab(mg, pal, MainTab) {
 
     MaterialCard(mg, 12, 246, 480, 234, "Tuning", pal, -1, 78)
     physSw := MaterialSwitch(mg, 152, 250, IsPhysicsControllerEnabled(), pal.surface, pal)
-    physSw.OnEvent("Click", (ctrl, *) => SetPhysicsControllerEnabled(ctrl.Value))
+    physSw.OnEvent("Click", (ctrl, *) => (SetPhysicsControllerEnabled(ctrl.Value), IsNoMemoryModeEnabled() ? SyncMemOnlyControlsUi() : 0))
     mg.AddText("x194 y251 w74 h18 c" pal.text " +Background" pal.surface, "Physics").SetFont("s9 bold")
     AddHelpBadge(mg, 270, 251, "Physics Controller", "Car-braking stopping-distance controller with live acceleration learning, latency sim, and center-hedging (replaces PD sliders when ON).", pal)
     autoAdaptSw := MaterialSwitch(mg, 310, 250, IsAutoAdaptEnabled(), pal.surface, pal)
     autoAdaptSw.OnEvent("Click", (ctrl, *) => SetAutoAdaptEnabled(ctrl.Value))
+    RegisterMemOnlyControl(autoAdaptSw, "Auto-Adapt")
     mg.AddText("x352 y251 w104 h18 c" pal.text " +Background" pal.surface, "Auto-Adapt").SetFont("s9 bold")
     AddHelpBadge(mg, 461, 251, "Auto-Adapt", "Live-scales tracking from each rod's bar width, fish speed, and overshoots (learns across catches). Turn off for fixed manual sliders only.", pal)
 
@@ -242,10 +290,12 @@ BuildHomeTab(mg, pal, MainTab) {
     mg.AddText("x352 y492 w104 h18 c" pal.text " +Background" pal.surface, "Passive Mode").SetFont("s9 bold")
     AddHelpBadge(mg, 461, 492, "Passive Mode", "Waits quietly without casting or shaking. Cast manually, and StockFisch automatically takes over the reel/minigame once a fish bites.", pal)
     hkSummary := "Start: " HOTKEYS["start_macro"] " | Fix: " HOTKEYS["fix_roblox"] " | Reload: " HOTKEYS["reload"]
-    mg.AddText("x26 y516 w250 h19 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
-    bgModeBtn := button(mg, "Bg Mode", 282, 512, {w: 84, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    mg.AddText("x26 y516 w184 h19 +0x80 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
+    noMemCfgBtn := button(mg, "No-Mem", 214, 512, {w: 76, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    noMemCfgBtn.OnEvent("Click", OpenNoMemSettingsDialog)
+    bgModeBtn := button(mg, "Bg Mode", 296, 512, {w: 82, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     bgModeBtn.OnEvent("Click", OpenBackgroundMode)
-    editHkBtn := button(mg, "Edit Keys", 374, 512, {w: 104, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    editHkBtn := button(mg, "Edit Keys", 384, 512, {w: 94, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     editHkBtn.OnEvent("Click", (*) => MainTab.Choose(5))
 
     MaterialCard(mg, 12, 556, 480, 76, "Profiles & Config", pal)
@@ -339,8 +389,10 @@ BuildAppraiseTab(mg, pal, MainTab) {
     AppraiseStatusText.SetFont("s9 bold")
 
     AutoAppraise.OnEvent("Click", SaveAutoAppraiseEnabled)
-    AutoAppraiseMutation.OnEvent("Change", SaveAutoAppraiseMutation)
+    AutoAppraiseMutation.OnEvent("Change", (ctrl, *) => (IsNoMemoryModeEnabled() ? (ShowMemoryRequiredPopup("Auto Appraise"), ControlChooseString(MAIN["auto_appraise_mutation"], ctrl)) : SaveAutoAppraiseMutation(ctrl)))
     addBtn.OnEvent("Click", (*) => OnAddMutationClicked(AutoAppraiseMutation))
+    RegisterMemOnlyControl(AutoAppraise, "Auto Appraise")
+    RegisterMemOnlyControl(addBtn, "Auto Appraise")
 
     MaterialCard(mg, 12, 236, 480, 132, "How to Use", pal)
     guideLines := [
@@ -357,9 +409,11 @@ BuildAppraiseTab(mg, pal, MainTab) {
     reelMutEdit := AddMaterialEdit(mg, 132, 402, 260, 22, GetTargetReelMutation(), "", pal, pal.surface)
     reelMutBtn := button(mg, "Save", 400, 401, {w: 76, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     reelMutBtn.OnEvent("Click", (*) => SetTargetReelMutation(reelMutEdit.Value))
-    reelMutEdit.OnEvent("LoseFocus", (*) => SetTargetReelMutation(reelMutEdit.Value))
+    reelMutEdit.OnEvent("LoseFocus", (*) => (IsNoMemoryModeEnabled() ? 0 : SetTargetReelMutation(reelMutEdit.Value)))
     huntOnlyMutSw := MaterialSwitch(mg, 26, 434, IsMutFilterHuntOnly(), pal.surface, pal)
     huntOnlyMutSw.OnEvent("Click", (ctrl, *) => SetMutFilterHuntOnly(ctrl.Value))
+    RegisterMemOnlyControl(reelMutBtn, "Gauntlet Mutation Filter")
+    RegisterMemOnlyControl(huntOnlyMutSw, "Gauntlet Mutation Filter")
     mg.AddText("x82 y435 w390 h18 c" pal.text " +Background" pal.surface, "Only filter fish below -50% Progress Speed (catch normal fish)").SetFont("s9")
     mg.AddText("x26 y463 w450 h16 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated (e.g. Mythical, Abyssal). Blank catches everything.").SetFont("s8")
 }
@@ -404,6 +458,12 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     AddHelpBadge(mg, 454, 150, "Terminus Mode (Master Switch)", "When on, " HOTKEYS["start_macro"] " waits for any active reel bar and keeps playing it without casting, shaking, or stopping at 100%. Turn off for normal fishing.", pal)
     TerminusAutoSpamToggle := MaterialSwitch(mg, 26, 177, IsTerminusAutoSpamEnabled(), pal.surface, pal)
     TerminusAutoSpamToggle.OnEvent("Click", (ctrl, *) => SetTerminusAutoSpamEnabled(ctrl.Value))
+    RegisterMemOnlyControl(huntsBtn, "Hunt List")
+    RegisterMemOnlyControl(wpBtn, "Waypoints")
+    RegisterMemOnlyControl(huntTrackBtn, "Hunt Tracker")
+    RegisterMemOnlyControl(huntSw, "Hunt & Boss Quirks")
+    RegisterMemOnlyControl(TerminusModeToggle, "Terminus Mode")
+    RegisterMemOnlyControl(TerminusAutoSpamToggle, "Auto Terminus Runner")
     mg.AddText("x82 y178 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Terminus Runner (Beta)").SetFont("s9")
     AddHelpBadge(mg, 454, 178, "Auto Terminus Runner (Beta)", "Automatically equips and uses Terminus from hotbar or inventory, retries after each fail, and logs boss UI to rod-data\terminus_deep_ui.log. Results vary. A full 25-stage clear remains unverified.", pal)
     mg.AddText("x26 y207 w450 h16 +0x80 c" pal.subText " +Background" pal.surface, "Quirks handles dodges & meters; Auto Terminus re-runs stages.").SetFont("s8")
@@ -413,7 +473,7 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     altarTargetEdit := AddMaterialEdit(mg, 194, 238, 200, 20, GetAltarTargetEnchants(), "", pal, pal.surface)
     altarTargetBtn := button(mg, "Save", 400, 238, {w: 76, h: 20, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 8})
     altarTargetBtn.OnEvent("Click", (*) => SetAltarTargetEnchants(altarTargetEdit.Value))
-    altarTargetEdit.OnEvent("LoseFocus", (*) => SetAltarTargetEnchants(altarTargetEdit.Value))
+    altarTargetEdit.OnEvent("LoseFocus", (*) => (IsNoMemoryModeEnabled() ? 0 : SetAltarTargetEnchants(altarTargetEdit.Value)))
     AltarEnchantToggle := MaterialSwitch(mg, 26, 262, MAIN["altar_enchant_enabled"], pal.surface, pal)
     AltarEnchantToggle.OnEvent("Click", SaveAltarEnchantEnabled)
     mg.AddText("x82 y263 w160 h19 c" pal.text " +Background" pal.surface, "Master Switch (" HOTKEYS["start_macro"] ")").SetFont("s9")
@@ -422,7 +482,9 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     try ControlChooseString(GetAltarRelicName(), altarRelicDdl)
     catch
         altarRelicDdl.Choose(1)
-    altarRelicDdl.OnEvent("Change", (ctrl, *) => SetAltarRelicName(ctrl.Text))
+    altarRelicDdl.OnEvent("Change", (ctrl, *) => (IsNoMemoryModeEnabled() ? (ShowMemoryRequiredPopup("Altar Enchant"), ControlChooseString(GetAltarRelicName(), ctrl)) : SetAltarRelicName(ctrl.Text)))
+    RegisterMemOnlyControl(altarTargetBtn, "Altar Enchant")
+    RegisterMemOnlyControl(AltarEnchantToggle, "Altar Enchant")
     AddHelpBadge(mg, 454, 264, "Altar Enchant Master Switch", "When on, pressing " HOTKEYS["start_macro"] " auto-equips the selected Relic via ``, enchants at Keepers Altar, and stops on Target enchant or max power.", pal)
     AltarEnchantStatusText := mg.AddText("x26 y285 w450 h18 c" pal.accent " +Background" pal.surface, "Status: Ready.")
     AltarEnchantStatusText.SetFont("s9 bold")
@@ -449,11 +511,15 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     mg.AddText("x185 y435 w113 h18 c" pal.text " +Background" pal.surface, "Public Server").SetFont("s9")
     MainTotemSaveBtn := button(mg, "Save", 347, 431, {w: 129, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
     MainTotemSaveBtn.OnEvent("Click", SaveMainTotemSettings)
-    MainTotem1Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
-    MainTotem2Ddl.OnEvent("Change", AutoSaveMainTotemSelection)
-    MainTotemModeDdl.OnEvent("Change", AutoSaveMainTotemSelection)
+    MainTotem1Ddl.OnEvent("Change", (ctrl, *) => (IsNoMemoryModeEnabled() ? ShowMemoryRequiredPopup("Auto Totem") : AutoSaveMainTotemSelection()))
+    MainTotem2Ddl.OnEvent("Change", (ctrl, *) => (IsNoMemoryModeEnabled() ? ShowMemoryRequiredPopup("Auto Totem") : AutoSaveMainTotemSelection()))
+    MainTotemModeDdl.OnEvent("Change", (ctrl, *) => (IsNoMemoryModeEnabled() ? ShowMemoryRequiredPopup("Auto Totem") : AutoSaveMainTotemSelection()))
     MainTotemEnableCb.OnEvent("Click", AutoSaveMainTotemSelection)
     MainTotemPublicCb.OnEvent("Click", AutoSaveMainTotemSelection)
+    RegisterMemOnlyControl(scanBtn, "Auto Totem")
+    RegisterMemOnlyControl(MainTotemEnableCb, "Auto Totem")
+    RegisterMemOnlyControl(MainTotemPublicCb, "Auto Totem")
+    RegisterMemOnlyControl(MainTotemSaveBtn, "Auto Totem")
     MainTotemStatusText := mg.AddText("x26 y463 w450 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
     MainTotemStatusText.SetFont("s9 bold")
     mg.AddText("x26 y481 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Supports all hotbar totems (Aurora auto-uses Sundial if Day).").SetFont("s8")
@@ -493,6 +559,16 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     hpAfkSw.OnEvent("Click", (ctrl, *) => SetAutoHarpoonAfkMoveEnabled(ctrl.Value))
     mg.AddText("x275 y616 w201 h18 c" pal.text " +Background" pal.surface, "AFK Swim (W/Q/E)").SetFont("s9")
 
+    RegisterMemOnlyControl(twigBtn, "Splitbranch")
+    RegisterMemOnlyControl(cagesBtn, "Crab Cages")
+    RegisterMemOnlyControl(eggsBtn, "Auto Eggs")
+    RegisterMemOnlyControl(AutoHarpoonToggle, "Auto Harpoon")
+    RegisterMemOnlyControl(hpFilterBtn, "Auto Harpoon")
+    RegisterMemOnlyControl(hpSw, "Harpoon Auto-Pull")
+    RegisterMemOnlyControl(crySw, "Crystal Crasher")
+    RegisterMemOnlyControl(spSw, "Spear Auto-Stab")
+    RegisterMemOnlyControl(hpAfkSw, "AFK Swim")
+
     HarpoonSpearStatusText := mg.AddText("x26 y641 w450 h18 +0x80 c" pal.accent " +Background" pal.surface, "")
     HarpoonSpearStatusText.SetFont("s9 bold")
     UpdateHarpoonSpearStatusUi()
@@ -508,6 +584,9 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     expRodsBtn.OnEvent("Click", ExportRodList)
     openRecBtn := button(mg, "Open Folder", 347, 711, {w: 129, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     openRecBtn.OnEvent("Click", (*) => OpenRodDataFolder())
+    RegisterMemOnlyControl(bossLogBtn, "Boss Deep Log")
+    RegisterMemOnlyControl(recSw, "Rod Data Collector")
+    RegisterMemOnlyControl(expRodsBtn, "Export Rods")
     RodRecorderStatusText := mg.AddText("x26 y739 w450 h16 +0x80 c" pal.accent " +Background" pal.surface, "")
     RodRecorderStatusText.SetFont("s9 bold")
     UpdateRodRecorderStatusUi()
@@ -723,12 +802,23 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertOxygenCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_oxygen", ctrl.Value))
     ReportOnStopCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_report_on_stop", ctrl.Value))
     AlertDisconnectCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_disconnect", ctrl.Value))
-    AlertRarityDdl.OnEvent("Change", (ctrl, *) => PersistWebhookFlag("webhook_alert_rarity", ctrl.Text))
+    AlertRarityDdl.OnEvent("Change", (ctrl, *) => (IsNoMemoryModeEnabled() ? (ShowMemoryRequiredPopup("Rarity Alert"), ControlChooseString(WEBHOOK.Has("webhook_alert_rarity") ? WEBHOOK["webhook_alert_rarity"] : "None", ctrl)) : PersistWebhookFlag("webhook_alert_rarity", ctrl.Text)))
     AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
     AlertHuntCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_hunt", ctrl.Value))
     HuntStopFishCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("hunt_alert_stop_fishing", ctrl.Value))
-    AlertHuntFilterDdl.OnEvent("Change", (ctrl, *) => PersistWebhookFlag("hunt_alert_filter", ctrl.Text))
-    AlertFishNamesEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_alert_fish_names", Trim(AlertFishNamesEdit.Value)))
+    AlertHuntFilterDdl.OnEvent("Change", (ctrl, *) => (IsNoMemoryModeEnabled() ? (ShowMemoryRequiredPopup("Target Hunt Alert"), ControlChooseString(WEBHOOK.Has("hunt_alert_filter") ? WEBHOOK["hunt_alert_filter"] : "Any Hunt", ctrl)) : PersistWebhookFlag("hunt_alert_filter", ctrl.Text)))
+    AlertFishNamesEdit.OnEvent("LoseFocus", (*) => (IsNoMemoryModeEnabled() ? 0 : PersistWebhookFlag("webhook_alert_fish_names", Trim(AlertFishNamesEdit.Value))))
+
+    RegisterMemOnlyControl(SummaryRodCb, "Rod Summary Field")
+    RegisterMemOnlyControl(SummaryTotemStateCb, "Auto Totem Summary")
+    RegisterMemOnlyControl(SummaryTotemPopsCb, "Totems Popped Summary")
+    RegisterMemOnlyControl(AlertTotemFailedCb, "Totem Failed Alert")
+    RegisterMemOnlyControl(AlertAppraiseGoalCb, "Appraise Goal Alert")
+    RegisterMemOnlyControl(AlertQuestDoneCb, "Quest Completed Alert")
+    RegisterMemOnlyControl(AlertQuestProgCb, "Quest Progress Alert")
+    RegisterMemOnlyControl(AlertOxygenCb, "Low Oxygen Alert")
+    RegisterMemOnlyControl(AlertHuntCb, "Hunt Detected Alert")
+    RegisterMemOnlyControl(HuntStopFishCb, "Pause on Hunt")
 }
 
 BuildSettingsTab(mg, pal, MainTab) {
@@ -1117,6 +1207,8 @@ UpdateRobloxUiState() {
         else
             HeaderBar.SetStatus("Waiting...", "wait")
     }
+    if (IsNoMemoryModeEnabled())
+        return
     UpdateMainTotemStatusUi()
     UpdateRodRecorderStatusUi()
     UpdateAdaptStatusUi()

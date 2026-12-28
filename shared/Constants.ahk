@@ -365,7 +365,22 @@ GetDefaultSettings() {
         "auto_harpoon_afk_move", 0,
         "passive_mode_enabled", 0,
         "physics_controller_enabled", 0,
-        "no_memory_mode", 0
+        "no_memory_mode", 0,
+        "nomem_auto_cast", 1,
+        "nomem_rod_key", "1",
+        "nomem_cast_random", 0,
+        "nomem_cast_perfect", 40,
+        "nomem_cast_min", 45,
+        "nomem_cast_max", 88,
+        "nomem_cast_delay_ms", 1200,
+        "nomem_speed_mode", 0,
+        "nomem_auto_shake", 1,
+        "nomem_shake_mode", "UI Nav (Enter)",
+        "nomem_bite_timeout_sec", 30,
+        "nomem_max_failed_casts", 8,
+        "nomem_latency_ms", 45,
+        "nomem_rod_mode", "Auto",
+        "nomem_scan_overlay", 0
     )
 
     defaults["last_config"] := ""

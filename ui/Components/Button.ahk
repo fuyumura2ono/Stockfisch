@@ -68,6 +68,9 @@ class button {
         this.hoverBotHex := MixHex(this.botHex, pal.text, this.isFilled ? 0.12 : 0.08)
         this.strokeHex := strokeHex
         this.parentHex := parentHex
+        this.textHex := textHex
+        this.locked := false
+        this.lockFeature := ""
 
         hbm := CreateGradientRectHBitmap(w, h, radius, this.topHex, this.botHex, strokeHex, 1.0, parentHex, 0, this.isFilled)
         this.bgCtrl := gui.AddPicture("x" x " y" y " w" w " h" h, "HBITMAP:" hbm)
@@ -80,7 +83,7 @@ class button {
     }
 
     _SetHovered(hovered) {
-        if (!this.ctrl.Enabled)
+        if (!this.ctrl.Enabled || this.locked)
             return
         tHex := hovered ? this.hoverTopHex : this.topHex
         bHex := hovered ? this.hoverBotHex : this.botHex
@@ -88,10 +91,36 @@ class button {
         try this.bgCtrl.Value := "HBITMAP:" hbm
     }
 
+    SetLocked(isLocked, featureName := "") {
+        next := isLocked ? true : false
+        this.lockFeature := featureName
+        if (next = this.locked)
+            return
+        this.locked := next
+        if (next) {
+            dimBg := MixHex(this.parentHex, this.bgHex, 0.42)
+            dimStroke := this.strokeHex != "" ? MixHex(this.parentHex, this.strokeHex, 0.45) : ""
+            hbm := CreateGradientRectHBitmap(this.w, this.h, this.radius, dimBg, dimBg, dimStroke, 1.0, this.parentHex, 0, false)
+            try this.bgCtrl.Value := "HBITMAP:" hbm
+            try this.ctrl.Opt("c" MixHex(this.parentHex, this.textHex, 0.42))
+            try this.ctrl.Redraw()
+        } else {
+            hbm := CreateGradientRectHBitmap(this.w, this.h, this.radius, this.topHex, this.botHex, this.strokeHex, 1.0, this.parentHex, 0, this.isFilled)
+            try this.bgCtrl.Value := "HBITMAP:" hbm
+            try this.ctrl.Opt("c" this.textHex)
+            try this.ctrl.Redraw()
+        }
+    }
+
     OnEvent(eventName, callback) {
+        if (eventName = "Click") {
+            wrapped := (ctrl, info := "") => (this.locked ? ShowMemoryRequiredPopup(this.lockFeature) : callback(ctrl, info))
+            this.ctrl.OnEvent("Click", wrapped)
+            if (this.HasOwnProp("bgCtrl"))
+                this.bgCtrl.OnEvent("Click", wrapped)
+            return
+        }
         this.ctrl.OnEvent(eventName, callback)
-        if (eventName = "Click" && this.HasOwnProp("bgCtrl"))
-            this.bgCtrl.OnEvent(eventName, callback)
     }
 
     Enabled {

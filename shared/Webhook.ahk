@@ -459,8 +459,26 @@ PollDisconnectAlert() {
     static alerted := false
 
     if (Macro.phase = "OFF" || !WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = ""
-        || !WEBHOOK.Has("webhook_alert_disconnect") || !WEBHOOK["webhook_alert_disconnect"]
-        || !IsMemoryReady()) {
+        || !WEBHOOK.Has("webhook_alert_disconnect") || !WEBHOOK["webhook_alert_disconnect"]) {
+        alerted := false
+        return
+    }
+
+    if (IsNoMemoryModeEnabled()) {
+        hwnd := GetNoMemRobloxHwnd()
+        msg := !hwnd ? "Roblox window closed." : (DllCall("user32\IsHungAppWindow", "Ptr", hwnd) ? "Roblox stopped responding." : "")
+        if (msg = "") {
+            alerted := false
+            return
+        }
+        if (!alerted) {
+            alerted := true
+            SendPhoneNotificationAlert("Roblox Disconnected: " msg)
+        }
+        return
+    }
+
+    if (!IsMemoryReady()) {
         alerted := false
         return
     }

@@ -3,8 +3,9 @@
 ;  SPDX-License-Identifier: AGPL-3.0-only
 ;
 ;  Zero OpenProcess / zero ReadProcessMemory screen-only fishing engine.
-;  Reel bar geometry, color heuristics, and cast/progress bar detection adapted
-;  from Benz-Fisch-Macro (https://github.com/benza505/Benz-Fisch-Macro),
+;  Reel bar geometry, color heuristics, cast/progress/shake detection, scan
+;  overlay, speed-mode pause learning, random cast power, and special rod pixel
+;  modes adapted from Benz-Fisch-Macro (https://github.com/benza505/Benz-Fisch-Macro),
 ;  licensed under GNU GPL-3.0.
 ; ============================================================================
 #Requires AutoHotkey v2.0
@@ -27,7 +28,68 @@ global g_PixelVision := {
     stripSeen: false,
     detectStreak: 0,
     castMeterX: -1,
-    castMeterFound: false
+    castMeterFound: false,
+    learnedAccel: 1.1,
+    ; Session runtime (Benz macro.py loop state)
+    needRod: true,
+    proven: false,
+    failedCasts: 0,
+    restCount: 0,
+    restUntil: 0,
+    nextCastAt: 0,
+    speedPauseMs: 600,
+    speedPauseMinMs: 180,
+    speedEarlyStreak: 0,
+    fastCast: false,
+    castTargetPct: 95.0,
+    blackViews: 0,
+    totalViews: 0,
+    ; Pixel Shake click state
+    shakePrevX: -1,
+    shakePrevY: -1,
+    shakePrevAt: 0,
+    shakeHitAt: 0,
+    shakeSameHits: 0,
+    ; Special rod pixel trackers
+    bfLastSlashAt: 0,
+    bfPrevSlashX: -1.0,
+    bfPrevSlashT: 0.0,
+    fallTracks: [],
+    fallGoalX: -1.0,
+    fallGoalUntil: 0,
+    ; Scan View overlay state (Benz scan.py)
+    scanGui: 0,
+    scanLastDraw: 0,
+    scanRect: 0,
+    scanReelBox: 0,
+    scanReel: 0,
+    scanReelAt: 0,
+    scanHeld: false,
+    scanCastBox: 0,
+    scanCastPct: "",
+    scanCastAt: 0,
+    scanShakeX: -1,
+    scanShakeY: -1,
+    scanShakeAt: 0
+}
+
+global NoMemSettingsGui := 0
+
+ShowMemoryRequiredPopup(featureName := "This feature") {
+    label := (featureName != "") ? featureName : "This feature"
+    MsgBox(label " is a memory-reading feature.`n`nTurn off No-Mem (Home -> Quick Hotkeys) to use it.", "Memory Feature Disabled", "Iconi 0x40000")
+}
+
+GetNoMemPref(key, defVal) {
+    global USERPREFS
+    return USERPREFS.Has(key) ? USERPREFS[key] : defVal
+}
+
+SetNoMemPref(key, val) {
+    global USERPREFS, SETTINGS
+    USERPREFS[key] := val
+    SETTINGS["user"][key] := val
+    SaveSettingsFile()
 }
 
 IsNoMemoryModeEnabled() {
@@ -46,10 +108,19 @@ SetNoMemoryModeEnabled(val) {
         try StopActiveMacroCycle()
 
     if (v) {
-        ; Immediately drop any open Roblox process handle so zero handle stays open.
+        ; Immediately close any Roblox process handle and stop memory-only watchers.
         try ResetRobloxAttachmentState()
+        try StopHuntTracker()
+        try StopWaypoints()
+        try StopBlackFairyMacro()
+        try StopHarpoonSpearWatcher()
+        try StopCrabCages("No-Memory Mode enabled")
+        try StopAutoEgg("No-Memory Mode enabled")
         PixelVisionResetCalibration()
+    } else {
+        HidePixelScanOverlay()
     }
+    try SyncMemOnlyControlsUi()
     try UpdateRobloxUiState()
 }
 
@@ -61,20 +132,47 @@ PixelVisionResetCatch() {
     g_PixelVision.lastFishPx := -1.0
     g_PixelVision.stripSeen := false
     g_PixelVision.detectStreak := 0
+    g_PixelVision.bfPrevSlashX := -1.0
+    g_PixelVision.bfPrevSlashT := 0.0
+    g_PixelVision.fallTracks := []
+    g_PixelVision.fallGoalX := -1.0
+    g_PixelVision.fallGoalUntil := 0
+}
+
+PixelVisionResetSession() {
+    global g_PixelVision
+    PixelVisionResetCatch()
+    g_PixelVision.needRod := true
+    g_PixelVision.proven := false
+    g_PixelVision.failedCasts := 0
+    g_PixelVision.restCount := 0
+    g_PixelVision.restUntil := 0
+    g_PixelVision.nextCastAt := 0
+    g_PixelVision.speedPauseMs := 600
+    g_PixelVision.speedPauseMinMs := 180
+    g_PixelVision.speedEarlyStreak := 0
+    g_PixelVision.fastCast := false
+    g_PixelVision.blackViews := 0
+    g_PixelVision.totalViews := 0
+    g_PixelVision.shakePrevX := -1
+    g_PixelVision.shakePrevY := -1
+    g_PixelVision.shakeSameHits := 0
 }
 
 PixelVisionResetCalibration() {
     global g_PixelVision
-    PixelVisionResetCatch()
+    PixelVisionResetSession()
     g_PixelVision.lastW := 0
     g_PixelVision.lastH := 0
     g_PixelVision.cy := 0.0
     g_PixelVision.castMeterX := -1
     g_PixelVision.castMeterFound := false
+    g_PixelVision.learnedAccel := 1.1
 }
 
 CleanupPixelVisionGdi() {
     global g_PixelVision
+    HidePixelScanOverlay(true)
     if (g_PixelVision.hdcMem) {
         if (g_PixelVision.hOldBmp)
             try DllCall("gdi32\SelectObject", "Ptr", g_PixelVision.hdcMem, "Ptr", g_PixelVision.hOldBmp)
@@ -117,14 +215,26 @@ GetNoMemRobloxClientRect(hwnd := 0) {
 }
 
 ; Captures screen rect (sx, sy, w, h) into reusable top-down 32-bit BGRA DIB.
-; Returns pointer to raw BGRA pixels (stride = w * 4) or 0 on failure.
 PixelCaptureBox(sx, sy, w, h) {
     global g_PixelVision
     if (w <= 0 || h <= 0)
         return 0
 
     if (!g_PixelVision.hdcMem || g_PixelVision.capW != w || g_PixelVision.capH != h) {
-        CleanupPixelVisionGdi()
+        if (g_PixelVision.hdcMem) {
+            if (g_PixelVision.hOldBmp)
+                try DllCall("gdi32\SelectObject", "Ptr", g_PixelVision.hdcMem, "Ptr", g_PixelVision.hOldBmp)
+            if (g_PixelVision.hBmp)
+                try DllCall("gdi32\DeleteObject", "Ptr", g_PixelVision.hBmp)
+            try DllCall("gdi32\DeleteDC", "Ptr", g_PixelVision.hdcMem)
+        }
+        g_PixelVision.hdcMem := 0
+        g_PixelVision.hBmp := 0
+        g_PixelVision.hOldBmp := 0
+        g_PixelVision.pBits := 0
+        g_PixelVision.capW := 0
+        g_PixelVision.capH := 0
+
         hdcScreen := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
         if (!hdcScreen)
             return 0
@@ -197,7 +307,6 @@ PixelEnsureReelGeometry(cw, ch) {
 }
 
 ; Reads the Fisch reel bar directly from screen pixels.
-; Returns { fishPos, barPos, barWidth, progress, sure, stripOk } or 0 when absent.
 PixelReadReel(hwnd := 0) {
     global g_PixelVision
     static TRACK_W := 1036.0
@@ -222,9 +331,18 @@ PixelReadReel(hwnd := 0) {
     if (bw < 100 || bh < 40)
         return 0
 
+    g_PixelVision.scanRect := rect
+    g_PixelVision.scanReelBox := { x: bx, y: by, w: bw, h: bh, cy: cy }
+
     pBits := PixelCaptureBox(rect.x + bx, rect.y + by, bw, bh)
     if (!pBits)
         return 0
+
+    ; Track black-screen frames for failed-cast diagnosis.
+    g_PixelVision.totalViews += 1
+    midAddr := pBits + (bh // 2) * bw * 4 + (bw // 2) * 4
+    if (Max(NumGet(midAddr, 0, "UChar"), NumGet(midAddr, 1, "UChar"), NumGet(midAddr, 2, "UChar")) < 10)
+        g_PixelVision.blackViews += 1
 
     yMid := Round(cy - by)
     if (yMid < 10 || yMid >= bh - 10)
@@ -260,9 +378,10 @@ PixelReadReel(hwnd := 0) {
 
     g_PixelVision.lastFishPx := fishPx
     g_PixelVision.lastLeftPx := barLeft
+    ; Allow Krampus Kraken chain shrink or rod growth to adapt smoothly.
     if (isWhite && barLeft > 4 && barRight < bw - 4)
-        g_PixelVision.barWidthPx := (g_PixelVision.barWidthPx > 0) ? (g_PixelVision.barWidthPx * 0.75 + barW * 0.25) : barW
-    else if (g_PixelVision.barWidthPx <= 0)
+        g_PixelVision.barWidthPx := (g_PixelVision.barWidthPx > 0) ? (g_PixelVision.barWidthPx * 0.70 + barW * 0.30) : barW
+    else if (g_PixelVision.barWidthPx <= 0 || Abs(barW - g_PixelVision.barWidthPx) > 0.25 * bw)
         g_PixelVision.barWidthPx := barW
 
     if (isWhite && barRes.HasOwnProp("cyShift") && Abs(barRes.cyShift) <= 14.0 * s)
@@ -271,14 +390,19 @@ PixelReadReel(hwnd := 0) {
     prog := PixelReadProgressBar(pBits, bw, bh, s)
     sure := isWhite && (fishPx > barLeft && fishPx < barRight) && (stripOk || g_PixelVision.stripSeen)
 
-    return {
+    out := {
         fishPos: Max(0.0, Min(1.0, fishPx / bw)),
         barPos: Max(0.0, Min(1.0, (barLeft + barRight) / (2.0 * bw))),
+        barLeft: Max(0.0, Min(1.0, barLeft / bw)),
+        barRight: Max(0.0, Min(1.0, barRight / bw)),
         barWidth: Max(0.04, Min(0.88, barW / bw)),
         progress: prog,
         sure: sure,
         stripOk: stripOk
     }
+    g_PixelVision.scanReel := out
+    g_PixelVision.scanReelAt := A_TickCount
+    return out
 }
 
 ; Top and bottom edges of the dark reel track span almost the whole width (Benz _strip).
@@ -331,7 +455,6 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
     global g_PixelVision
     stride := bw * 4
 
-    ; 11 sample rows spanning [-32s .. +32s] (tall vertical marker, resists slashes).
     rowOffsets := []
     for _, r in [-32, -26, -20, -14, -7, 0, 7, 14, 20, 26, 32] {
         yy := yMid + Round(r * s)
@@ -420,7 +543,6 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
     if (bestCenter >= 0)
         return bestCenter
 
-    ; Fallback for custom-colored fish markers when the dark reel track is confirmed.
     if (!stripOk)
         return -1.0
 
@@ -479,7 +601,7 @@ PixelFishStandsOut(pBits, bw, bh, yMid, s, cx) {
     return true
 }
 
-; Tier 1: White player bar (standard + most rods when fish is inside bar).
+; Tier 1: White player bar.
 PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
     global g_PixelVision
     stride := bw * 4
@@ -511,7 +633,6 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         x += stepX
     }
 
-    ; Bridge over the fish marker gap if white exists on both sides.
     n := xs.Length
     gapCols := Max(1, Round(10 * s / stepX))
     fishIdx := Round(fishPx / stepX) + 1
@@ -529,7 +650,6 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
     if (!IsObject(best))
         return 0
 
-    ; Verify bar height (rejects snow or thin HUD lines).
     cx := Round((best.left + best.right) / 2.0)
     if (Abs(cx - fishPx) < 12 * s)
         cx := (best.right - fishPx > fishPx - best.left) ? Round(best.right - 6 * s) : Round(best.left + 6 * s)
@@ -552,7 +672,6 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
     if (hSpan < 34 * s || hSpan > 70 * s || wRows < 28 * s)
         return 0
 
-    ; Restore remembered width if the fish marker covers an edge of the bar.
     w := best.right - best.left
     if (g_PixelVision.barWidthPx > 0 && Abs(w - g_PixelVision.barWidthPx) < 16 * s) {
         if (Abs(fishPx - best.right) < 16 * s)
@@ -601,14 +720,13 @@ PixelFindRedBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
     w := best.right - best.left
     if (w > 0.85 * bw)
         return 0
-    if (g_PixelVision.barWidthPx > 0 && Abs(w - g_PixelVision.barWidthPx) > 0.12 * bw)
+    if (g_PixelVision.barWidthPx > 0 && Abs(w - g_PixelVision.barWidthPx) > 0.14 * bw)
         return 0
     return best
 }
 
 ; Tier 3: Universal lip-contrast bar for colorful/gradient/glowing rods (Benz AnyReader._lip_bar).
 PixelFindLipBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
-    global g_PixelVision
     stride := bw * 4
     yLipT := yMid - Round(24 * s), yOutT := yMid - Round(31 * s)
     yLipB := yMid + Round(24 * s), yOutB := yMid + Round(31 * s)
@@ -647,7 +765,6 @@ PixelFindLipBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         return 0
 
     thresh := minS + 0.42 * (maxS - minS)
-    ; Kadane max-sum subarray on (score - thresh)
     bestSum := 0.0, curSum := 0.0
     bestL := 1, bestR := 1, curL := 1
     for i, sc in scores {
@@ -740,7 +857,6 @@ PixelReadProgressBar(pBits, bw, bh, s) {
     if (n < 10)
         return ""
 
-    ; Find split edge maximizing white on left and non-white on right.
     bestEdge := 0
     bestVal := 0
     cur := 0
@@ -776,13 +892,13 @@ PixelReadProgressBar(pBits, bw, bh, s) {
 }
 
 ; Reads the vertical cast power meter (green top cap + dark side frame + white fill).
-; Returns 0..100 or "" if not visible yet.
 PixelReadCastPower(hwnd := 0) {
     global g_PixelVision
     rect := GetNoMemRobloxClientRect(hwnd)
     if (!rect)
         return ""
 
+    g_PixelVision.scanRect := rect
     f := rect.h / 1377.0
     boxX := Max(0, Round(rect.w / 2.0 - 220 * f))
     boxY := Max(0, Round(rect.h * 0.22))
@@ -791,7 +907,6 @@ PixelReadCastPower(hwnd := 0) {
     if (boxW < 60 || boxH < 80)
         return ""
 
-    ; Narrow horizontal strip once we know where the cast meter lives.
     if (g_PixelVision.castMeterX >= 0) {
         pad := Max(28, Round(48 * f))
         nx0 := Max(0, g_PixelVision.castMeterX - pad)
@@ -803,6 +918,9 @@ PixelReadCastPower(hwnd := 0) {
                 if (IsObject(res)) {
                     g_PixelVision.castMeterX := nx0 + res.cx
                     g_PixelVision.castMeterFound := true
+                    g_PixelVision.scanCastBox := { x: boxX + nx0 + res.cx - Round(16 * f), y: boxY + res.capY, w: Round(32 * f), h: Round(295 * f) }
+                    g_PixelVision.scanCastPct := res.pct
+                    g_PixelVision.scanCastAt := A_TickCount
                     return res.pct
                 }
             }
@@ -816,12 +934,14 @@ PixelReadCastPower(hwnd := 0) {
     if (IsObject(res)) {
         g_PixelVision.castMeterX := res.cx
         g_PixelVision.castMeterFound := true
+        g_PixelVision.scanCastBox := { x: boxX + res.cx - Round(16 * f), y: boxY + res.capY, w: Round(32 * f), h: Round(295 * f) }
+        g_PixelVision.scanCastPct := res.pct
+        g_PixelVision.scanCastAt := A_TickCount
         return res.pct
     }
     return ""
 }
 
-; Finds green top cap of the cast bar and measures upward white fill height inside its dark borders.
 PixelScanCastMeterInBuffer(pBits, w, h, f) {
     stride := w * 4
     colStep := Max(2, Round(3 * f))
@@ -840,7 +960,6 @@ PixelScanCastMeterInBuffer(pBits, w, h, f) {
             p := pBits + ro + x * 4
             b := NumGet(p, 0, "UChar"), g := NumGet(p, 1, "UChar"), r := NumGet(p, 2, "UChar")
             if (g > 95 && (g - Max(r, b)) > 22) {
-                ; Confirm horizontal green cap width ~5..26 px and dark frame edges below.
                 gW := 0
                 xx := x
                 while (xx < Min(w - 2, x + Round(28 * f))) {
@@ -854,7 +973,6 @@ PixelScanCastMeterInBuffer(pBits, w, h, f) {
                 }
                 if (gW >= Max(4, Round(5 * f)) && gW <= Round(26 * f)) {
                     cx := x + gW // 2
-                    ; Check dark vertical frame border just left & right below the cap.
                     xl := Max(0, x - 2), xr := Min(w - 1, x + gW + 1)
                     darkHits := 0
                     chk := 0
@@ -888,7 +1006,6 @@ PixelScanCastMeterInBuffer(pBits, w, h, f) {
     if (bestCapX < 0)
         return 0
 
-    ; Measure white fill inside the column from bottom of meter up to cap.
     yTop := bestCapY + Max(2, Round(6 * f))
     yBot := Min(h - 1, bestCapY + fullH)
     span := yBot - yTop
@@ -910,33 +1027,466 @@ PixelScanCastMeterInBuffer(pBits, w, h, f) {
     if (totalRows <= 0)
         return 0
     pct := Max(0.0, Min(100.0, (whiteRows / totalRows) * 100.0))
-    return { cx: bestCapX, pct: pct }
+    return { cx: bestCapX, capY: bestCapY, pct: pct }
+}
+
+; Scans Roblox client for the blue Shake UI-Nav ring or bright white Shake button (Benz ShakeFinder).
+PixelFindShakeButton(hwnd := 0) {
+    global g_PixelVision
+    rect := GetNoMemRobloxClientRect(hwnd)
+    if (!rect)
+        return 0
+
+    g_PixelVision.scanRect := rect
+    x0 := Round(rect.w * 0.10)
+    y0 := Round(rect.h * 0.08)
+    bw := Round(rect.w * 0.80)
+    bh := Round(rect.h * 0.72)
+    pBits := PixelCaptureBox(rect.x + x0, rect.y + y0, bw, bh)
+    if (!pBits)
+        return 0
+
+    stride := bw * 4
+    step := Max(4, Round(6 * (rect.h / 1080.0)))
+    ; Search for compact clusters of Roblox's signature UI-nav blue ring (B>115, B-R>55, G>75)
+    ; with bright white SHAKE text pixels right inside the center.
+    cell := Max(24, Round(48 * (rect.h / 1080.0)))
+    cols := bw // cell
+    rows := bh // cell
+    if (cols < 2 || rows < 2)
+        return 0
+
+    bestScore := 0
+    bestX := -1
+    bestY := -1
+    ry := 0
+    while (ry < rows) {
+        rx := 0
+        while (rx < cols) {
+            cx0 := rx * cell
+            cy0 := ry * cell
+            blueCnt := 0
+            whiteCnt := 0
+            sumX := 0
+            sumY := 0
+            yy := cy0
+            while (yy < cy0 + cell && yy < bh) {
+                ro := yy * stride
+                xx := cx0
+                while (xx < cx0 + cell && xx < bw) {
+                    p := pBits + ro + xx * 4
+                    b := NumGet(p, 0, "UChar"), g := NumGet(p, 1, "UChar"), r := NumGet(p, 2, "UChar")
+                    if (b > 115 && (b - r) > 55 && g > 75 && g > r) {
+                        blueCnt += 1
+                        sumX += xx
+                        sumY += yy
+                    } else if (Min(b, g, r) > 225 && (Max(b, g, r) - Min(b, g, r)) < 22) {
+                        whiteCnt += 1
+                    }
+                    xx += step
+                }
+                yy += step
+            }
+            if (blueCnt >= 6 && whiteCnt >= 3) {
+                sc := blueCnt * 2 + Min(whiteCnt, 30)
+                if (sc > bestScore) {
+                    bestScore := sc
+                    bestX := x0 + Round(sumX / blueCnt)
+                    bestY := y0 + Round(sumY / blueCnt)
+                }
+            }
+            rx += 1
+        }
+        ry += 1
+    }
+
+    if (bestX < 0)
+        return 0
+    g_PixelVision.scanShakeX := bestX
+    g_PixelVision.scanShakeY := bestY
+    g_PixelVision.scanShakeAt := A_TickCount
+    return { x: bestX, y: bestY, sx: rect.x + bestX, sy: rect.y + bestY }
 }
 
 ; ============================================================================
-;  No-Memory Fishing Loop (replaces memory phases when No-Mem toggle is ON)
+;  Special Rod Pixel Modes (Black Fairy soul bar & Falling Targets)
 ; ============================================================================
-UpdateNoMemTick() {
-    global Macro
-
-    if (Macro.phase = "OFF" || Macro.phase = "CAGES")
+PixelPollBlackFairy(rect) {
+    global g_PixelVision
+    now := A_TickCount
+    if ((now - g_PixelVision.bfLastSlashAt) < 280)
         return
 
-    if (!GetNoMemRobloxHwnd()) {
+    s := g_PixelVision.scale
+    cy := g_PixelVision.cy + g_PixelVision.cyOffset
+    bw := Max(100, Round(420 * s))
+    bh := Max(24, Round(64 * s))
+    bx := Max(0, Round(rect.w / 2.0 - bw / 2.0))
+    by := Max(0, Round(cy - 145 * s))
+    if (bx + bw > rect.w || by + bh > rect.h)
+        return
+
+    pBits := PixelCaptureBox(rect.x + bx, rect.y + by, bw, bh)
+    if (!pBits)
+        return
+
+    stride := bw * 4
+    yMid := bh // 2
+    stepX := Max(1, Round(2 * s))
+    bestX := -1
+    bestRun := 0
+    curStart := -1
+    x := 0
+    while (x < bw) {
+        wCnt := 0
+        for _, dy in [-6, 0, 6] {
+            yy := Max(0, Min(bh - 1, yMid + Round(dy * s)))
+            p := pBits + yy * stride + x * 4
+            b := NumGet(p, 0, "UChar"), g := NumGet(p, 1, "UChar"), r := NumGet(p, 2, "UChar")
+            if (Min(b, g, r) > 225 && (Max(b, g, r) - Min(b, g, r)) < 25)
+                wCnt += 1
+        }
+        if (wCnt >= 2) {
+            if (curStart < 0)
+                curStart := x
+        } else if (curStart >= 0) {
+            rw := x - curStart
+            if (rw >= Max(2, Round(2 * s)) && rw <= Round(18 * s) && rw > bestRun) {
+                bestRun := rw
+                bestX := (curStart + x) / 2.0
+            }
+            curStart := -1
+        }
+        x += stepX
+    }
+
+    if (bestX < 0)
+        return
+
+    midX := bw / 2.0
+    t := now / 1000.0
+    if (g_PixelVision.bfPrevSlashX >= 0 && (t - g_PixelVision.bfPrevSlashT) > 0.01 && (t - g_PixelVision.bfPrevSlashT) < 0.25) {
+        vx := (bestX - g_PixelVision.bfPrevSlashX) / (t - g_PixelVision.bfPrevSlashT)
+        if (Abs(vx) > 60 * s && Abs(vx) < 900 * s) {
+            distToMid := midX - bestX
+            if ((distToMid * vx) > 0) {
+                timeToMid := distToMid / vx
+                latSec := (GetNoMemPref("nomem_latency_ms", 45) + 0.0) / 1000.0
+                if (timeToMid <= latSec + 0.025) {
+                    SendInput("{Space}")
+                    g_PixelVision.bfLastSlashAt := now
+                    g_PixelVision.bfPrevSlashX := -1.0
+                    return
+                }
+            }
+        }
+    }
+    g_PixelVision.bfPrevSlashX := bestX
+    g_PixelVision.bfPrevSlashT := t
+}
+
+; Scans above the reel bar for descending bright notes/gifts/arrows and returns target X (0..1) or "".
+PixelPollFallingTarget(rect, fishPos) {
+    global g_PixelVision
+    now := A_TickCount
+    if (g_PixelVision.fallGoalX >= 0 && now < g_PixelVision.fallGoalUntil)
+        return g_PixelVision.fallGoalX
+
+    s := g_PixelVision.scale
+    cy := g_PixelVision.cy + g_PixelVision.cyOffset
+    bw := Max(120, Round(1036.0 * s))
+    bh := Max(80, Round(360.0 * s))
+    bx := Max(0, Round(rect.w / 2.0 - bw / 2.0))
+    by := Max(0, Round(cy - 410.0 * s))
+    if (bx + bw > rect.w)
+        bw := rect.w - bx
+    if (by + bh > rect.h)
+        bh := rect.h - by
+    if (bw < 100 || bh < 60)
+        return ""
+
+    pBits := PixelCaptureBox(rect.x + bx, rect.y + by, bw, bh)
+    if (!pBits)
+        return ""
+
+    ; Find bright high-saturation/white falling sprites in lower landing band (approaching bar).
+    stride := bw * 4
+    stepX := Max(4, Round(8 * s))
+    stepY := Max(4, Round(8 * s))
+    spots := []
+    y := Round(bh * 0.45)
+    while (y < bh - Round(10 * s)) {
+        ro := y * stride
+        x := Round(12 * s)
+        while (x < bw - Round(12 * s)) {
+            p := pBits + ro + x * 4
+            b := NumGet(p, 0, "UChar"), g := NumGet(p, 1, "UChar"), r := NumGet(p, 2, "UChar")
+            mx := Max(b, g, r)
+            mn := Min(b, g, r)
+            if (mx > 215 && ((mx - mn) > 75 || mn > 225)) {
+                ; Check local contrast vs 14px left/right so clouds/snow don't match.
+                pL := pBits + ro + Max(0, x - Round(14 * s)) * 4
+                pR := pBits + ro + Min(bw - 1, x + Round(14 * s)) * 4
+                dL := Max(Abs(b - NumGet(pL, 0, "UChar")), Abs(g - NumGet(pL, 1, "UChar")), Abs(r - NumGet(pL, 2, "UChar")))
+                dR := Max(Abs(b - NumGet(pR, 0, "UChar")), Abs(g - NumGet(pR, 1, "UChar")), Abs(r - NumGet(pR, 2, "UChar")))
+                if (dL > 45 && dR > 45)
+                    spots.Push({ x: x, y: y })
+            }
+            x += stepX
+        }
+        y += stepY
+    }
+
+    ; Track downward motion across consecutive ticks.
+    nextTracks := []
+    bestGoal := ""
+    bestY := -1
+    for _, sp in spots {
+        matched := 0
+        for _, tr in g_PixelVision.fallTracks {
+            if ((now - tr.t) < 220 && Abs(sp.x - tr.x) <= 14 * s && sp.y > tr.y + 2 && (sp.y - tr.y) < 90 * s) {
+                matched := tr
+                break
+            }
+        }
+        if (IsObject(matched)) {
+            hits := matched.hits + 1
+            nextTracks.Push({ x: sp.x, y: sp.y, t: now, hits: hits })
+            if (hits >= 2 && sp.y > bestY) {
+                bestY := sp.y
+                bestGoal := Max(0.05, Min(0.95, sp.x / bw))
+            }
+        } else if (nextTracks.Length < 40) {
+            nextTracks.Push({ x: sp.x, y: sp.y, t: now, hits: 1 })
+        }
+    }
+    g_PixelVision.fallTracks := nextTracks
+
+    if (bestGoal != "") {
+        g_PixelVision.fallGoalX := bestGoal
+        g_PixelVision.fallGoalUntil := now + 260
+        return bestGoal
+    }
+    return ""
+}
+
+; ============================================================================
+;  Benz Scan View Overlay (transparent, click-through, streamproof WDA 0x11)
+; ============================================================================
+EnsurePixelScanOverlay() {
+    global g_PixelVision
+    if (IsObject(g_PixelVision.scanGui))
+        return g_PixelVision.scanGui
+    ov := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x80000 -DPIScale")
+    ov.Show("NoActivate x-9999 y-9999 w64 h64")
+    ; Must stay excluded from capture (0x11) so our own BitBlt never reads its own boxes.
+    try DllCall("user32\SetWindowDisplayAffinity", "Ptr", ov.Hwnd, "UInt", 0x11)
+    ov.Hide()
+    g_PixelVision.scanGui := ov
+    return ov
+}
+
+HidePixelScanOverlay(destroy := false) {
+    global g_PixelVision
+    if (!IsObject(g_PixelVision.scanGui))
+        return
+    try g_PixelVision.scanGui.Hide()
+    if (destroy) {
+        try g_PixelVision.scanGui.Destroy()
+        g_PixelVision.scanGui := 0
+    }
+}
+
+UpdatePixelScanOverlay() {
+    global g_PixelVision, Macro
+    if (!IsNoMemoryModeEnabled() || !GetNoMemPref("nomem_scan_overlay", 0) || Macro.phase = "OFF") {
+        HidePixelScanOverlay()
+        return
+    }
+    now := A_TickCount
+    if ((now - g_PixelVision.scanLastDraw) < 55)
+        return
+    g_PixelVision.scanLastDraw := now
+
+    rect := g_PixelVision.scanRect
+    if (!IsObject(rect))
+        return
+
+    ov := EnsurePixelScanOverlay()
+    w := rect.w, h := rect.h
+    if (w < 100 || h < 100)
+        return
+
+    EnsureGdipToken()
+    hdcScreen := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
+    hdcMem := DllCall("gdi32\CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+    bmi := Buffer(40, 0)
+    NumPut("UInt", 40, bmi, 0)
+    NumPut("Int", w, bmi, 4)
+    NumPut("Int", -h, bmi, 8)
+    NumPut("UShort", 1, bmi, 12)
+    NumPut("UShort", 32, bmi, 14)
+    hBmp := DllCall("gdi32\CreateDIBSection", "Ptr", hdcScreen, "Ptr", bmi.Ptr, "UInt", 0, "Ptr*", &pBits := 0, "Ptr", 0, "UInt", 0, "Ptr")
+    hOld := DllCall("gdi32\SelectObject", "Ptr", hdcMem, "Ptr", hBmp, "Ptr")
+
+    DllCall("gdiplus\GdipCreateFromHDC", "Ptr", hdcMem, "Ptr*", &gfx := 0)
+    DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", gfx, "Int", 4)
+    DllCall("gdiplus\GdipGraphicsClear", "Ptr", gfx, "UInt", 0x00000000)
+
+    hasAnything := false
+
+    ; 1. Reel bar scan box (slate) + fish line (yellow) + bar box (green/orange)
+    if (IsObject(g_PixelVision.scanReelBox)) {
+        rb := g_PixelVision.scanReelBox
+        hasAnything := true
+        PixelScanDrawRect(gfx, rb.x, rb.y, rb.w, rb.h, 0xAA8FA3BF, 1.5)
+        if (IsObject(g_PixelVision.scanReel) && (now - g_PixelVision.scanReelAt) < 400) {
+            r := g_PixelVision.scanReel
+            s := g_PixelVision.scale
+            d := Round(26 * s)
+            fx := rb.x + r.fishPos * rb.w
+            PixelScanDrawLine(gfx, fx, rb.cy - d * 2, fx, rb.cy + d * 2, 0xFFFFE94A, 2.5)
+            bx0 := rb.x + r.barLeft * rb.w
+            bx1 := rb.x + r.barRight * rb.w
+            inside := (r.fishPos >= r.barLeft && r.fishPos <= r.barRight)
+            barCol := inside ? 0xFF34D399 : 0xFFFF9F1C
+            PixelScanDrawRect(gfx, bx0, rb.cy - d, Max(4, bx1 - bx0), d * 2, barCol, 2.5)
+            PixelScanDrawText(gfx, bx0, rb.cy + d + 4, g_PixelVision.scanHeld ? "Bar · Holding" : "Bar · Releasing", barCol)
+        }
+    }
+
+    ; 2. Cast power meter box (blue)
+    if (IsObject(g_PixelVision.scanCastBox) && (now - g_PixelVision.scanCastAt) < 500) {
+        cb := g_PixelVision.scanCastBox
+        hasAnything := true
+        PixelScanDrawRect(gfx, cb.x, cb.y, cb.w, cb.h, 0xFF38BDF8, 2.0)
+        PixelScanDrawText(gfx, cb.x + cb.w + 6, cb.y + cb.h // 2, "Power " Round(g_PixelVision.scanCastPct) "%", 0xFF38BDF8)
+    }
+
+    ; 3. Shake button ring (red)
+    if (g_PixelVision.scanShakeX >= 0 && (now - g_PixelVision.scanShakeAt) < 500) {
+        hasAnything := true
+        PixelScanDrawEllipse(gfx, g_PixelVision.scanShakeX - 36, g_PixelVision.scanShakeY - 36, 72, 72, 0xFFFF3B3B, 2.5)
+        PixelScanDrawText(gfx, g_PixelVision.scanShakeX + 42, g_PixelVision.scanShakeY - 8, "SHAKE", 0xFFFF3B3B)
+    }
+
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gfx)
+
+    if (hasAnything) {
+        ov.Show("NoActivate")
+        ptDst := Buffer(8, 0), NumPut("Int", rect.x, ptDst, 0), NumPut("Int", rect.y, ptDst, 4)
+        sz := Buffer(8, 0), NumPut("Int", w, sz, 0), NumPut("Int", h, sz, 4)
+        ptSrc := Buffer(8, 0)
+        blend := (255 << 16) | (1 << 24)
+        DllCall("user32\UpdateLayeredWindow", "Ptr", ov.Hwnd, "Ptr", hdcScreen, "Ptr", ptDst.Ptr, "Ptr", sz.Ptr,
+            "Ptr", hdcMem, "Ptr", ptSrc.Ptr, "UInt", 0, "UInt*", blend, "UInt", 2)
+    } else {
+        ov.Hide()
+    }
+
+    DllCall("gdi32\SelectObject", "Ptr", hdcMem, "Ptr", hOld)
+    DllCall("gdi32\DeleteObject", "Ptr", hBmp)
+    DllCall("gdi32\DeleteDC", "Ptr", hdcMem)
+    DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+}
+
+PixelScanDrawRect(gfx, x, y, w, h, argb, width := 2.0) {
+    DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", width, "Int", 2, "Ptr*", &pen := 0)
+    DllCall("gdiplus\GdipDrawRectangle", "Ptr", gfx, "Ptr", pen, "Float", x, "Float", y, "Float", w, "Float", h)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", pen)
+}
+
+PixelScanDrawLine(gfx, x1, y1, x2, y2, argb, width := 2.0) {
+    DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", width, "Int", 2, "Ptr*", &pen := 0)
+    DllCall("gdiplus\GdipDrawLine", "Ptr", gfx, "Ptr", pen, "Float", x1, "Float", y1, "Float", x2, "Float", y2)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", pen)
+}
+
+PixelScanDrawEllipse(gfx, x, y, w, h, argb, width := 2.0) {
+    DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", width, "Int", 2, "Ptr*", &pen := 0)
+    DllCall("gdiplus\GdipDrawEllipse", "Ptr", gfx, "Ptr", pen, "Float", x, "Float", y, "Float", w, "Float", h)
+    DllCall("gdiplus\GdipDeletePen", "Ptr", pen)
+}
+
+PixelScanDrawText(gfx, x, y, txt, argb) {
+    DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &fam := 0)
+    DllCall("gdiplus\GdipCreateFont", "Ptr", fam, "Float", 12.0, "Int", 1, "Int", 2, "Ptr*", &fnt := 0)
+    DllCall("gdiplus\GdipCreateSolidFill", "UInt", argb, "Ptr*", &br := 0)
+    rc := Buffer(16, 0)
+    NumPut("Float", x, rc, 0), NumPut("Float", y, rc, 4), NumPut("Float", 220.0, rc, 8), NumPut("Float", 24.0, rc, 12)
+    DllCall("gdiplus\GdipDrawString", "Ptr", gfx, "WStr", txt, "Int", -1, "Ptr", fnt, "Ptr", rc.Ptr, "Ptr", 0, "Ptr", br)
+    DllCall("gdiplus\GdipDeleteBrush", "Ptr", br)
+    DllCall("gdiplus\GdipDeleteFont", "Ptr", fnt)
+    DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", fam)
+}
+
+; ============================================================================
+;  No-Memory Fishing Loop (full Benz cast / speed / shake / recovery flow)
+; ============================================================================
+PickNoMemCastTarget() {
+    global Macro
+    if (!GetNoMemPref("nomem_cast_random", 0))
+        return Macro.castThreshold + 0.0
+    perfChance := Max(0, Min(100, GetNoMemPref("nomem_cast_perfect", 40) + 0))
+    if (Random(1, 100) <= perfChance)
+        return Max(94.0, Macro.castThreshold + 0.0)
+    lo := Max(20, Min(95, GetNoMemPref("nomem_cast_min", 45) + 0))
+    hi := Max(lo, Min(98, GetNoMemPref("nomem_cast_max", 88) + 0))
+    return Random(lo, hi) + 0.0
+}
+
+NoMemEquipRodKey() {
+    global g_PixelVision
+    rodKey := Trim(GetNoMemPref("nomem_rod_key", "1"))
+    g_PixelVision.needRod := false
+    if (rodKey = "")
+        return
+    SendInput("{" rodKey "}")
+    Sleep(180)
+}
+
+NoMemRestMouse(rect) {
+    if (!IsObject(rect))
+        return
+    prevMode := A_CoordModeMouse
+    CoordMode("Mouse", "Screen")
+    try MouseMove(rect.x + Round(rect.w * 0.57), rect.y + Round(rect.h * 0.28), 0)
+    finally CoordMode("Mouse", prevMode)
+}
+
+UpdateNoMemTick() {
+    global Macro, g_PixelVision
+
+    if (Macro.phase = "OFF" || Macro.phase = "CAGES") {
+        HidePixelScanOverlay()
+        return
+    }
+
+    hwnd := GetNoMemRobloxHwnd()
+    if (!hwnd) {
         ReleaseAllFishingMouse(true)
+        HidePixelScanOverlay()
         UpdateMacroStatus("NO-MEM: WAITING FOR ROBLOX", "---", "---")
+        return
+    }
+
+    ; Exponential anti-AFK backoff rest if repeated casts got no bite after proven fishing.
+    if (g_PixelVision.restUntil > A_TickCount) {
+        rem := Ceil((g_PixelVision.restUntil - A_TickCount) / 1000.0)
+        UpdateMacroStatus("NO-MEM: NO BITE (WAIT " rem "s)", "---", "---")
+        UpdatePixelScanOverlay()
         return
     }
 
     switch Macro.phase {
         case "CASTING":
-            UpdateNoMemCastingPhase()
+            UpdateNoMemCastingPhase(hwnd)
         case "CASTED":
             UpdateCastedPhase()
         case "SHAKE":
-            UpdateNoMemShakePhase()
+            UpdateNoMemShakePhase(hwnd)
         case "FISHING":
-            UpdateNoMemFishingPhase()
+            UpdateNoMemFishingPhase(hwnd)
         case "DONE":
             if (Macro.cycleEnabled)
                 StartMacroCycle()
@@ -944,6 +1494,7 @@ UpdateNoMemTick() {
                 StopMacroCycle("OFF")
     }
 
+    UpdatePixelScanOverlay()
     UpdateMacroStatus(
         GetMacroDisplayStatus(),
         (Macro.powerPercent = "" ? "---" : Macro.powerPercent "%"),
@@ -956,36 +1507,64 @@ UpdateNoMemTick() {
     }
 }
 
-UpdateNoMemCastingPhase() {
+UpdateNoMemCastingPhase(hwnd) {
     global Macro, MAIN, g_PixelVision
-    static FALLBACK_CAST_HOLD_MS := 680
+    static FALLBACK_FULL_HOLD_MS := 700
 
     Macro.progressPercent := ""
 
-    if (IsPassiveModeEnabled()) {
-        Macro.powerPercent := ""
-        if (DetectNoMemReelStart())
-            EnterNoMemFishingPhase()
+    ; Always check if a reel bar already started (e.g. passive mode or instant bite).
+    if (DetectNoMemReelStart(hwnd)) {
+        EnterNoMemFishingPhase(hwnd)
         return
     }
 
-    cycleStartDelayMs := GetCycleStartDelayMs()
-    if (cycleStartDelayMs > 0 && (A_TickCount - Macro.castStartedAt) < cycleStartDelayMs)
+    if (IsPassiveModeEnabled() || !GetNoMemPref("nomem_auto_cast", 1)) {
+        Macro.powerPercent := ""
+        return
+    }
+
+    if (g_PixelVision.nextCastAt > A_TickCount)
         return
 
-    HoldMouse()
     if (!Macro.castStartedAt) {
+        maxFailed := Max(1, GetNoMemPref("nomem_max_failed_casts", 8) + 0)
+        if (g_PixelVision.failedCasts >= maxFailed) {
+            if (g_PixelVision.proven) {
+                pauseSec := Min(120, 30 * (2 ** Min(2, g_PixelVision.restCount)))
+                g_PixelVision.restCount += 1
+                g_PixelVision.failedCasts := 0
+                g_PixelVision.restUntil := A_TickCount + pauseSec * 1000
+                return
+            }
+            diag := (g_PixelVision.totalViews >= 10 && g_PixelVision.blackViews > g_PixelVision.totalViews * 0.5)
+                ? "Screen looks black (switch Roblox to Windowed/Borderless)."
+                : "No bites after " maxFailed " casts (check Rod Key '" GetNoMemPref("nomem_rod_key", "1") "')."
+            StopMacroWithReason(diag)
+            return
+        }
+
+        if (g_PixelVision.needRod)
+            NoMemEquipRodKey()
+
+        g_PixelVision.castTargetPct := PickNoMemCastTarget()
+        g_PixelVision.failedCasts += 1
         Macro.castStartedAt := A_TickCount
         Macro.castBarSeen := false
     }
 
+    HoldMouse()
     elapsed := A_TickCount - Macro.castStartedAt
-    pct := PixelReadCastPower()
+    pct := PixelReadCastPower(hwnd)
     if (pct != "") {
         Macro.castBarSeen := true
         Macro.powerPercent := Format("{:.1f}", pct)
-        if (pct >= Macro.castThreshold) {
+        if (pct >= g_PixelVision.castTargetPct) {
             ReleaseMouse(true)
+            if (g_PixelVision.fastCast) {
+                g_PixelVision.speedEarlyStreak := 0
+                g_PixelVision.speedPauseMs := Max(g_PixelVision.speedPauseMinMs, g_PixelVision.speedPauseMs - 100)
+            }
             Macro.castReleasedAt := A_TickCount
             Macro.phase := "CASTED"
             return
@@ -994,9 +1573,14 @@ UpdateNoMemCastingPhase() {
         Macro.powerPercent := "---"
     }
 
-    ; Safe timed release if cast meter is occluded by snow/effects or camera angle.
-    if (!Macro.castBarSeen && elapsed >= FALLBACK_CAST_HOLD_MS) {
+    fallbackMs := Max(260, Round(FALLBACK_FULL_HOLD_MS * (g_PixelVision.castTargetPct / 100.0)))
+    if (!Macro.castBarSeen && elapsed >= fallbackMs) {
         ReleaseMouse(true)
+        if (g_PixelVision.fastCast) {
+            g_PixelVision.speedEarlyStreak += 1
+            g_PixelVision.speedPauseMs := Min(2400, g_PixelVision.speedPauseMs + 150 * g_PixelVision.speedEarlyStreak)
+            g_PixelVision.speedPauseMinMs := g_PixelVision.speedPauseMs
+        }
         Macro.castReleasedAt := A_TickCount
         Macro.phase := "CASTED"
         return
@@ -1005,13 +1589,14 @@ UpdateNoMemCastingPhase() {
     if (elapsed >= Macro.castWaitTimeoutMs) {
         Macro.castTimeoutCount += 1
         ReleaseMouse(true)
+        g_PixelVision.needRod := true
         MAIN["cast_on_timeout"] ? StartMacroCycle() : StopMacroCycle("OFF")
     }
 }
 
-DetectNoMemReelStart() {
+DetectNoMemReelStart(hwnd := 0) {
     global g_PixelVision
-    r := PixelReadReel()
+    r := PixelReadReel(hwnd)
     if (IsObject(r) && (r.sure || r.stripOk)) {
         g_PixelVision.detectStreak += 1
         if (g_PixelVision.detectStreak >= 2)
@@ -1022,41 +1607,86 @@ DetectNoMemReelStart() {
     return false
 }
 
-EnterNoMemFishingPhase() {
-    global Macro, Controller
+EnterNoMemFishingPhase(hwnd := 0) {
+    global Macro, Controller, g_PixelVision
     Macro.lastShakedAt := 0
     Macro.fishingStartedAt := A_TickCount
     Macro.fishingLostAt := 0
     Macro.completionStreak := 0
     Macro.completionReached := false
     Macro.outcomeResolved := false
+    g_PixelVision.failedCasts := 0
+    g_PixelVision.restCount := 0
+    g_PixelVision.needRod := false
     Controller.Reset()
+    if (GetNoMemPref("nomem_shake_mode", "UI Nav (Enter)") = "Pixel Click (Blue Ring)")
+        NoMemRestMouse(GetNoMemRobloxClientRect(hwnd))
     Macro.phase := "FISHING"
 }
 
-UpdateNoMemShakePhase() {
-    global Macro
+UpdateNoMemShakePhase(hwnd) {
+    global Macro, g_PixelVision
 
     Macro.powerPercent := ""
     Macro.progressPercent := ""
     ReleaseMouse(true)
 
-    if (DetectNoMemReelStart()) {
-        EnterNoMemFishingPhase()
+    if (DetectNoMemReelStart(hwnd)) {
+        EnterNoMemFishingPhase(hwnd)
         return
     }
 
-    if (!Macro.lastShakedAt || (A_TickCount - Macro.lastShakedAt) >= Macro.shakingIntervalMs) {
-        SendInput("{Enter}")
-        Macro.lastShakedAt := A_TickCount
+    now := A_TickCount
+    if (GetNoMemPref("nomem_auto_shake", 1)) {
+        shakeMode := GetNoMemPref("nomem_shake_mode", "UI Nav (Enter)")
+        if (shakeMode = "Pixel Click (Blue Ring)") {
+            if ((now - g_PixelVision.shakeHitAt) >= 160) {
+                btn := PixelFindShakeButton(hwnd)
+                if (IsObject(btn)) {
+                    sameSpot := (g_PixelVision.shakePrevX >= 0
+                        && Abs(btn.x - g_PixelVision.shakePrevX) < 18
+                        && Abs(btn.y - g_PixelVision.shakePrevY) < 18
+                        && (now - g_PixelVision.shakePrevAt) < 800)
+                    if (sameSpot) {
+                        prevMode := A_CoordModeMouse
+                        CoordMode("Mouse", "Screen")
+                        try {
+                            MouseMove(btn.sx, btn.sy + 18, 0)
+                            Sleep(18)
+                            Click("Down")
+                            Sleep(25)
+                            Click("Up")
+                        } finally {
+                            CoordMode("Mouse", prevMode)
+                        }
+                        g_PixelVision.shakeHitAt := A_TickCount
+                        g_PixelVision.shakeSameHits += 1
+                    }
+                    g_PixelVision.shakePrevX := btn.x
+                    g_PixelVision.shakePrevY := btn.y
+                    g_PixelVision.shakePrevAt := now
+                } else {
+                    g_PixelVision.shakeSameHits := 0
+                }
+            }
+        } else {
+            if (!Macro.lastShakedAt || (now - Macro.lastShakedAt) >= Macro.shakingIntervalMs) {
+                SendInput("{Enter}")
+                Macro.lastShakedAt := now
+            }
+        }
     }
 
-    if (Macro.castReleasedAt && (A_TickCount - Macro.castReleasedAt) >= Macro.castWaitTimeoutMs)
+    biteTimeoutMs := Max(5000, (GetNoMemPref("nomem_bite_timeout_sec", 30) + 0) * 1000)
+    if (Macro.castReleasedAt && (now - Macro.castReleasedAt) >= biteTimeoutMs) {
+        if (g_PixelVision.failedCasts >= 3)
+            g_PixelVision.needRod := true
         StartMacroCycle()
+    }
 }
 
-UpdateNoMemFishingPhase() {
-    global Macro, Controller, MAIN
+UpdateNoMemFishingPhase(hwnd) {
+    global Macro, Controller, MAIN, g_PixelVision
     static COMPLETION_SETTLE_MS := 250
     static COMPLETION_CONFIRM_TICKS := 3
 
@@ -1064,7 +1694,7 @@ UpdateNoMemFishingPhase() {
     if (!Macro.fishingStartedAt)
         Macro.fishingStartedAt := A_TickCount
 
-    r := PixelReadReel()
+    r := PixelReadReel(hwnd)
     if (IsObject(r)) {
         Macro.fishingLostAt := 0
         if (r.progress != "") {
@@ -1078,30 +1708,168 @@ UpdateNoMemFishingPhase() {
             }
         }
 
+        targetPos := r.fishPos
+        disableHedge := false
+        rodMode := GetNoMemPref("nomem_rod_mode", "Auto")
+        if (rodMode = "Black Fairy" && IsObject(g_PixelVision.scanRect)) {
+            PixelPollBlackFairy(g_PixelVision.scanRect)
+        } else if (rodMode = "Falling Targets" && IsObject(g_PixelVision.scanRect)) {
+            fallX := PixelPollFallingTarget(g_PixelVision.scanRect, r.fishPos)
+            if (fallX != "") {
+                targetPos := fallX
+                disableHedge := true
+            }
+        }
+
         if (IsPhysicsControllerEnabled()) {
-            ApplyPhysicsBrakingControl(Controller, r.fishPos, r.barPos, r.barWidth, false)
+            ApplyPhysicsBrakingControl(Controller, targetPos, r.barPos, r.barWidth, disableHedge)
         } else {
-            motion := ComputeScaledControllerMotion(Controller, r.barPos, r.fishPos, r.fishPos)
+            motion := ComputeScaledControllerMotion(Controller, r.barPos, targetPos, targetPos)
             ap := BuildManualControlParams()
             ap.barWidth := r.barWidth
             UpdateLiveBarAccel(Controller, r.barPos, motion.barAccel, motion.dtScale, r.barWidth)
-            ApplyFishingPwmControl(Controller, r.fishPos - r.barPos, motion.fishVel, motion.barVel, r.barPos, ap, motion.brakeBarVel)
+            ApplyFishingPwmControl(Controller, targetPos - r.barPos, motion.fishVel, motion.barVel, r.barPos, ap, motion.brakeBarVel)
         }
+        g_PixelVision.scanHeld := Macro.isHolding
         return
     }
 
     ReleaseMouse()
+    if (Controller.HasOwnProp("physState") && IsObject(Controller.physState) && Controller.physState.accel > 0.3 && Controller.physState.accel < 7.5)
+        g_PixelVision.learnedAccel := Controller.physState.accel
     Controller.Reset()
+    g_PixelVision.scanHeld := false
 
     if (!Macro.fishingLostAt)
         Macro.fishingLostAt := A_TickCount
 
     if ((A_TickCount - Macro.fishingLostAt) >= Macro.fishingEndGraceMs) {
-        ; If progress wasn't readable on a styled bar, count long successful reels (>3s) as caught unless progress was low.
         if (!Macro.completionReached && Macro.progressPercent != "" && (Macro.progressPercent + 0.0) >= 85.0)
             Macro.completionReached := true
         ResolveFishingOutcome()
+        g_PixelVision.proven := true
+        g_PixelVision.failedCasts := 0
+        g_PixelVision.restCount := 0
+        speedOn := GetNoMemPref("nomem_speed_mode", 0) ? true : false
+        delayMs := speedOn ? g_PixelVision.speedPauseMs : Max(0, GetNoMemPref("nomem_cast_delay_ms", 1200) + 0)
+        g_PixelVision.fastCast := speedOn && Macro.completionReached
+        g_PixelVision.nextCastAt := A_TickCount + delayMs
         PixelVisionResetCatch()
         StopMacroCycle("DONE")
     }
+}
+
+; ============================================================================
+;  No-Memory Mode Settings Dialog (all Benz No-Mem options)
+; ============================================================================
+OpenNoMemSettingsDialog(*) {
+    global NoMemSettingsGui, APPEARANCE
+
+    if (IsObject(NoMemSettingsGui)) {
+        try {
+            NoMemSettingsGui.Show()
+            return
+        } catch {
+            NoMemSettingsGui := 0
+        }
+    }
+
+    pal := GetMaterialPalette(APPEARANCE)
+    g := Gui("+AlwaysOnTop", "StockFisch | No-Memory Mode Settings")
+    g.BackColor := "0x" pal.bg
+    g.SetFont("s9", "Segoe UI")
+    ApplyMaterialWindowChrome(g, pal)
+
+    ; Card 1: Casting & Speed
+    MaterialCard(g, 12, 10, 416, 152, "Casting & Speed", pal)
+    autoCastSw := MaterialSwitch(g, 26, 36, GetNoMemPref("nomem_auto_cast", 1), pal.surface, pal)
+    g.AddText("x68 y37 w110 h18 c" pal.text " +Background" pal.surface, "Auto Cast").SetFont("s9")
+
+    speedSw := MaterialSwitch(g, 206, 36, GetNoMemPref("nomem_speed_mode", 0), pal.surface, pal)
+    g.AddText("x248 y37 w160 h18 c" pal.text " +Background" pal.surface, "Speed Mode (Learn)").SetFont("s9")
+
+    g.AddText("x26 y66 w92 h18 c" pal.subText " +Background" pal.surface, "Rod Hotbar Key").SetFont("s9")
+    rodKeyEdit := AddMaterialEdit(g, 122, 63, 52, 21, GetNoMemPref("nomem_rod_key", "1"), "", pal, pal.surface)
+    g.AddText("x196 y66 w110 h18 c" pal.subText " +Background" pal.surface, "Cast Delay (ms)").SetFont("s9")
+    castDelayEdit := AddMaterialEdit(g, 310, 63, 102, 21, GetNoMemPref("nomem_cast_delay_ms", 1200), "", pal, pal.surface)
+
+    randCastSw := MaterialSwitch(g, 26, 94, GetNoMemPref("nomem_cast_random", 0), pal.surface, pal)
+    g.AddText("x68 y95 w140 h18 c" pal.text " +Background" pal.surface, "Random Cast Power").SetFont("s9")
+    g.AddText("x216 y95 w84 h18 c" pal.subText " +Background" pal.surface, "Perfect %").SetFont("s9")
+    perfPctEdit := AddMaterialEdit(g, 310, 92, 102, 21, GetNoMemPref("nomem_cast_perfect", 40), "", pal, pal.surface)
+
+    g.AddText("x26 y124 w118 h18 c" pal.subText " +Background" pal.surface, "Random Range (%)").SetFont("s9")
+    minPctEdit := AddMaterialEdit(g, 152, 121, 70, 21, GetNoMemPref("nomem_cast_min", 45), "", pal, pal.surface)
+    g.AddText("x228 y124 w22 h18 Center c" pal.subText " +Background" pal.surface, "to").SetFont("s9")
+    maxPctEdit := AddMaterialEdit(g, 256, 121, 70, 21, GetNoMemPref("nomem_cast_max", 88), "", pal, pal.surface)
+
+    ; Card 2: Shaking & Recovery
+    MaterialCard(g, 12, 170, 416, 114, "Shaking & Recovery", pal)
+    autoShakeSw := MaterialSwitch(g, 26, 196, GetNoMemPref("nomem_auto_shake", 1), pal.surface, pal)
+    g.AddText("x68 y197 w100 h18 c" pal.text " +Background" pal.surface, "Auto Shake").SetFont("s9")
+
+    shakeDdl := g.AddDDL("x176 y194 w236 h100", ["UI Nav (Enter)", "Pixel Click (Blue Ring)"])
+    try ControlChooseString(GetNoMemPref("nomem_shake_mode", "UI Nav (Enter)"), shakeDdl)
+    catch
+        shakeDdl.Choose(1)
+
+    g.AddText("x26 y228 w108 h18 c" pal.subText " +Background" pal.surface, "Bite Timeout (s)").SetFont("s9")
+    biteEdit := AddMaterialEdit(g, 138, 225, 68, 21, GetNoMemPref("nomem_bite_timeout_sec", 30), "", pal, pal.surface)
+    g.AddText("x222 y228 w110 h18 c" pal.subText " +Background" pal.surface, "Max Failed Casts").SetFont("s9")
+    maxFailEdit := AddMaterialEdit(g, 336, 225, 76, 21, GetNoMemPref("nomem_max_failed_casts", 8), "", pal, pal.surface)
+    g.AddText("x26 y254 w388 h24 c" pal.subText " +Background" pal.surface, "After catching once, hits anti-AFK backoff (30s/60s/120s) instead of stopping.").SetFont("s8")
+
+    ; Card 3: Vision, Latency & Rods
+    MaterialCard(g, 12, 292, 416, 126, "Pixel Vision & Rods", pal)
+    g.AddText("x26 y319 w110 h18 c" pal.subText " +Background" pal.surface, "Input Latency (ms)").SetFont("s9")
+    latEdit := AddMaterialEdit(g, 140, 316, 68, 21, GetNoMemPref("nomem_latency_ms", 45), "", pal, pal.surface)
+
+    scanSw := MaterialSwitch(g, 226, 317, GetNoMemPref("nomem_scan_overlay", 0), pal.surface, pal)
+    g.AddText("x268 y318 w144 h18 c" pal.text " +Background" pal.surface, "Scan View Overlay").SetFont("s9")
+
+    g.AddText("x26 y350 w84 h18 c" pal.subText " +Background" pal.surface, "Rod Mode").SetFont("s9")
+    rodModeDdl := g.AddDDL("x114 y347 w298 h120", ["Auto", "Black Fairy", "Falling Targets"])
+    try ControlChooseString(GetNoMemPref("nomem_rod_mode", "Auto"), rodModeDdl)
+    catch
+        rodModeDdl.Choose(1)
+
+    g.AddText("x26 y378 w388 h32 c" pal.subText " +Background" pal.surface, "Auto reads white, red, and colorful bars. Falling Targets tracks Pinion/Halibut/Santa drops. Scan View draws live debug boxes over Roblox.").SetFont("s8")
+
+    saveBtn := button(g, "Save", 232, 428, {w: 92, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.bg, fontSize: 9})
+    resetBtn := button(g, "Reset Cal", 12, 428, {w: 100, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.bg, fontSize: 9})
+    closeBtn := button(g, "Close", 332, 428, {w: 96, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.bg, fontSize: 9})
+
+    SaveAll(*) {
+        SetNoMemPref("nomem_auto_cast", autoCastSw.Value)
+        SetNoMemPref("nomem_speed_mode", speedSw.Value)
+        SetNoMemPref("nomem_rod_key", SubStr(Trim(rodKeyEdit.Value), 1, 1))
+        SetNoMemPref("nomem_cast_delay_ms", Max(0, Min(10000, Integer(IsNumber(Trim(castDelayEdit.Value)) ? Trim(castDelayEdit.Value) : 1200))))
+        SetNoMemPref("nomem_cast_random", randCastSw.Value)
+        SetNoMemPref("nomem_cast_perfect", Max(0, Min(100, Integer(IsNumber(Trim(perfPctEdit.Value)) ? Trim(perfPctEdit.Value) : 40))))
+        lo := Max(20, Min(95, Integer(IsNumber(Trim(minPctEdit.Value)) ? Trim(minPctEdit.Value) : 45)))
+        hi := Max(lo, Min(98, Integer(IsNumber(Trim(maxPctEdit.Value)) ? Trim(maxPctEdit.Value) : 88)))
+        SetNoMemPref("nomem_cast_min", lo)
+        SetNoMemPref("nomem_cast_max", hi)
+        SetNoMemPref("nomem_auto_shake", autoShakeSw.Value)
+        SetNoMemPref("nomem_shake_mode", shakeDdl.Text)
+        SetNoMemPref("nomem_bite_timeout_sec", Max(5, Min(120, Integer(IsNumber(Trim(biteEdit.Value)) ? Trim(biteEdit.Value) : 30))))
+        SetNoMemPref("nomem_max_failed_casts", Max(1, Min(50, Integer(IsNumber(Trim(maxFailEdit.Value)) ? Trim(maxFailEdit.Value) : 8))))
+        SetNoMemPref("nomem_latency_ms", Max(10, Min(200, Integer(IsNumber(Trim(latEdit.Value)) ? Trim(latEdit.Value) : 45))))
+        SetNoMemPref("nomem_scan_overlay", scanSw.Value)
+        SetNoMemPref("nomem_rod_mode", rodModeDdl.Text)
+        if (!scanSw.Value)
+            HidePixelScanOverlay()
+        saveBtn.ctrl.Value := "Saved!"
+        SetTimer((*) => (IsObject(NoMemSettingsGui) ? (saveBtn.ctrl.Value := "Save") : 0), -1200)
+    }
+
+    saveBtn.OnEvent("Click", SaveAll)
+    resetBtn.OnEvent("Click", (*) => (PixelVisionResetCalibration(), MsgBox("Pixel vision calibration and learned bar pace reset.", "No-Memory Mode", "Iconi 0x40000")))
+    closeBtn.OnEvent("Click", (*) => (g.Destroy(), NoMemSettingsGui := 0))
+    g.OnEvent("Close", (*) => (g.Destroy(), NoMemSettingsGui := 0))
+
+    ApplyMaterialControlThemes(g, pal)
+    g.Show("w440 h468")
+    ApplyStreamproofToHwnd(g.Hwnd)
+    NoMemSettingsGui := g
 }
