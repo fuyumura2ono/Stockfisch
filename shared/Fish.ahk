@@ -1440,22 +1440,42 @@ GetReelGui() {
 }
 
 GetTranquilityGui() {
+    global OFFSETS
     playerGui := FindPlayerGui()
     if (!playerGui)
         return 0
 
-    return FindChildByName(playerGui, "TranquilityRodRhythmGame")
+    first := 0
+    for ch in ReadChildren(playerGui) {
+        if (ReadInstanceName(ch) != "TranquilityRodRhythmGame")
+            continue
+        if (!first)
+            first := ch
+        if (!OFFSETS.Has("ScreenGuiEnabled") || ReadByte(ch + (OFFSETS["ScreenGuiEnabled"] + 0)))
+            return ch
+    }
+    return first
 }
 
 GetTranquilityRoot(gui := 0) {
-    global OFFSETS
+    global OFFSETS, ROD_DATA_DIR
     gui := gui ? gui : GetTranquilityGui()
     if (!gui)
         return 0
-    if (OFFSETS.Has("ScreenGuiEnabled") && !ReadByte(gui + (OFFSETS["ScreenGuiEnabled"] + 0)))
-        return 0
+    enabled := OFFSETS.Has("ScreenGuiEnabled") ? (ReadByte(gui + (OFFSETS["ScreenGuiEnabled"] + 0)) ? 1 : 0) : 1
     root := FindChildByName(gui, "RhythmGame")
-    return (root && ReadGuiObjectVisible(root)) ? root : 0
+    rootVis := root ? (ReadGuiObjectVisible(root) ? 1 : 0) : -1
+    cont := root ? FindChildByName(root, "LaneContainer") : 0
+    contVis := cont ? (ReadGuiObjectVisible(cont) ? 1 : 0) : -1
+    static lastSig := ""
+    sig := enabled "|" rootVis "|" contVis
+    if (sig != lastSig) {
+        lastSig := sig
+        try FileAppend("[" FormatTime(, "HH:mm:ss") "] guiEnabled=" enabled " rootVis=" rootVis " contVis=" contVis "`r`n", ROD_DATA_DIR "\tranquility_debug.log", "UTF-8")
+    }
+    if (!enabled || !root || !rootVis)
+        return 0
+    return root
 }
 
 GetTranquilityLaneContainer(root := 0) {
