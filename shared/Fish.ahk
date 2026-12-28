@@ -1458,24 +1458,14 @@ GetTranquilityGui() {
 }
 
 GetTranquilityRoot(gui := 0) {
-    global OFFSETS, ROD_DATA_DIR
+    global OFFSETS
     gui := gui ? gui : GetTranquilityGui()
     if (!gui)
         return 0
-    enabled := OFFSETS.Has("ScreenGuiEnabled") ? (ReadByte(gui + (OFFSETS["ScreenGuiEnabled"] + 0)) ? 1 : 0) : 1
-    root := FindChildByName(gui, "RhythmGame")
-    rootVis := root ? (ReadGuiObjectVisible(root) ? 1 : 0) : -1
-    cont := root ? FindChildByName(root, "LaneContainer") : 0
-    contVis := cont ? (ReadGuiObjectVisible(cont) ? 1 : 0) : -1
-    static lastSig := ""
-    sig := enabled "|" rootVis "|" contVis
-    if (sig != lastSig) {
-        lastSig := sig
-        try FileAppend("[" FormatTime(, "HH:mm:ss") "] guiEnabled=" enabled " rootVis=" rootVis " contVis=" contVis "`r`n", ROD_DATA_DIR "\tranquility_debug.log", "UTF-8")
-    }
-    if (!enabled || !root || !rootVis)
+    if (OFFSETS.Has("ScreenGuiEnabled") && !ReadByte(gui + (OFFSETS["ScreenGuiEnabled"] + 0)))
         return 0
-    return root
+    root := FindChildByName(gui, "RhythmGame")
+    return (root && ReadGuiObjectVisible(root)) ? root : 0
 }
 
 GetTranquilityLaneContainer(root := 0) {
@@ -3219,12 +3209,12 @@ class WishkeeperController extends FishingController {
 
 class TranquilityController {
     static FALLBACK_RECEPTOR_Y := 0.84
-    static HIT_HALF_WINDOW := 0.045
-    static LEAD_MS := 10
-    static MAX_LEAD_Y := 0.05
-    static MAX_NOTE_VEL := 0.0025
-    static KEY_HOLD_MS := 22
-    static KEY_COOLDOWN_MS := 20
+    static HIT_HALF_WINDOW := 0.065
+    static LEAD_MS := 18
+    static MAX_LEAD_Y := 0.075
+    static MAX_NOTE_VEL := 0.004
+    static KEY_HOLD_MS := 14
+    static KEY_COOLDOWN_MS := 10
 
     __New() {
         this.hitNotes := Map()
