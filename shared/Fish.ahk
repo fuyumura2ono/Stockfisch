@@ -3304,6 +3304,8 @@ class TranquilityController {
             return
 
         now := A_TickCount
+        if (IsBossDeepLogEnabled())
+            this.PollDeepLog(now)
         seenNotes := Map()
 
         Loop 4 {
@@ -3362,6 +3364,92 @@ class TranquilityController {
         for noteAddr in this.CloneKeys(this.noteHist) {
             if (!seenNotes.Has(noteAddr))
                 this.noteHist.Delete(noteAddr)
+        }
+    }
+
+    PollDeepLog(now) {
+        global APPDATA_DIR, Macro
+        static lastPoll := 0, lastRoot := 0, startAt := 0, lastState := Map()
+        if (now - lastPoll < 120)
+            return
+        lastPoll := now
+        root := this.cachedRoot
+        if (!root)
+            return
+        dir := APPDATA_DIR "\rod-data"
+        path := dir "\boss_deep_ui.log"
+        out := ""
+        if (root != lastRoot) {
+            lastRoot := root
+            startAt := now
+            lastState := Map()
+            fishLbl := FindChildByName(root, "FishLabel")
+            fishTxt := fishLbl ? Trim(ReadGuiText(fishLbl)) : ""
+            out .= "`n=== TRANQUILITY STAGE " FormatTime(, "yyyy-MM-dd HH:mm:ss") " phase=" Macro.phase " fish='" fishTxt "' ===`n"
+        }
+        dt := now - startAt
+        cur := Map()
+        this._DumpDeepNode(root, "RhythmGame", 0, 5, dt, cur, lastState, &out)
+        for k in lastState {
+            if (!cur.Has(k))
+                out .= "[+" dt "ms] GONE " k "`n"
+        }
+        lastState := cur
+        if (out != "") {
+            try {
+                if !DirExist(dir)
+                    DirCreate(dir)
+                FileAppend(out, path, "UTF-8")
+            }
+        }
+    }
+
+    _DumpDeepNode(node, path, depth, maxDepth, dt, cur, lastState, &out) {
+        if (depth > maxDepth)
+            return
+        nm := ReadInstanceName(node)
+        cls := ReadClassName(node)
+        ; Skip regular falling Notes to keep the log focused on boss attacks/overlays/special notes.
+        if (nm = "Note" || nm = "BorderL" || nm = "BorderR" || nm = "TouchArea" || nm = "UICorner" || nm = "UIStroke" || nm = "UIGradient")
+            return
+        vis := ReadGuiObjectVisible(node) ? 1 : 0
+        sig := cls " v=" vis
+        try {
+            p := ReadFramePosition(node)
+            if (IsReasonableGuiScale(p.X))
+                sig .= " pos=(" Round(p.X, 3) "," Round(p.Y, 3) ")"
+        }
+        try {
+            s := ReadFrameSize(node)
+            if (IsReasonableGuiScale(s.X))
+                sig .= " sz=(" Round(s.X, 3) "," Round(s.Y, 3) ")"
+        }
+        try {
+            b := ReadGuiBounds(node)
+            if (b)
+                sig .= " abs=(" Round(b.x) "," Round(b.y) "," Round(b.w) "x" Round(b.h) ")"
+        }
+        if (cls = "TextLabel" || cls = "TextButton") {
+            try {
+                t := Trim(RegExReplace(ReadGuiText(node), "\s+", " "))
+                if (t != "")
+                    sig .= " txt='" SubStr(t, 1, 90) "'"
+            }
+        }
+        if (cls = "ImageLabel" || cls = "ImageButton") {
+            try {
+                im := Trim(ReadGuiImage(node))
+                if (im != "")
+                    sig .= " img='" SubStr(im, 1, 80) "'"
+            }
+        }
+        key := path "#" node
+        cur[key] := sig
+        if (!lastState.Has(key) || lastState[key] != sig)
+            out .= "[+" dt "ms] " path " [" sig "]`n"
+        if (cls = "Frame" || cls = "ImageLabel" || cls = "CanvasGroup" || cls = "ScrollingFrame" || cls = "Folder") {
+            for ch in ReadChildren(node)
+                this._DumpDeepNode(ch, path "/" ReadInstanceName(ch), depth + 1, maxDepth, dt, cur, lastState, &out)
         }
     }
 
