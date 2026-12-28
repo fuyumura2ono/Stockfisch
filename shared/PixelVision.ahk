@@ -111,7 +111,8 @@ SetNoMemoryModeEnabled(val) {
         ; Immediately close any Roblox process handle and stop memory-only watchers.
         try ResetRobloxAttachmentState()
         try StopHuntTracker()
-        try StopWaypoints()
+        try SetWaypointTracking(0)
+        try StopTreasureMapWaypoint()
         try StopBlackFairyMacro()
         try StopHarpoonSpearWatcher()
         try StopCrabCages("No-Memory Mode enabled")
