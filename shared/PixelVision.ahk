@@ -85,11 +85,12 @@ GetNoMemPref(key, defVal) {
     return USERPREFS.Has(key) ? USERPREFS[key] : defVal
 }
 
-SetNoMemPref(key, val) {
+SetNoMemPref(key, val, save := true) {
     global USERPREFS, SETTINGS
     USERPREFS[key] := val
     SETTINGS["user"][key] := val
-    SaveSettingsFile()
+    if (save)
+        SaveSettingsFile()
 }
 
 IsNoMemoryModeEnabled() {
@@ -1571,7 +1572,7 @@ UpdateNoMemCastingPhase(hwnd) {
             return
         }
     } else {
-        Macro.powerPercent := "---"
+        Macro.powerPercent := ""
     }
 
     fallbackMs := Max(260, Round(FALLBACK_FULL_HOLD_MS * (g_PixelVision.castTargetPct / 100.0)))
@@ -1841,23 +1842,24 @@ OpenNoMemSettingsDialog(*) {
     closeBtn := button(g, "Close", 332, 428, {w: 96, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.bg, fontSize: 9})
 
     SaveAll(*) {
-        SetNoMemPref("nomem_auto_cast", autoCastSw.Value)
-        SetNoMemPref("nomem_speed_mode", speedSw.Value)
-        SetNoMemPref("nomem_rod_key", SubStr(Trim(rodKeyEdit.Value), 1, 1))
-        SetNoMemPref("nomem_cast_delay_ms", Max(0, Min(10000, Integer(IsNumber(Trim(castDelayEdit.Value)) ? Trim(castDelayEdit.Value) : 1200))))
-        SetNoMemPref("nomem_cast_random", randCastSw.Value)
-        SetNoMemPref("nomem_cast_perfect", Max(0, Min(100, Integer(IsNumber(Trim(perfPctEdit.Value)) ? Trim(perfPctEdit.Value) : 40))))
+        SetNoMemPref("nomem_auto_cast", autoCastSw.Value, false)
+        SetNoMemPref("nomem_speed_mode", speedSw.Value, false)
+        SetNoMemPref("nomem_rod_key", SubStr(Trim(rodKeyEdit.Value), 1, 1), false)
+        SetNoMemPref("nomem_cast_delay_ms", Max(0, Min(10000, Integer(IsNumber(Trim(castDelayEdit.Value)) ? Trim(castDelayEdit.Value) : 1200))), false)
+        SetNoMemPref("nomem_cast_random", randCastSw.Value, false)
+        SetNoMemPref("nomem_cast_perfect", Max(0, Min(100, Integer(IsNumber(Trim(perfPctEdit.Value)) ? Trim(perfPctEdit.Value) : 40))), false)
         lo := Max(20, Min(95, Integer(IsNumber(Trim(minPctEdit.Value)) ? Trim(minPctEdit.Value) : 45)))
         hi := Max(lo, Min(98, Integer(IsNumber(Trim(maxPctEdit.Value)) ? Trim(maxPctEdit.Value) : 88)))
-        SetNoMemPref("nomem_cast_min", lo)
-        SetNoMemPref("nomem_cast_max", hi)
-        SetNoMemPref("nomem_auto_shake", autoShakeSw.Value)
-        SetNoMemPref("nomem_shake_mode", shakeDdl.Text)
-        SetNoMemPref("nomem_bite_timeout_sec", Max(5, Min(120, Integer(IsNumber(Trim(biteEdit.Value)) ? Trim(biteEdit.Value) : 30))))
-        SetNoMemPref("nomem_max_failed_casts", Max(1, Min(50, Integer(IsNumber(Trim(maxFailEdit.Value)) ? Trim(maxFailEdit.Value) : 8))))
-        SetNoMemPref("nomem_latency_ms", Max(10, Min(200, Integer(IsNumber(Trim(latEdit.Value)) ? Trim(latEdit.Value) : 45))))
-        SetNoMemPref("nomem_scan_overlay", scanSw.Value)
-        SetNoMemPref("nomem_rod_mode", rodModeDdl.Text)
+        SetNoMemPref("nomem_cast_min", lo, false)
+        SetNoMemPref("nomem_cast_max", hi, false)
+        SetNoMemPref("nomem_auto_shake", autoShakeSw.Value, false)
+        SetNoMemPref("nomem_shake_mode", shakeDdl.Text, false)
+        SetNoMemPref("nomem_bite_timeout_sec", Max(5, Min(120, Integer(IsNumber(Trim(biteEdit.Value)) ? Trim(biteEdit.Value) : 30))), false)
+        SetNoMemPref("nomem_max_failed_casts", Max(1, Min(50, Integer(IsNumber(Trim(maxFailEdit.Value)) ? Trim(maxFailEdit.Value) : 8))), false)
+        SetNoMemPref("nomem_latency_ms", Max(10, Min(200, Integer(IsNumber(Trim(latEdit.Value)) ? Trim(latEdit.Value) : 45))), false)
+        SetNoMemPref("nomem_scan_overlay", scanSw.Value, false)
+        SetNoMemPref("nomem_rod_mode", rodModeDdl.Text, false)
+        SaveSettingsFile()
         if (!scanSw.Value)
             HidePixelScanOverlay()
         saveBtn.ctrl.Value := "Saved!"

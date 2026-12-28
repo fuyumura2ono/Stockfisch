@@ -9,6 +9,7 @@ logicEnd := InStr(source, "IsBlackFairyBarInWhirlpool() {")
 logic := StrReplace(SubStr(source, logicStart, logicEnd - logicStart), "A_TickCount", "tick")
 
 replay := header . '
+(
 global OFFSETS := Map("Children", 8), hits := 0, tick := 0, x := 0, blocked := false
 for direction in [1, -1] {
     for blocked in [false, true] {
@@ -38,7 +39,7 @@ SendBlackFairyShift() {
     global hits
     hits += 1
 }
-' . logic
+)' . logic
 
 tmpPath := A_Temp "\bf_replay_" A_TickCount ".ahk"
 FileOpen(tmpPath, "w", "UTF-8-RAW").Write(replay)

@@ -529,11 +529,13 @@ StopMacroCycle(nextPhase := "OFF") {
     global Macro, Controller
 
     finalProgress := Macro.progressPercent
-    if (nextPhase = "DONE" || Macro.outcomeResolved) {
-        AdaptOnCatchEnd(Controller, Macro.completionReached)
-        RecorderFinishCatch(Macro.completionReached ? "caught" : "lost", finalProgress)
-    } else {
-        ResetRodRecorderBuffers()
+    if (!IsNoMemoryModeEnabled()) {
+        if (nextPhase = "DONE" || Macro.outcomeResolved) {
+            AdaptOnCatchEnd(Controller, Macro.completionReached)
+            RecorderFinishCatch(Macro.completionReached ? "caught" : "lost", finalProgress)
+        } else {
+            ResetRodRecorderBuffers()
+        }
     }
 
     ; Forced, and this one matters most: Macro.phase is still the fishing phase
