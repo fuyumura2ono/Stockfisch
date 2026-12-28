@@ -198,20 +198,6 @@ SendStopSummaryWebhook() {
     WebhookSession.lastSummaryAt := A_TickCount
 }
 
-FormatWebhookPingPrefix() {
-    global WEBHOOK
-    uid := WEBHOOK.Has("webhook_ping_user_id") ? Trim(WEBHOOK["webhook_ping_user_id"]) : ""
-    return RegExMatch(uid, "^\d{15,22}$") ? ("<@" uid "> ") : ""
-}
-
-SendDesktopToast(title, desc := "") {
-    global WEBHOOK
-    if (!WEBHOOK.Has("desktop_notifications") || !WEBHOOK["desktop_notifications"])
-        return
-    body := Trim(RegExReplace(desc, "\*\*|`r|`n", " "))
-    try TrayTip(body != "" ? SubStr(body, 1, 180) : title, title, "Mute")
-}
-
 CheckNoCatchAlert() {
     global WEBHOOK, Macro, WebhookSession
     static NO_CATCH_ALERT_MS := 300000
@@ -247,8 +233,6 @@ CheckNoCatchAlert() {
 SendInstantAlert(title, desc, color := "") {
     global WEBHOOK
 
-    SendDesktopToast(title, desc)
-
     if !WEBHOOK["webhook_enabled"]
         return
 
@@ -256,8 +240,7 @@ SendInstantAlert(title, desc, color := "") {
     if (url = "")
         return
 
-    ping := FormatWebhookPingPrefix()
-    content := ping "## " title
+    content := "## " title
     if (desc != "")
         content .= "`n" desc
 
@@ -283,8 +266,6 @@ SendInstantAlert(title, desc, color := "") {
 SendPhoneNotificationAlert(text) {
     global WEBHOOK
 
-    SendDesktopToast("StockFisch Alert", text)
-
     if !WEBHOOK["webhook_enabled"]
         return
 
@@ -292,7 +273,7 @@ SendPhoneNotificationAlert(text) {
     if (url = "")
         return
 
-    SendWebhookPost(url, JSON.stringify(Map("content", FormatWebhookPingPrefix() text)))
+    SendWebhookPost(url, JSON.stringify(Map("content", text)))
 }
 
 PollOxygenAlert() {

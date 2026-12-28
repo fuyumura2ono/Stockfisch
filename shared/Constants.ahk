@@ -318,9 +318,7 @@ GetDefaultSettings() {
     defaults["webhook"] := Map(
         "webhook_url", "",
         "webhook_enabled", 0,
-        "webhook_ping_user_id", "",
         "webhook_report_on_stop", 0,
-        "desktop_notifications", 0,
         "webhook_summary_interval_min", 30,
         "webhook_summary_fish", 1,
         "webhook_summary_success_rate", 1,

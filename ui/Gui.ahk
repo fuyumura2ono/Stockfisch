@@ -111,7 +111,7 @@ SetGuiIcons(mg, pal := "") {
 
 FitMainTab(mg, tabs) {
     global g_ThemeBgPic
-    static heights := [640, 504, 791, 646, 652, 490, 512]
+    static heights := [640, 504, 791, 610, 652, 490, 512]
     h := heights[tabs.Value]
     if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
         try g_ThemeBgPic.Move(0, 0, 504, h)
@@ -509,7 +509,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     SummaryCastTimeoutsCb := MaterialSwitch(mg, 254, 306, WEBHOOK["webhook_summary_cast_timeouts"], pal.surface, pal)
     mg.AddText("x296 y307 w175 h19 c" pal.text " +Background" pal.surface, "Cast Timeouts").SetFont("s9")
 
-    MaterialCard(mg, 12, 350, 480, 280, "Alerts", pal)
+    MaterialCard(mg, 12, 350, 480, 244, "Alerts", pal)
     AlertTotemFailedCb := MaterialSwitch(mg, 26, 378, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
     mg.AddText("x68 y379 w174 h19 c" pal.text " +Background" pal.surface, "Totem Failed").SetFont("s9")
 
@@ -536,9 +536,6 @@ BuildWebhookTab(mg, pal, MainTab) {
 
     ReportOnStopCb := MaterialSwitch(mg, 26, 490, WEBHOOK.Has("webhook_report_on_stop") ? WEBHOOK["webhook_report_on_stop"] : 0, pal.surface, pal)
     mg.AddText("x68 y491 w174 h19 c" pal.text " +Background" pal.surface, "Report on Stop").SetFont("s9")
-
-    DesktopToastCb := MaterialSwitch(mg, 254, 490, WEBHOOK.Has("desktop_notifications") ? WEBHOOK["desktop_notifications"] : 0, pal.surface, pal)
-    mg.AddText("x296 y491 w180 h19 c" pal.text " +Background" pal.surface, "Desktop Toasts").SetFont("s9")
 
     mg.AddText("x26 y521 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
     huntItems := [
@@ -602,14 +599,10 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertFishNamesEdit := AddMaterialEdit(mg, 118, 548, 358, 21, "", "", pal, pal.surface)
     mg.AddText("x26 y572 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
 
-    mg.AddText("x26 y595 w90 h18 c" pal.subText " +Background" pal.surface, "Ping User ID").SetFont("s9")
-    PingUserIdEdit := AddMaterialEdit(mg, 118, 592, 358, 21, "", "Number Limit22", pal, pal.surface)
-
     WebhookUrlEdit.Value := WEBHOOK["webhook_url"]
     WebhookEnabled.Value := WEBHOOK["webhook_enabled"]
     WebhookInterval.Value := WEBHOOK["webhook_summary_interval_min"]
     AlertFishNamesEdit.Value := WEBHOOK["webhook_alert_fish_names"]
-    PingUserIdEdit.Value := WEBHOOK.Has("webhook_ping_user_id") ? WEBHOOK["webhook_ping_user_id"] : ""
 
     SendTestWebhook(*) {
         url := Trim(WebhookUrlEdit.Value)
@@ -650,7 +643,6 @@ BuildWebhookTab(mg, pal, MainTab) {
         WEBHOOK["webhook_enabled"] := WebhookEnabled.Value
         WEBHOOK["webhook_summary_interval_min"] := rawInterval + 0
         WEBHOOK["webhook_alert_fish_names"] := Trim(AlertFishNamesEdit.Value)
-        WEBHOOK["webhook_ping_user_id"] := Trim(PingUserIdEdit.Value)
         SaveSettingsFile()
 
         SaveWebhookBtn.ctrl.Value := "Saved!"
@@ -683,13 +675,11 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertQuestProgCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_quest_progress", ctrl.Value))
     AlertOxygenCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_oxygen", ctrl.Value))
     ReportOnStopCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_report_on_stop", ctrl.Value))
-    DesktopToastCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("desktop_notifications", ctrl.Value))
     AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
     AlertHuntCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_hunt", ctrl.Value))
     HuntStopFishCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("hunt_alert_stop_fishing", ctrl.Value))
     AlertHuntFilterDdl.OnEvent("Change", (ctrl, *) => PersistWebhookFlag("hunt_alert_filter", ctrl.Text))
     AlertFishNamesEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_alert_fish_names", Trim(AlertFishNamesEdit.Value)))
-    PingUserIdEdit.OnEvent("LoseFocus", (*) => PersistWebhookFlag("webhook_ping_user_id", Trim(PingUserIdEdit.Value)))
 }
 
 BuildSettingsTab(mg, pal, MainTab) {
