@@ -660,7 +660,7 @@ UpdateCastedPhase() {
 DetectActiveMinigamePhase(&bellonaContexts := 0) {
     global ROD
 
-    if (IsTranquilityRodText(ROD) && GetTranquilityLaneContainer())
+    if ((IsTranquilityRodText(ROD) || IsTerminusModeRuntimeEnabled()) && GetTranquilityLaneContainer())
         return "TRANQUILITY"
     if (IsLullabyRodText(ROD) && IsMetronomeActive())
         return "LULLABY"
@@ -859,6 +859,9 @@ ResetTerminusBetweenStages() {
 
     ReleaseAllFishingMouse(true)
     ClearReelContextCache()
+    global g_TerminusTranqCtrl
+    if (IsSet(g_TerminusTranqCtrl) && IsObject(g_TerminusTranqCtrl))
+        g_TerminusTranqCtrl.Reset()
     if (Macro.fishingStartedAt) {
         isStageCaught := Macro.completionReached || Macro.stageWon || (Macro.stagePeakProgress >= 99.7 && Macro.progressPercent != "" && (Macro.progressPercent + 0.0) >= 55.0) || (Macro.progressPercent != "" && (Macro.progressPercent + 0.0) >= 95.0)
         AdaptOnCatchEnd(Controller, isStageCaught)
@@ -911,19 +914,27 @@ UpdateTerminusFishingStage() {
 }
 
 UpdateTerminusSpecialPhase(active, bellonaContexts) {
-    global Macro, Controller
+    global Macro, Controller, g_TerminusTranqCtrl
 
     if (active = "BELLONA") {
         progress := Controller.GetProgressPercent(bellonaContexts)
         Macro.progressPercent := (progress = "" ? "" : Round(progress))
-    } else if (active = "TRANQUILITY") {
+        Controller.Update(bellonaContexts)
+        return
+    }
+    if (active = "TRANQUILITY") {
         progress := ReadTranquilityProgressPercent(GetTranquilityRoot())
         Macro.progressPercent := (progress = "" ? "" : Round(progress))
+        if !(Controller is TranquilityController) {
+            if (!IsSet(g_TerminusTranqCtrl) || !IsObject(g_TerminusTranqCtrl))
+                g_TerminusTranqCtrl := TranquilityController()
+            g_TerminusTranqCtrl.Update()
+        } else {
+            Controller.Update()
+        }
+        return
     }
-    if (active = "BELLONA")
-        Controller.Update(bellonaContexts)
-    else
-        Controller.Update()
+    Controller.Update()
 }
 
 UpdateBellonaPhase() {
