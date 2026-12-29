@@ -137,13 +137,32 @@ HandleSingleInstance() {
         ExitApp()
     }
 
-    ; No update running: behave like the old #SingleInstance Force and replace
-    ; any other running instance of this script.
+    ; Explicit reload/relaunch replaces the existing instance; a normal second
+    ; launch focuses the already-open StockFisch window without interrupting it.
+    isRelaunch := HasCliArg("--relaunch")
     prevDHW := A_DetectHiddenWindows
     DetectHiddenWindows(true)
+    existing := []
     for hwnd in WinGetList(A_ScriptFullPath " ahk_class AutoHotkey") {
-        if (hwnd = A_ScriptHwnd)
-            continue
+        if (hwnd != A_ScriptHwnd)
+            existing.Push(hwnd)
+    }
+    if (existing.Length > 0 && !isRelaunch) {
+        for hwnd in existing {
+            try {
+                pid := WinGetPID(hwnd)
+                guiHwnd := WinExist("StockFisch | ahk_pid " pid)
+                if (guiHwnd) {
+                    WinShow("ahk_id " guiHwnd)
+                    WinRestore("ahk_id " guiHwnd)
+                    WinActivate("ahk_id " guiHwnd)
+                }
+            }
+        }
+        DetectHiddenWindows(prevDHW)
+        ExitApp()
+    }
+    for hwnd in existing {
         try {
             pid := WinGetPID(hwnd)
             WinClose(hwnd)
@@ -379,5 +398,5 @@ ShowPendingPostUpdateDialog() {
 ; app mid-macro -- or mid-update, killing the updater. (Shipped active in
 ; v0.2.55 by accident.)
 #HotIf (ENV = "dev")
-[:: Reload()
+[:: ReloadMacro()
 #HotIf

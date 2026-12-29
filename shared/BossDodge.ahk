@@ -30,17 +30,18 @@ global BOSS_SWORD_MAX_Y := 1.5
 global BOSS_FALLBACK_GRID_STEPS := 20
 global BOSS_FALLBACK_FISH_TIEBREAK := 0.05
 global g_BossDeepLogEnabled := false
+global g_BossDeepLogBtn := 0
 
 IsBossDeepLogEnabled() {
     global g_BossDeepLogEnabled
     return g_BossDeepLogEnabled
 }
 
-ToggleBossDeepLog(btn := "") {
-    global g_BossDeepLogEnabled, APPDATA_DIR
-    g_BossDeepLogEnabled := !g_BossDeepLogEnabled
-    if (IsObject(btn) && btn.HasOwnProp("ctrl"))
-        try btn.ctrl.Value := g_BossDeepLogEnabled ? "Deep Log: ON" : "Deep Log: OFF"
+SetBossDeepLogEnabled(enabled) {
+    global g_BossDeepLogEnabled, g_BossDeepLogBtn, APPDATA_DIR
+    g_BossDeepLogEnabled := enabled ? true : false
+    if (IsObject(g_BossDeepLogBtn) && g_BossDeepLogBtn.HasOwnProp("ctrl"))
+        try g_BossDeepLogBtn.ctrl.Value := g_BossDeepLogEnabled ? "Deep Log: ON" : "Deep Log: OFF"
     if (g_BossDeepLogEnabled) {
         try {
             dir := APPDATA_DIR "\rod-data"
@@ -52,6 +53,13 @@ ToggleBossDeepLog(btn := "") {
     } else {
         SetTimer(PollBossDeepLogStandalone, 0)
     }
+}
+
+ToggleBossDeepLog(btn := "") {
+    global g_BossDeepLogEnabled, g_BossDeepLogBtn
+    if (IsObject(btn))
+        g_BossDeepLogBtn := btn
+    SetBossDeepLogEnabled(!g_BossDeepLogEnabled)
 }
 
 PollBossDeepLogStandalone() {

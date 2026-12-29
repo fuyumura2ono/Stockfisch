@@ -47,6 +47,12 @@ StartMacro() {
         return
     }
 
+    if (IsBossDeepLogEnabled()) {
+        ans := MsgBox("Deep Log is ON (this can cause game lag while fishing).`n`nKeep Deep Log ON? Choose No to turn it off and start normally.", "StockFisch", "YesNo Icon! 0x40000")
+        if (ans = "No")
+            SetBossDeepLogEnabled(false)
+    }
+
     if (IsNoMemoryModeEnabled()) {
         if (!GetNoMemRobloxHwnd()) {
             MsgBox("Roblox window not found. Open Roblox first to fish in No-Memory Mode.", "Roblox Not Found")
@@ -195,7 +201,8 @@ EnsureRobloxForegroundCursor() {
 }
 
 ReloadMacro() {
-    Reload()
+    Run('"' A_AhkPath '" "' A_ScriptFullPath '" --relaunch')
+    ExitApp()
 }
 
 StopAppraisingHotkey() {
