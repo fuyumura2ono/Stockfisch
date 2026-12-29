@@ -308,8 +308,7 @@ PixelEnsureReelGeometry(cw, ch) {
         g_PixelVision.scale := 0.75
         g_PixelVision.cy := 869.0
     } else {
-        ; Vertical UI elements scale with window height (REF_H = 1377); track width scales with width.
-        g_PixelVision.scale := ch / REF_H
+        g_PixelVision.scale := Min(cw / REF_W, ch / REF_H)
         g_PixelVision.cy := 0.8565 * ch
     }
 }
@@ -318,6 +317,7 @@ PixelEnsureReelGeometry(cw, ch) {
 PixelReadReel(hwnd := 0) {
     global g_PixelVision
     static TRACK_W := 1036.0
+    static STRIP_H := 200.0
 
     rect := GetNoMemRobloxClientRect(hwnd)
     if (!rect)
@@ -327,12 +327,9 @@ PixelReadReel(hwnd := 0) {
     s := g_PixelVision.scale
     cy := g_PixelVision.cy + g_PixelVision.cyOffset
 
-    ; Use Benz's exact 150px reference strip height so PixelReadProgressBar aligns at the bottom edge.
-    stripH := 150.0
-    ; Fisch's dark reel track spans 1036/2560 (~40.47%) of window width, centered horizontally.
-    bw := Max(120, Round(rect.w * (1036.0 / 2560.0)))
-    bh := Max(48, Round(stripH * s))
-    bx := Max(0, Round((rect.w - bw) / 2.0))
+    bw := Max(120, Round(TRACK_W * s))
+    bh := Max(48, Round(STRIP_H * s))
+    bx := Max(0, Round(rect.w / 2.0 - bw / 2.0))
     by := Max(0, Round(cy - bh / 2.0))
     if (bx + bw > rect.w)
         bw := rect.w - bx
@@ -384,7 +381,7 @@ PixelReadReel(hwnd := 0) {
         if (!stripOk && !g_PixelVision.stripSeen)
             return 0
         g_PixelVision.lastFishPx := fishPx
-        prog := PixelReadProgressBar(pBits, bw, bh, s)
+        prog := PixelReadProgressBar(pBits, bw, bh, yMid, s)
         out := {
             fishPos: Max(0.0, Min(1.0, fishPx / bw)),
             hasBar: false,
@@ -421,7 +418,7 @@ PixelReadReel(hwnd := 0) {
     if (isWhite && barRes.HasOwnProp("cyShift") && Abs(barRes.cyShift) <= 18.0 * s)
         g_PixelVision.cyOffset := Max(-42.0 * s, Min(42.0 * s, g_PixelVision.cyOffset + barRes.cyShift * 0.35))
 
-    prog := PixelReadProgressBar(pBits, bw, bh, s)
+    prog := PixelReadProgressBar(pBits, bw, bh, yMid, s)
     sure := isWhite && (fishPx > barLeft && fishPx < barRight) && (stripOk || g_PixelVision.stripSeen)
 
     out := {
@@ -823,10 +820,8 @@ PixelFindLongestMergedRun(xs, flags, stepX, maxGapPx, minWidthPx) {
 }
 
 ; Reads the white progress bar directly below the reel bar (0..100 or "").
-PixelReadProgressBar(pBits, bw, bh, s) {
-    if (bh < Round(140 * s))
-        return ""
-    yRow := bh - Max(1, Round(1.5 * s))
+PixelReadProgressBar(pBits, bw, bh, yMid, s) {
+    yRow := yMid + Round(73 * s)
     if (yRow < 0 || yRow >= bh)
         return ""
     x0 := Max(0, Round(bw * 0.232))
