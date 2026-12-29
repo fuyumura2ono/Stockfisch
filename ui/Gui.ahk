@@ -177,6 +177,106 @@ SaveStreamproofEnabled(val) {
     }
 }
 
+global g_NightVisionEnabled := false
+global g_NightVisionOrigRamps := Map()
+
+GetNightVisionDisplayDevices() {
+    devices := []
+    dd := Buffer(840, 0)
+    NumPut("UInt", 840, dd, 0)
+    idx := 0
+    while DllCall("user32\EnumDisplayDevicesW", "Ptr", 0, "UInt", idx, "Ptr", dd.Ptr, "UInt", 0) {
+        flags := NumGet(dd, 324, "UInt")
+        if (flags & 1) { ; DISPLAY_DEVICE_ATTACHED_TO_DESKTOP
+            devName := StrGet(dd.Ptr + 4, 32, "UTF-16")
+            if (devName != "")
+                devices.Push(devName)
+        }
+        idx += 1
+    }
+    return devices
+}
+
+SetNightVisionGamma(enable, swCtrl := 0) {
+    global g_NightVisionEnabled, g_NightVisionOrigRamps
+
+    if (!enable) {
+        RestoreNightVisionGamma()
+        return true
+    }
+
+    ramp := Buffer(1536, 0)
+    Loop 256 {
+        i := A_Index - 1
+        val := Max(0, Min(65535, Round(Sqrt(i / 255.0) * 65535.0)))
+        NumPut("UShort", val, ramp, i * 2)
+        NumPut("UShort", val, ramp, (256 + i) * 2)
+        NumPut("UShort", val, ramp, (512 + i) * 2)
+    }
+
+    applied := 0
+    devices := GetNightVisionDisplayDevices()
+    if (devices.Length = 0)
+        devices := [""]
+
+    for _, devName in devices {
+        hdc := (devName != "")
+            ? DllCall("gdi32\CreateDCW", "WStr", "DISPLAY", "WStr", devName, "Ptr", 0, "Ptr", 0, "Ptr")
+            : DllCall("user32\GetDC", "Ptr", 0, "Ptr")
+        if (!hdc)
+            continue
+        try {
+            key := (devName != "") ? devName : "__PRIMARY__"
+            if (!g_NightVisionOrigRamps.Has(key)) {
+                orig := Buffer(1536, 0)
+                if (DllCall("gdi32\GetDeviceGammaRamp", "Ptr", hdc, "Ptr", orig.Ptr))
+                    g_NightVisionOrigRamps[key] := orig
+            }
+            if (DllCall("gdi32\SetDeviceGammaRamp", "Ptr", hdc, "Ptr", ramp.Ptr))
+                applied += 1
+        } finally {
+            if (devName != "")
+                DllCall("gdi32\DeleteDC", "Ptr", hdc)
+            else
+                DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", hdc)
+        }
+    }
+
+    if (applied = 0) {
+        g_NightVisionEnabled := false
+        if (IsObject(swCtrl))
+            try swCtrl.Value := 0
+        MsgBox("Windows rejected the display gamma boost.`nIf Windows HDR is turned on in Display Settings, Windows disables gamma ramps.", "Night Vision (Gamma)", "Iconi 0x40000")
+        return false
+    }
+
+    g_NightVisionEnabled := true
+    return true
+}
+
+RestoreNightVisionGamma() {
+    global g_NightVisionEnabled, g_NightVisionOrigRamps
+    if (!g_NightVisionEnabled && g_NightVisionOrigRamps.Count = 0)
+        return
+    for key, orig in g_NightVisionOrigRamps {
+        isPrimary := (key = "__PRIMARY__")
+        hdc := isPrimary
+            ? DllCall("user32\GetDC", "Ptr", 0, "Ptr")
+            : DllCall("gdi32\CreateDCW", "WStr", "DISPLAY", "WStr", key, "Ptr", 0, "Ptr", 0, "Ptr")
+        if (!hdc)
+            continue
+        try DllCall("gdi32\SetDeviceGammaRamp", "Ptr", hdc, "Ptr", orig.Ptr)
+        finally {
+            if (isPrimary)
+                DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", hdc)
+            else
+                DllCall("gdi32\DeleteDC", "Ptr", hdc)
+        }
+    }
+    g_NightVisionOrigRamps := Map()
+    g_NightVisionEnabled := false
+}
+
 RegisterMemOnlyControl(ctrl, featureName) {
     global g_MemOnlyControls
     if (!IsSet(g_MemOnlyControls) || !IsObject(g_MemOnlyControls))
@@ -935,9 +1035,14 @@ BuildSettingsTab(mg, pal, MainTab) {
     checkUpdBtn := button(mg, "Check", 403, 599, {w: 73, h: 22, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     checkUpdBtn.OnEvent("Click", (*) => CheckForUpdatesManually())
 
-    mg.AddText("x26 y631 w240 h18 c" pal.text " +Background" pal.surface, "Streamproof (Hide from Capture)").SetFont("s9")
-    streamproofSw := MaterialSwitch(mg, 432, 630, IsStreamproofEnabled(), pal.surface, pal)
+    mg.AddText("x26 y631 w104 h18 c" pal.text " +Background" pal.surface, "Streamproof").SetFont("s9")
+    streamproofSw := MaterialSwitch(mg, 144, 630, IsStreamproofEnabled(), pal.surface, pal)
     streamproofSw.OnEvent("Click", (ctrl, *) => SaveStreamproofEnabled(ctrl.Value))
+
+    mg.AddText("x216 y631 w180 h18 c" pal.text " +Background" pal.surface, "Night Vision (Gamma)").SetFont("s9")
+    AddHelpBadge(mg, 402, 631, "Night Vision (Gamma)", "External Windows display gamma boost (zero Roblox memory writes). Brightens dark underwater/night areas and auto-restores normal gamma on toggle off or exit.", pal)
+    nightVisionSw := MaterialSwitch(mg, 432, 630, 0, pal.surface, pal)
+    nightVisionSw.OnEvent("Click", (ctrl, *) => SetNightVisionGamma(ctrl.Value, ctrl))
 
     ThemeDDL.OnEvent("Change", (*) => ApplyThemePreset(ThemeDDL, builtInThemes, appearanceFields, pal))
     OpacityDDL.OnEvent("Change", (ctrl, *) => ApplyLiveOpacity(mg, ctrl))

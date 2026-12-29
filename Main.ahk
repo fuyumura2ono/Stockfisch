@@ -108,6 +108,7 @@ ReleaseInputsOnExit(reason, code) {
     try StopHarpoonSpearWatcher()
     try FlushTerminusDeepLog()
     try CleanupPixelVisionGdi()
+    try RestoreNightVisionGamma()
 }
 
 HandleSingleInstance()
