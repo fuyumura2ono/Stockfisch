@@ -25,6 +25,8 @@ global g_PixelVision := {
     barWidthPx: 0.0,
     lastLeftPx: -1.0,
     lastFishPx: -1.0,
+    smoothFish: -1.0,
+    smoothBar: -1.0,
     stripSeen: false,
     detectStreak: 0,
     castMeterX: -1,
@@ -133,6 +135,8 @@ PixelVisionResetCatch() {
     g_PixelVision.barWidthPx := 0.0
     g_PixelVision.lastLeftPx := -1.0
     g_PixelVision.lastFishPx := -1.0
+    g_PixelVision.smoothFish := -1.0
+    g_PixelVision.smoothBar := -1.0
     g_PixelVision.stripSeen := false
     g_PixelVision.detectStreak := 0
     g_PixelVision.bfPrevSlashX := -1.0
@@ -659,7 +663,7 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         }
     }
 
-    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(20 * s), Max(8, Round(0.015 * bw)))
+    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(28 * s), Max(8, Round(0.015 * bw)))
     if (!IsObject(best))
         return 0
 
@@ -686,10 +690,10 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         return 0
 
     w := best.right - best.left
-    if (g_PixelVision.barWidthPx > 0 && Abs(w - g_PixelVision.barWidthPx) < 16 * s) {
-        if (Abs(fishPx - best.right) < 16 * s)
+    if (g_PixelVision.barWidthPx > 0 && w < g_PixelVision.barWidthPx * 0.85) {
+        if (Abs(fishPx - best.right) < 22 * s)
             best.right := Min(bw, best.left + g_PixelVision.barWidthPx)
-        else if (Abs(fishPx - best.left) < 16 * s)
+        else if (Abs(fishPx - best.left) < 22 * s)
             best.left := Max(0, best.right - g_PixelVision.barWidthPx)
     }
     best.cyShift := ((firstY + lastY) / 2.0) - yMid
@@ -1726,36 +1730,60 @@ UpdateNoMemFishingPhase(hwnd) {
             }
         }
 
-        targetPos := r.fishPos
+        rawFish := r.fishPos
+        rawBar := r.barPos
+        ; Reject single-frame bar-split teleports and gently damp ±2px quantization jitter
+        ; so a stationary fish never triggers fake derivative/prediction velocity spikes.
+        if (g_PixelVision.smoothFish < 0) {
+            g_PixelVision.smoothFish := rawFish
+        } else {
+            df := rawFish - g_PixelVision.smoothFish
+            g_PixelVision.smoothFish += df * (Abs(df) < 0.007 ? 0.22 : 0.85)
+        }
+        if (g_PixelVision.smoothBar < 0) {
+            g_PixelVision.smoothBar := rawBar
+        } else {
+            db := rawBar - g_PixelVision.smoothBar
+            if (Abs(db) <= 0.12)
+                g_PixelVision.smoothBar += db * (Abs(db) < 0.005 ? 0.35 : 0.85)
+        }
+
+        targetPos := g_PixelVision.smoothFish
+        barPos := g_PixelVision.smoothBar
         disableHedge := false
         rodMode := GetNoMemPref("nomem_rod_mode", "Auto")
         if (rodMode = "Black Fairy" && IsObject(g_PixelVision.scanRect)) {
             PixelPollBlackFairy(g_PixelVision.scanRect)
         } else if (rodMode = "Falling Targets" && IsObject(g_PixelVision.scanRect)) {
-            fallX := PixelPollFallingTarget(g_PixelVision.scanRect, r.fishPos)
+            fallX := PixelPollFallingTarget(g_PixelVision.scanRect, targetPos)
             if (fallX != "") {
                 targetPos := fallX
                 disableHedge := true
             }
         }
 
-        motion := ComputeScaledControllerMotion(Controller, r.barPos, targetPos, targetPos)
+        motion := ComputeScaledControllerMotion(Controller, barPos, targetPos, targetPos)
         ap := BuildManualControlParams()
         ap.barWidth := r.barWidth
-        UpdateLiveBarAccel(Controller, r.barPos, motion.barAccel, motion.dtScale, r.barWidth)
-        ApplyFishingPwmControl(Controller, targetPos - r.barPos, motion.fishVel, motion.barVel, r.barPos, ap, motion.brakeBarVel)
+        UpdateLiveBarAccel(Controller, barPos, motion.barAccel, motion.dtScale, r.barWidth)
+        ApplyFishingPwmControl(Controller, targetPos - barPos, motion.fishVel, motion.barVel, barPos, ap, motion.brakeBarVel)
         g_PixelVision.scanHeld := Macro.isHolding
         return
     }
 
-    ReleaseMouse()
-    Controller.Reset()
-    g_PixelVision.scanHeld := false
-
     if (!Macro.fishingLostAt)
         Macro.fishingLostAt := A_TickCount
 
-    if ((A_TickCount - Macro.fishingLostAt) >= Macro.fishingEndGraceMs) {
+    lostMs := A_TickCount - Macro.fishingLostAt
+    ; Ignore 1-2 tick pixel blips (water splash/glow) without dropping LButton or wiping controller velocity.
+    if (lostMs < 75)
+        return
+
+    ReleaseMouse(true)
+    Controller.Reset()
+    g_PixelVision.scanHeld := false
+
+    if (lostMs >= 180) {
         if (!Macro.completionReached && Macro.progressPercent != "" && (Macro.progressPercent + 0.0) >= 85.0)
             Macro.completionReached := true
         ResolveFishingOutcome()
