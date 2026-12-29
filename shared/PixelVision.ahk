@@ -318,7 +318,6 @@ PixelEnsureReelGeometry(cw, ch) {
 PixelReadReel(hwnd := 0) {
     global g_PixelVision
     static TRACK_W := 1036.0
-    static STRIP_H := 200.0
 
     rect := GetNoMemRobloxClientRect(hwnd)
     if (!rect)
@@ -328,9 +327,11 @@ PixelReadReel(hwnd := 0) {
     s := g_PixelVision.scale
     cy := g_PixelVision.cy + g_PixelVision.cyOffset
 
+    ; Use Benz's exact 150px reference strip height so PixelReadProgressBar aligns at the bottom edge.
+    stripH := 150.0
     ; Fisch's dark reel track spans 1036/2560 (~40.47%) of window width, centered horizontally.
     bw := Max(120, Round(rect.w * (1036.0 / 2560.0)))
-    bh := Max(48, Round(STRIP_H * s))
+    bh := Max(48, Round(stripH * s))
     bx := Max(0, Round((rect.w - bw) / 2.0))
     by := Max(0, Round(cy - bh / 2.0))
     if (bx + bw > rect.w)
@@ -1622,6 +1623,8 @@ EnterNoMemFishingPhase(hwnd := 0) {
     if (GetNoMemPref("nomem_shake_mode", "UI Nav (Enter)") = "Pixel Click (Blue Ring)")
         NoMemRestMouse(GetNoMemRobloxClientRect(hwnd))
     Macro.phase := "FISHING"
+    ; Run MacroLoop at 10ms while No-Mem reeling so Smith predictor gets ~80+ Hz samples.
+    SetTimer(MacroLoop, 10)
 }
 
 UpdateNoMemShakePhase(hwnd) {
@@ -1719,8 +1722,8 @@ UpdateNoMemFishingPhase(hwnd) {
         }
 
         if (!IsObject(g_PixelVision.benzCtrl)) {
-            latSec := Max(0.015, Min(0.120, (GetNoMemPref("nomem_latency_ms", 45) + 0) / 1000.0))
-            g_PixelVision.benzCtrl := BenzNoMemController(latSec, 1.1)
+            latSec := Max(0.015, Min(0.090, (GetNoMemPref("nomem_latency_ms", 30) + 0) / 1000.0))
+            g_PixelVision.benzCtrl := BenzNoMemController(latSec, 2.2)
         }
         tSec := A_TickCount / 1000.0
         wantHold := r.hasBar
@@ -1792,13 +1795,13 @@ BenzSlope(samples) {
 }
 
 class BenzNoMemController {
-    BRAKE  := 0.65
-    HEDGE  := 0.45
-    WIN    := 1.6
-    LAG    := 1.0
-    FOLLOW := 0.5
+    BRAKE  := 0.78
+    HEDGE  := 0.18
+    WIN    := 1.5
+    LAG    := 0.5
+    FOLLOW := 0.70
 
-    __New(latency := 0.045, accel := 1.1) {
+    __New(latency := 0.030, accel := 2.2) {
         this.latency := latency
         this.accel := accel
         this.Reset()
@@ -1935,7 +1938,7 @@ class BenzNoMemController {
             if ((t - p.t) < 0.15)
                 w.Push(p)
         }
-        if (w.Length < 7 || (t - this.lastLearn) < 0.05 || (w[w.Length].t - w[1].t) < 0.09)
+        if (w.Length < 5 || (t - this.lastLearn) < 0.05 || (w[w.Length].t - w[1].t) < 0.07)
             return
         for p in w {
             if ((p.x - half) < 0.02 || (p.x + half) > 0.98)

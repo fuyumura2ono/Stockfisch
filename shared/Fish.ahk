@@ -527,7 +527,7 @@ StartMacroCycle() {
 }
 
 StopMacroCycle(nextPhase := "OFF") {
-    global Macro, Controller
+    global Macro, Controller, MAIN
 
     finalProgress := Macro.progressPercent
     if (!IsNoMemoryModeEnabled()) {
@@ -545,8 +545,10 @@ StopMacroCycle(nextPhase := "OFF") {
     ; phase left that would ever release it.
     ReleaseAllFishingMouse(true)
     Controller.Reset()
-    if (IsNoMemoryModeEnabled())
+    if (IsNoMemoryModeEnabled()) {
         PixelVisionResetCatch()
+        SetTimer(MacroLoop, MAIN["update_rate"])
+    }
     FlushTerminusDeepLog()
 
     Macro.powerPercent := ""
