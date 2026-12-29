@@ -101,7 +101,7 @@ GetAllRobloxPIDs() {
             loop {
                 if (StrLower(StrGet(pe.Ptr + 44, 260, "UTF-16")) = target) {
                     pid := NumGet(pe, 8, "UInt")
-                    if (pid && !seen.Has(pid)) {
+                    if (pid && !seen.Has(pid) && IsSameWindowsSession(pid)) {
                         seen[pid] := true
                         pids.Push(pid)
                     }
