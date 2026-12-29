@@ -298,19 +298,17 @@ PixelEnsureReelGeometry(cw, ch) {
     g_PixelVision.castMeterX := -1
     g_PixelVision.castMeterFound := false
 
-    if (cw = 2560 && ch = 1377) {
-        g_PixelVision.scale := 1.0
+    ; Fisch's reel bar scales horizontally with viewport width (including 21:9 ultrawide),
+    ; while its vertical anchor stays at ~85.65% of viewport height.
+    g_PixelVision.scale := Max(0.35, cw / REF_W)
+    if (cw = 2560 && ch = 1377)
         g_PixelVision.cy := 1181.0
-    } else if (cw = 1920 && ch = 1080) {
-        g_PixelVision.scale := 0.75
+    else if (cw = 1920 && ch = 1080)
         g_PixelVision.cy := 924.5
-    } else if (cw = 1920 && ch = 1017) {
-        g_PixelVision.scale := 0.75
+    else if (cw = 1920 && ch = 1017)
         g_PixelVision.cy := 869.0
-    } else {
-        g_PixelVision.scale := Min(cw / REF_W, ch / REF_H)
+    else
         g_PixelVision.cy := 0.8565 * ch
-    }
 }
 
 ; Reads the Fisch reel bar directly from screen pixels.
@@ -372,8 +370,11 @@ PixelReadReel(hwnd := 0) {
 
     barRes := PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx)
     isWhite := IsObject(barRes)
-    if (!isWhite)
+    isRed := false
+    if (!isWhite) {
         barRes := PixelFindRedBar(pBits, bw, bh, yMid, s, stepX, fishPx)
+        isRed := IsObject(barRes)
+    }
     if (!IsObject(barRes) && stripOk)
         barRes := PixelFindLipBar(pBits, bw, bh, yMid, s, stepX, fishPx)
 
@@ -409,10 +410,10 @@ PixelReadReel(hwnd := 0) {
 
     g_PixelVision.lastFishPx := fishPx
     g_PixelVision.lastLeftPx := barLeft
-    ; Allow Krampus Kraken chain shrink or rod growth to adapt smoothly.
-    if (isWhite && barLeft > 4 && barRight < bw - 4)
+    ; Allow Krampus Kraken chain shrink or rod growth to adapt smoothly from verified bar reads.
+    if ((isWhite || isRed) && barLeft > 4 && barRight < bw - 4)
         g_PixelVision.barWidthPx := (g_PixelVision.barWidthPx > 0) ? (g_PixelVision.barWidthPx * 0.70 + barW * 0.30) : barW
-    else if (g_PixelVision.barWidthPx <= 0 || Abs(barW - g_PixelVision.barWidthPx) > 0.25 * bw)
+    else if (g_PixelVision.barWidthPx <= 0 && (isWhite || isRed))
         g_PixelVision.barWidthPx := barW
 
     if (isWhite && barRes.HasOwnProp("cyShift") && Abs(barRes.cyShift) <= 18.0 * s)
@@ -660,7 +661,7 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
             addr := pBits + ro + xo
             b := NumGet(addr, 0, "UChar"), g := NumGet(addr, 1, "UChar"), r := NumGet(addr, 2, "UChar")
             mn := Min(b, g, r)
-            if (mn > 206 && (Max(b, g, r) - mn) < 26)
+            if (mn > 192 && (Max(b, g, r) - mn) < 32)
                 wCnt += 1
         }
         xs.Push(x)
@@ -681,7 +682,7 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         }
     }
 
-    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(28 * s), Max(8, Round(0.015 * bw)))
+    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(36 * s), Max(8, Round(0.015 * bw)))
     if (!IsObject(best))
         return 0
 
@@ -689,22 +690,52 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
     if (Abs(cx - fishPx) < 12 * s)
         cx := (best.right - fishPx > fishPx - best.left) ? Round(best.right - 6 * s) : Round(best.left + 6 * s)
     cx := Max(0, Min(bw - 1, cx))
+    ; Walk vertically outward from yMid (capped to +-42*s) so the white progress bar below
+    ; (+73*s) or white HUD text/avatar above never inflates hSpan and rejects a real white bar.
+    yMin := Max(0, yMid - Round(42 * s))
+    yMax := Min(bh - 1, yMid + Round(42 * s))
+    maxGap := Max(4, Round(6 * s))
     firstY := -1, lastY := -1, wRows := 0
-    y := 0
-    while (y < bh) {
+    gap := 0
+    y := yMid
+    while (y >= yMin) {
         addr := pBits + y * stride + cx * 4
         b := NumGet(addr, 0, "UChar"), g := NumGet(addr, 1, "UChar"), r := NumGet(addr, 2, "UChar")
         mn := Min(b, g, r)
-        if (mn > 206 && (Max(b, g, r) - mn) < 26) {
+        if (mn > 192 && (Max(b, g, r) - mn) < 32) {
+            firstY := y
+            if (lastY < 0)
+                lastY := y
+            wRows += 1
+            gap := 0
+        } else {
+            gap += 1
+            if (firstY >= 0 && gap > maxGap)
+                break
+        }
+        y -= 1
+    }
+    gap := 0
+    y := yMid + 1
+    while (y <= yMax) {
+        addr := pBits + y * stride + cx * 4
+        b := NumGet(addr, 0, "UChar"), g := NumGet(addr, 1, "UChar"), r := NumGet(addr, 2, "UChar")
+        mn := Min(b, g, r)
+        if (mn > 192 && (Max(b, g, r) - mn) < 32) {
             if (firstY < 0)
                 firstY := y
             lastY := y
             wRows += 1
+            gap := 0
+        } else {
+            gap += 1
+            if (lastY >= 0 && gap > maxGap)
+                break
         }
         y += 1
     }
     hSpan := (firstY >= 0) ? (lastY - firstY + 1) : 0
-    if (hSpan < 24 * s || hSpan > 80 * s || wRows < 18 * s)
+    if (hSpan < 24 * s || hSpan > 78 * s || wRows < 18 * s)
         return 0
 
     w := best.right - best.left
@@ -741,7 +772,7 @@ PixelFindRedBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         for _, ro in rows {
             addr := pBits + ro + xo
             b := NumGet(addr, 0, "UChar"), g := NumGet(addr, 1, "UChar"), r := NumGet(addr, 2, "UChar")
-            if (r > 45 && r < 160 && (r - Max(b, g)) > 11)
+            if (r > 55 && r < 210 && (r - Max(b, g)) >= 8 && (r - Min(b, g)) >= 14)
                 rCnt += 1
         }
         xs.Push(x)
@@ -749,19 +780,20 @@ PixelFindRedBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         x += stepX
     }
 
-    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(36 * s), Max(12, Round(0.025 * bw)))
+    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(44 * s), Max(12, Round(0.025 * bw)))
     if (!IsObject(best))
         return 0
     w := best.right - best.left
     if (w > 0.85 * bw)
         return 0
-    if (g_PixelVision.barWidthPx > 0 && Abs(w - g_PixelVision.barWidthPx) > 0.14 * bw)
+    if (g_PixelVision.barWidthPx > 0 && Abs(w - g_PixelVision.barWidthPx) > 0.22 * bw)
         return 0
     return best
 }
 
 ; Tier 3: Universal lip-contrast bar for colorful/gradient/glowing rods (Benz AnyReader._lip_bar).
 PixelFindLipBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
+    global g_PixelVision
     stride := bw * 4
     yLipT := yMid - Round(24 * s), yOutT := yMid - Round(31 * s)
     yLipB := yMid + Round(24 * s), yOutB := yMid + Round(31 * s)
@@ -823,6 +855,26 @@ PixelFindLipBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
     rightPx := xs[bestR] + stepX
     w := rightPx - leftPx
     if (w < 0.05 * bw || w > 0.88 * bw)
+        return 0
+    if (g_PixelVision.barWidthPx > 0 && Abs(w - g_PixelVision.barWidthPx) > 0.22 * bw)
+        return 0
+    ; Reject empty dark track false-positives (dark neutral interior at yMid).
+    oMid := yMid * stride
+    darkCnt := 0, chkCnt := 0
+    sx := leftPx + Max(2, Round(w * 0.15))
+    sxEnd := rightPx - Max(2, Round(w * 0.15))
+    sStep := Max(2, Round((sxEnd - sx) / 8.0))
+    while (sx <= sxEnd) {
+        if (Abs(sx - fishPx) > 10 * s) {
+            pm := pBits + oMid + sx * 4
+            mb := NumGet(pm, 0, "UChar"), mg := NumGet(pm, 1, "UChar"), mr := NumGet(pm, 2, "UChar")
+            if (Max(mb, mg, mr) < 58 && (Max(mb, mg, mr) - Min(mb, mg, mr)) < 16)
+                darkCnt += 1
+            chkCnt += 1
+        }
+        sx += sStep
+    }
+    if (chkCnt >= 3 && (darkCnt / chkCnt) >= 0.70)
         return 0
     return { left: leftPx, right: rightPx }
 }
@@ -1659,6 +1711,7 @@ EnterNoMemFishingPhase(hwnd := 0) {
     Controller.Reset()
     if (GetNoMemPref("nomem_shake_mode", "UI Nav (Enter)") = "Pixel Click (Blue Ring)")
         NoMemRestMouse(GetNoMemRobloxClientRect(hwnd))
+    g_PixelVision.scanHeld := false
     Macro.phase := "FISHING"
     ; Run MacroLoop at 10ms while No-Mem reeling so Smith predictor gets ~80+ Hz samples.
     SetTimer(MacroLoop, 10)
