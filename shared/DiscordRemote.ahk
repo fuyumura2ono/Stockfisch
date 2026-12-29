@@ -555,7 +555,7 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
     matchedName := ""
 
     try {
-        searchBox := FindEquipmentBagSearchBox(rodGui.root)
+        searchBox := FindEquipmentBagSearchBox(rodGui.root, rodGui.scrollFrame)
         if (searchBox) {
             ClickGuiObject(searchBox)
             focusDeadline := A_TickCount + 1200
@@ -692,10 +692,14 @@ FindEquipmentBagRodGui() {
     return 0
 }
 
-FindEquipmentBagSearchBox(root) {
+FindEquipmentBagSearchBox(root, rodSf := 0) {
     if (!root)
         return 0
+    sfBounds := rodSf ? ReadGuiBounds(rodSf) : 0
+    best := 0
+    bestX := 999999
     fallback := 0
+    fallbackX := 999999
     stack := [root]
     visited := 0
     while (stack.Length && visited < 8000) {
@@ -705,11 +709,32 @@ FindEquipmentBagSearchBox(root) {
         if (cls = "TextBox") {
             if (!ReadGuiObjectVisible(n))
                 continue
-            nm := StrLower(ReadInstanceName(n))
-            if (InStr(nm, "search"))
-                return n
-            if (!fallback)
+            ; Skip right-panel search boxes (Baits / Bobbers / Lanterns / Accessories).
+            p1 := ReadParent(n)
+            p2 := p1 ? ReadParent(p1) : 0
+            p3 := p2 ? ReadParent(p2) : 0
+            anc := StrLower(ReadInstanceName(n) "/" (p1 ? ReadInstanceName(p1) : "") "/" (p2 ? ReadInstanceName(p2) : "") "/" (p3 ? ReadInstanceName(p3) : ""))
+            if (RegExMatch(anc, "(bait|bobber|lantern|accessor|skin|crate)"))
+                continue
+            b := ReadGuiBounds(n)
+            if (!b || b.w < 20 || b.h < 10)
+                continue
+            cx := b.x + b.w / 2
+            if (sfBounds) {
+                if (cx > (sfBounds.x + sfBounds.w + 20))
+                    continue
+                if (cx >= (sfBounds.x - 20) && cx <= (sfBounds.x + sfBounds.w + 20)) {
+                    if (b.x < bestX) {
+                        best := n
+                        bestX := b.x
+                    }
+                    continue
+                }
+            }
+            if (b.x < fallbackX) {
                 fallback := n
+                fallbackX := b.x
+            }
             continue
         }
         if (cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton" || cls = "ScreenGui") {
@@ -719,7 +744,7 @@ FindEquipmentBagSearchBox(root) {
                 stack.Push(ch)
         }
     }
-    return fallback
+    return best ? best : fallback
 }
 
 FindMatchingRodNode(sf, queryLow) {
