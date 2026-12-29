@@ -565,21 +565,40 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
     try {
         searchBox := PickRodSearchBox(rodGui)
         diagInfo := "boxes=" rodGui.textBoxes.Length " picked=" (searchBox ? 1 : 0) " sf=" (rodGui.scrollFrame ? 1 : 0)
+        focusedBox := 0
         if (searchBox) {
             ClickGuiObject(searchBox)
-            focusDeadline := A_TickCount + 1200
-            while (A_TickCount < focusDeadline && GetFocusedTextBox() != searchBox)
+            focusDeadline := A_TickCount + 900
+            while (A_TickCount < focusDeadline && !GetFocusedTextBox())
                 Sleep(60)
-            if (GetFocusedTextBox() = searchBox) {
-                SendInput("^a{Backspace}")
-                Sleep(80)
-                SendText(query)
-                Sleep(450)
-                SendInput("{Enter}")
-                Sleep(250)
-            } else {
-                diagInfo .= " nofocus"
+            focusedBox := GetFocusedTextBox()
+        }
+        ; Fallback: click the "Search Rods.." box in the Fishing Rods header bar directly by geometry.
+        if (!focusedBox && rodGui.scrollFrame) {
+            sfb := ReadGuiBounds(rodGui.scrollFrame)
+            if (sfb && sfb.w > 100) {
+                gx := sfb.x + sfb.w * 0.82
+                gy := (rodGui.headerBounds) ? (rodGui.headerBounds.y + rodGui.headerBounds.h / 2) : (sfb.y - 22)
+                pt := GuiToScreen(gx, gy)
+                if (pt) {
+                    ReliableScreenClick(pt[1], pt[2])
+                    diagInfo .= " geoClick"
+                    focusDeadline := A_TickCount + 1000
+                    while (A_TickCount < focusDeadline && !GetFocusedTextBox())
+                        Sleep(60)
+                    focusedBox := GetFocusedTextBox()
+                }
             }
+        }
+        if (focusedBox) {
+            SendInput("^a{Backspace}")
+            Sleep(80)
+            SendText(query)
+            Sleep(500)
+            SendInput("{Enter}")
+            Sleep(250)
+        } else {
+            diagInfo .= " nofocus"
         }
 
         ; Re-locate the scrolling rod list after filtering.
@@ -672,12 +691,19 @@ FindEquipmentBagRodGui() {
         isRodGui := false
         rodLists := []
         textBoxes := []
+        searchLabelNode := 0
+        headerBounds := 0
         stack := [top]
         visited := 0
         while (stack.Length && visited < 25000) {
             node := stack.Pop()
             visited += 1
             cls := ReadClassName(node)
+            if (cls = "Folder") {
+                for ch in ReadChildren(node)
+                    stack.Push(ch)
+                continue
+            }
             if (cls != "ScreenGui" && !ReadGuiObjectVisible(node))
                 continue
             if (cls = "TextBox") {
@@ -685,14 +711,23 @@ FindEquipmentBagRodGui() {
                 if (b && b.w >= 20 && b.h >= 10)
                     textBoxes.Push({ node: node, b: b, name: StrLower(ReadInstanceName(node)) })
                 txt := Trim(ReadGuiText(node))
-                if (InStr(txt, "Search Rods"))
+                if (InStr(txt, "Search Rods")) {
                     isRodGui := true
+                    searchLabelNode := node
+                }
                 continue
             }
             if (cls = "TextLabel" || cls = "TextButton") {
                 txt := Trim(ReadGuiText(node))
-                if (InStr(txt, "Fishing Rods") || InStr(txt, "Search Rods"))
+                if (InStr(txt, "Fishing Rods")) {
                     isRodGui := true
+                    if (!headerBounds)
+                        headerBounds := ReadGuiBounds(node)
+                }
+                if (InStr(txt, "Search Rods")) {
+                    isRodGui := true
+                    searchLabelNode := node
+                }
                 for ch in ReadChildren(node)
                     stack.Push(ch)
                 continue
@@ -719,14 +754,18 @@ FindEquipmentBagRodGui() {
                     bestSf := sf
                 }
             }
-            return { root: top, scrollFrame: bestSf, textBoxes: textBoxes }
+            return { root: top, scrollFrame: bestSf, textBoxes: textBoxes, searchLabel: searchLabelNode, headerBounds: headerBounds }
         }
     }
     return 0
 }
 
 PickRodSearchBox(rodGui) {
-    if (!rodGui || !rodGui.textBoxes.Length)
+    if (!rodGui)
+        return 0
+    if (rodGui.HasOwnProp("searchLabel") && rodGui.searchLabel)
+        return rodGui.searchLabel
+    if (!rodGui.textBoxes.Length)
         return 0
     sfBounds := rodGui.scrollFrame ? ReadGuiBounds(rodGui.scrollFrame) : 0
     best := 0
