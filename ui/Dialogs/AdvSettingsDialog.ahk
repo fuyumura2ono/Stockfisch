@@ -39,6 +39,7 @@ GetAdvSettingsGui() {
     button.DefaultTextColor := "0x" pal.text
     button.DefaultBg := "0x" pal.accent
 
+    advFocusSink := InstallSafeFocusGuard(mg)
     MainTab := MaterialTabs(mg, 12, 8, 400, ["Macro", "Sov"], pal)
 
     MainTab.UseTab(1)
@@ -270,5 +271,6 @@ GetAdvSettingsGui() {
     mg.Show(GuiShowOpts)
     ApplyGuiOpacity(mg, opacityPct, pal)
     MainTab.Choose(1)
+    ClearGuiInputFocus(mg, advFocusSink, true)
     hwnd := mg.Hwnd
 }

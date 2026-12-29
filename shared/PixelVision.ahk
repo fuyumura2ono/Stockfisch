@@ -1778,6 +1778,7 @@ OpenNoMemSettingsDialog(*) {
     g.BackColor := "0x" pal.bg
     g.SetFont("s9", "Segoe UI")
     ApplyMaterialWindowChrome(g, pal)
+    noMemFocusSink := InstallSafeFocusGuard(g)
 
     ; Card 1: Casting & Speed
     MaterialCard(g, 12, 10, 416, 152, "Casting & Speed", pal)
@@ -1866,6 +1867,7 @@ OpenNoMemSettingsDialog(*) {
 
     ApplyMaterialControlThemes(g, pal)
     g.Show("w440 h468")
+    ClearGuiInputFocus(g, noMemFocusSink, true)
     ApplyStreamproofToHwnd(g.Hwnd)
     NoMemSettingsGui := g
 }

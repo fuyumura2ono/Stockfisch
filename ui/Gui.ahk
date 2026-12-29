@@ -55,6 +55,7 @@ GetGui() {
         }
     }
 
+    global g_MainFocusSink := InstallSafeFocusGuard(mg)
     HeaderBar := MaterialHeader(mg, 12, 8, 480, "StockFisch", FULL_VER, pal)
     fitTab := (ctrl, *) => FitMainTab(mg, ctrl)
     MainTab := MaterialTabs(mg, 12, 52, 480, ["Home", "Appraise", "More", "Webhook", "Settings", "Changes", "Credits"], pal, fitTab, [54, 77, 54, 72, 77, 69, 69])
@@ -91,11 +92,9 @@ GetGui() {
 }
 
 ClearInputFocus(guiObj) {
-    try DllCall("SetFocus", "Ptr", guiObj.Hwnd)
-    for ctrl in guiObj {
-        if (ctrl is Gui.Edit)
-            try SendMessage(0x00B1, -1, 0, , "ahk_id " ctrl.Hwnd)
-    }
+    global g_MainFocusSink
+    sink := (IsSet(g_MainFocusSink) && IsObject(g_MainFocusSink)) ? g_MainFocusSink : ""
+    ClearGuiInputFocus(guiObj, sink, true)
 }
 
 SetGuiIcons(mg, pal := "") {
@@ -117,7 +116,7 @@ FitMainTab(mg, tabs) {
     h := heights[tabs.Value]
     if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
         try g_ThemeBgPic.Move(0, 0, 504, h)
-    mg.Show("w504 h" h)
+    mg.Show("NoActivate w504 h" h)
     ClearInputFocus(mg)
 }
 
@@ -128,7 +127,7 @@ ApplyCompactMode(running) {
     if (!APPEARANCE.Has("compact_while_running") || !APPEARANCE["compact_while_running"])
         return
     if (running) {
-        try g_MainTab.Choose(1)
+        try g_MainTab.Choose(1, false)
         if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
             try g_ThemeBgPic.Move(0, 0, 504, 248)
         try g_MainGui.Show("NoActivate w504 h248")
@@ -386,8 +385,10 @@ BuildHomeTab(mg, pal, MainTab) {
     passiveSw.OnEvent("Click", (ctrl, *) => SetPassiveModeEnabled(ctrl.Value))
     mg.AddText("x352 y492 w104 h18 c" pal.text " +Background" pal.surface, "Passive Mode").SetFont("s9 bold")
     AddHelpBadge(mg, 461, 492, "Passive Mode", "Waits quietly without casting or shaking. Cast manually, and StockFisch automatically takes over the reel/minigame once a fish bites.", pal)
+    global g_HotkeySummaryText
     hkSummary := "Start: " HOTKEYS["start_macro"] " | Fix: " HOTKEYS["fix_roblox"] " | Reload: " HOTKEYS["reload"]
-    mg.AddText("x26 y516 w184 h19 +0x80 c" pal.text " +Background" pal.surface, hkSummary).SetFont("s9")
+    g_HotkeySummaryText := mg.AddText("x26 y516 w184 h19 +0x80 c" pal.text " +Background" pal.surface, hkSummary)
+    g_HotkeySummaryText.SetFont("s9")
     noMemCfgBtn := button(mg, "No-Mem", 214, 512, {w: 76, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     noMemCfgBtn.OnEvent("Click", OpenNoMemSettingsDialog)
     bgModeBtn := button(mg, "Bg Mode", 296, 512, {w: 82, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
@@ -944,7 +945,7 @@ BuildSettingsTab(mg, pal, MainTab) {
         if (row.tip != "")
             AddHelpBadge(mg, 174, ry + 1, row.label, row.tip, pal)
         val := SETTINGS["hotkeys"].Has(row.key) ? SETTINGS["hotkeys"][row.key] : row.def
-        hkCtrl := mg.AddHotkey("x352 y" (ry - 1) " w124 h20", val)
+        hkCtrl := mg.AddHotkey("x352 y" (ry - 1) " w124 h20 -Tabstop", val)
         BindHotkeyControl(hkCtrl, row.key)
     }
 
@@ -1528,17 +1529,30 @@ UpdateMacroStatus(status := "", power := "", progress := "") {
 }
 
 UpdateHotkey(name, ctrl) {
-    global SETTINGS
+    global SETTINGS, HOTKEYS, g_MainGui, g_HotkeySummaryText
     newKey := ctrl.Value
     oldKey := SETTINGS["hotkeys"][name]
     if (newKey = oldKey)
         return
 
+    actionNames := Map("start_macro", "Start Macro", "stop_appraise", "Stop Appraising", "fix_roblox", "Fix Roblox", "reload", "Reload")
+
+    if (RegExMatch(newKey, "i)^(w|a|s|d|space)$")) {
+        ans := MsgBox("Bind '" StrUpper(newKey) "' to " actionNames[name] "?`n`nMovement keys can trigger StockFisch while walking in Roblox.", "Confirm Hotkey", "YesNo Icon! Default2 0x40000")
+        if (ans != "Yes") {
+            ctrl.Value := oldKey
+            if (IsSet(g_MainGui) && g_MainGui)
+                ClearInputFocus(g_MainGui)
+            return
+        }
+    }
+
     if (newKey != "") {
-        actionNames := Map("start_macro", "Start Macro", "stop_appraise", "Stop Appraising", "fix_roblox", "Fix Roblox", "reload", "Reload")
         for actionName, assignedKey in SETTINGS["hotkeys"] {
             if (actionName != name && assignedKey = newKey) {
                 ctrl.Value := oldKey
+                if (IsSet(g_MainGui) && g_MainGui)
+                    ClearInputFocus(g_MainGui)
                 MsgBox(newKey " is already assigned to " actionNames[actionName] ". Please choose a different key.", "Hotkey Conflict")
                 return
             }
@@ -1552,7 +1566,12 @@ UpdateHotkey(name, ctrl) {
 
     HotkeyManager.ChangeHotkey(oldKey, newKey, callback)
     SETTINGS["hotkeys"][name] := newKey
+    HOTKEYS[name] := newKey
+    if (IsSet(g_HotkeySummaryText) && g_HotkeySummaryText)
+        try g_HotkeySummaryText.Value := "Start: " HOTKEYS["start_macro"] " | Fix: " HOTKEYS["fix_roblox"] " | Reload: " HOTKEYS["reload"]
     SaveSettingsFile()
+    if (IsSet(g_MainGui) && g_MainGui)
+        ClearInputFocus(g_MainGui)
     TrayTip("Saved Hotkey locally.", "Settings", "Mute")
 }
 

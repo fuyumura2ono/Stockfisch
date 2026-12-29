@@ -472,9 +472,95 @@ AddMaterialEdit(guiObj, x, y, w, h, defaultText := "", extraOpts := "", pal := "
     guiObj.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" boxHbm)
 
     guiObj.SetFont("s9 norm c" pal.text, "Segoe UI")
-    editCtrl := guiObj.AddEdit("x" (x + H_PAD) " y" (y + V_PAD) " w" (w - H_PAD * 2) " h" (h - V_PAD * 2) " -E0x200 -Border " extraOpts, defaultText)
+    editCtrl := guiObj.AddEdit("x" (x + H_PAD) " y" (y + V_PAD) " w" (w - H_PAD * 2) " h" (h - V_PAD * 2) " -E0x200 -Border -Tabstop " extraOpts, defaultText)
     guiObj.SetFont("s9 norm cDefault", "Segoe UI")
     return editCtrl
+}
+
+InstallSafeFocusGuard(guiObj) {
+    static WM_ACTIVATE := 0x0006
+    static WM_LBUTTONDOWN := 0x0201
+    static guarded := Map()
+    static hooked := false
+
+    sink := guiObj.AddText("x-200 y-200 w1 h1 +Tabstop")
+    guarded[guiObj.Hwnd] := { gui: guiObj, sink: sink }
+    guiObj.OnEvent("Close", (*) => guarded.Has(guiObj.Hwnd) ? guarded.Delete(guiObj.Hwnd) : 0)
+
+    if (!hooked) {
+        hooked := true
+        OnMessage(WM_ACTIVATE, (wParam, lParam, msg, msgHwnd) => _OnGuardedActivate(guarded, wParam, msgHwnd))
+        OnMessage(WM_LBUTTONDOWN, (wParam, lParam, msg, msgHwnd) => _OnGuardedLButtonDown(guarded, msgHwnd))
+    }
+    return sink
+}
+
+ClearGuiInputFocus(guiObj, sink := "", clearAllEdits := false) {
+    if (!IsObject(guiObj))
+        return
+    try guiHwnd := guiObj.Hwnd
+    catch
+        return
+    isActive := WinActive("ahk_id " guiHwnd)
+    focusedHwnd := isActive ? DllCall("GetFocus", "Ptr") : 0
+    if (isActive && IsObject(sink) && focusedHwnd != sink.Hwnd) {
+        if (_IsTextInputHwnd(focusedHwnd))
+            try SendMessage(0x00B1, -1, 0, , "ahk_id " focusedHwnd)
+        try sink.Focus()
+    } else if (isActive && !IsObject(sink)) {
+        try DllCall("SetFocus", "Ptr", guiHwnd)
+    }
+    if (clearAllEdits) {
+        for ctrl in guiObj {
+            if (ctrl is Gui.Edit)
+                try SendMessage(0x00B1, -1, 0, , "ahk_id " ctrl.Hwnd)
+        }
+    }
+}
+
+_IsTextInputHwnd(hwnd) {
+    if (!hwnd)
+        return false
+    try cls := WinGetClass("ahk_id " hwnd)
+    catch
+        return false
+    return (cls = "Edit" || cls = "ComboBox" || cls = "ComboLBox" || cls = "msctls_hotkey32")
+}
+
+_OnGuardedLButtonDown(guarded, msgHwnd) {
+    rootHwnd := DllCall("GetAncestor", "Ptr", msgHwnd, "UInt", 2, "Ptr")
+    if (!guarded.Has(rootHwnd))
+        return
+    if (_IsTextInputHwnd(msgHwnd))
+        return
+    entry := guarded[rootHwnd]
+    ClearGuiInputFocus(entry.gui, entry.sink)
+}
+
+_OnGuardedActivate(guarded, wParam, msgHwnd) {
+    if (!guarded.Has(msgHwnd))
+        return
+    state := wParam & 0xFFFF
+    if (state = 0)
+        return
+    entry := guarded[msgHwnd]
+    SetTimer(() => _ClearFocusAfterActivate(entry, state), -1)
+}
+
+_ClearFocusAfterActivate(entry, state) {
+    try guiHwnd := entry.gui.Hwnd
+    catch
+        return
+    if (!WinActive("ahk_id " guiHwnd))
+        return
+    if (state = 2) {
+        try {
+            MouseGetPos(, , &hoverWin, &hoverCtrl, 2)
+            if (hoverWin = guiHwnd && _IsTextInputHwnd(hoverCtrl))
+                return
+        }
+    }
+    ClearGuiInputFocus(entry.gui, entry.sink, true)
 }
 
 AddHelpBadge(guiObj, x, y, title, message, pal := "") {
