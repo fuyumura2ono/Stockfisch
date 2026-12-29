@@ -527,20 +527,27 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
     rodGui := FindEquipmentBagRodGui()
     openedBag := false
     if (!rodGui) {
-        Loop 2 {
-            if (eqSlot)
-                ClickGuiObject(eqSlot)
-            else
-                SendInput("2")
-            openedBag := true
-            deadline := A_TickCount + 1600
+        if (eqSlot)
+            ClickGuiObject(eqSlot)
+        else
+            SendInput("2")
+        openedBag := true
+        deadline := A_TickCount + 2400
+        while (A_TickCount < deadline) {
+            Sleep(120)
+            rodGui := FindEquipmentBagRodGui()
+            if (rodGui)
+                break
+        }
+        if (!rodGui) {
+            SendInput("2")
+            deadline := A_TickCount + 1800
             while (A_TickCount < deadline) {
                 Sleep(120)
                 rodGui := FindEquipmentBagRodGui()
                 if (rodGui)
-                    break 2
+                    break
             }
-            Sleep(250)
         }
     }
 
@@ -553,9 +560,11 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
     prevRod := ROD
     switched := false
     matchedName := ""
+    diagInfo := ""
 
     try {
-        searchBox := FindEquipmentBagSearchBox(rodGui.root, rodGui.scrollFrame)
+        searchBox := PickRodSearchBox(rodGui)
+        diagInfo := "boxes=" rodGui.textBoxes.Length " picked=" (searchBox ? 1 : 0) " sf=" (rodGui.scrollFrame ? 1 : 0)
         if (searchBox) {
             ClickGuiObject(searchBox)
             focusDeadline := A_TickCount + 1200
@@ -563,11 +572,13 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
                 Sleep(60)
             if (GetFocusedTextBox() = searchBox) {
                 SendInput("^a{Backspace}")
-                Sleep(60)
+                Sleep(80)
                 SendText(query)
-                Sleep(400)
+                Sleep(450)
                 SendInput("{Enter}")
-                Sleep(200)
+                Sleep(250)
+            } else {
+                diagInfo .= " nofocus"
             }
         }
 
@@ -578,23 +589,23 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
             if (pick) {
                 matchedName := pick.name
                 ClickGuiObject(pick.node)
-                Sleep(350)
+                Sleep(380)
                 ; Some Fisch Equipment Bag layouts show a separate Equip button after clicking a card.
                 curRod := GetHotbarRodName()
-                if (curRod = "" || curRod = prevRod || !InStr(StrLower(curRod), queryLow)) {
+                if (curRod = "" || curRod = prevRod || !RodNameMatchesQuery(curRod, queryLow)) {
                     eqBtn := FindEquipButtonInGui(rodGui.root)
                     if (eqBtn) {
                         ClickGuiObject(eqBtn)
-                        Sleep(350)
+                        Sleep(380)
                     }
                 }
                 ReadHotbarRodNow()
-                if (ROD != "" && (InStr(StrLower(ROD), queryLow) || ROD != prevRod))
+                if (ROD != "" && (RodNameMatchesQuery(ROD, queryLow) || ROD != prevRod))
                     switched := true
             }
         }
     } finally {
-        if (openedBag) {
+        if (openedBag && FindEquipmentBagRodGui()) {
             ReleaseFocusedTextBox()
             Sleep(80)
             closeBtn := FindCloseButtonInGui(rodGui ? rodGui.root : 0)
@@ -604,21 +615,21 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
                 ClickGuiObject(eqSlot)
             else
                 SendInput("2")
-            Sleep(200)
+            Sleep(250)
             MoveCursorToGameCentre()
         }
     }
 
     if (wasRunning) {
-        Sleep(200)
+        Sleep(250)
         StartMacro()
     }
 
     if (switched)
-        return "Switched rod to **" ROD "**" (wasRunning ? " (resumed fishing)." : ".")
+        return "Switched rod to **" ROD "**" (wasRunning ? " (restarted macro)." : ".")
     if (matchedName != "")
-        return "Clicked **" matchedName "** in Equipment Bag, but hotbar rod still reads **" (ROD != "" ? ROD : "Unknown") "**."
-    return "Could not find a rod matching ``" query "`` in Equipment Bag."
+        return "Clicked **" matchedName "** in Equipment Bag, but hotbar rod still reads **" (ROD != "" ? ROD : "Unknown") "** (" diagInfo ")."
+    return "Could not find a rod matching ``" query "`` in Equipment Bag (" diagInfo ")."
 }
 
 FindHotbarSlotByText(needleLow) {
@@ -637,6 +648,17 @@ FindHotbarSlotByText(needleLow) {
     return 0
 }
 
+RodNameMatchesQuery(rodName, queryLow) {
+    candLow := StrLower(Trim(rodName))
+    if (candLow = "" || queryLow = "")
+        return false
+    if (InStr(candLow, queryLow))
+        return true
+    qCore := Trim(RegExReplace(queryLow, "\s+rod$"))
+    cCore := Trim(RegExReplace(candLow, "\s+rod$"))
+    return (qCore != "" && InStr(cCore, qCore))
+}
+
 FindEquipmentBagRodGui() {
     pg := FindPlayerGui()
     if (!pg)
@@ -649,26 +671,37 @@ FindEquipmentBagRodGui() {
             continue
         isRodGui := false
         rodLists := []
+        textBoxes := []
         stack := [top]
         visited := 0
-        while (stack.Length && visited < 15000) {
+        while (stack.Length && visited < 25000) {
             node := stack.Pop()
             visited += 1
             cls := ReadClassName(node)
-            if (cls = "TextLabel" || cls = "TextButton" || cls = "TextBox") {
+            if (cls != "ScreenGui" && !ReadGuiObjectVisible(node))
+                continue
+            if (cls = "TextBox") {
+                b := ReadGuiBounds(node)
+                if (b && b.w >= 20 && b.h >= 10)
+                    textBoxes.Push({ node: node, b: b, name: StrLower(ReadInstanceName(node)) })
                 txt := Trim(ReadGuiText(node))
-                if (InStr(txt, "Fishing Rods") || InStr(txt, "Search Rods"))
+                if (InStr(txt, "Search Rods"))
                     isRodGui := true
                 continue
             }
+            if (cls = "TextLabel" || cls = "TextButton") {
+                txt := Trim(ReadGuiText(node))
+                if (InStr(txt, "Fishing Rods") || InStr(txt, "Search Rods"))
+                    isRodGui := true
+                for ch in ReadChildren(node)
+                    stack.Push(ch)
+                continue
+            }
             if (cls = "ScrollingFrame") {
-                if (ReadGuiObjectVisible(node))
-                    rodLists.Push(node)
+                rodLists.Push(node)
                 continue
             }
             if (cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton" || cls = "ScreenGui") {
-                if (cls != "ScreenGui" && !ReadGuiObjectVisible(node))
-                    continue
                 for ch in ReadChildren(node)
                     stack.Push(ch)
             }
@@ -686,76 +719,50 @@ FindEquipmentBagRodGui() {
                     bestSf := sf
                 }
             }
-            return { root: top, scrollFrame: bestSf }
+            return { root: top, scrollFrame: bestSf, textBoxes: textBoxes }
         }
     }
     return 0
 }
 
-FindEquipmentBagSearchBox(root, rodSf := 0) {
-    if (!root)
+PickRodSearchBox(rodGui) {
+    if (!rodGui || !rodGui.textBoxes.Length)
         return 0
-    sfBounds := rodSf ? ReadGuiBounds(rodSf) : 0
+    sfBounds := rodGui.scrollFrame ? ReadGuiBounds(rodGui.scrollFrame) : 0
     best := 0
-    bestX := 999999
-    fallback := 0
-    fallbackX := 999999
-    stack := [root]
-    visited := 0
-    while (stack.Length && visited < 8000) {
-        n := stack.Pop()
-        visited += 1
-        cls := ReadClassName(n)
-        if (cls = "TextBox") {
-            if (!ReadGuiObjectVisible(n))
+    bestScore := 999999999
+    for item in rodGui.textBoxes {
+        b := item.b
+        cx := b.x + b.w / 2
+        cy := b.y + b.h / 2
+        if (sfBounds) {
+            ; Right panel (Baits/Bobbers/etc.) sits to the right of Fishing Rods ScrollingFrame.
+            if (cx > (sfBounds.x + sfBounds.w + 25))
                 continue
-            ; Skip right-panel search boxes (Baits / Bobbers / Lanterns / Accessories).
-            p1 := ReadParent(n)
-            p2 := p1 ? ReadParent(p1) : 0
-            p3 := p2 ? ReadParent(p2) : 0
-            anc := StrLower(ReadInstanceName(n) "/" (p1 ? ReadInstanceName(p1) : "") "/" (p2 ? ReadInstanceName(p2) : "") "/" (p3 ? ReadInstanceName(p3) : ""))
-            if (RegExMatch(anc, "(bait|bobber|lantern|accessor|skin|crate)"))
-                continue
-            b := ReadGuiBounds(n)
-            if (!b || b.w < 20 || b.h < 10)
-                continue
-            cx := b.x + b.w / 2
-            if (sfBounds) {
-                if (cx > (sfBounds.x + sfBounds.w + 20))
-                    continue
-                if (cx >= (sfBounds.x - 20) && cx <= (sfBounds.x + sfBounds.w + 20)) {
-                    if (b.x < bestX) {
-                        best := n
-                        bestX := b.x
-                    }
-                    continue
-                }
+            ; Prefer the search box sitting right above the Fishing Rods grid.
+            dy := Abs(cy - sfBounds.y)
+            if (dy < bestScore) {
+                bestScore := dy
+                best := item.node
             }
-            if (b.x < fallbackX) {
-                fallback := n
-                fallbackX := b.x
-            }
-            continue
-        }
-        if (cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton" || cls = "ScreenGui") {
-            if (cls != "ScreenGui" && !ReadGuiObjectVisible(n))
-                continue
-            for ch in ReadChildren(n)
-                stack.Push(ch)
+        } else if (b.x < bestScore) {
+            bestScore := b.x
+            best := item.node
         }
     }
-    return best ? best : fallback
+    return best
 }
 
 FindMatchingRodNode(sf, queryLow) {
     area := ReadGuiBounds(sf)
     if (!area)
         return 0
+    qCore := Trim(RegExReplace(queryLow, "\s+rod$"))
     exactPick := 0
     subPick := 0
     stack := [sf]
     visited := 0
-    while (stack.Length && visited < 8000) {
+    while (stack.Length && visited < 15000) {
         n := stack.Pop()
         visited += 1
         if (n != sf && !ReadGuiObjectVisible(n))
@@ -763,28 +770,31 @@ FindMatchingRodNode(sf, queryLow) {
         cls := ReadClassName(n)
         if (cls = "TextLabel" || cls = "TextButton") {
             nmLow := StrLower(ReadInstanceName(n))
-            if (InStr(nmLow, "enchant") || InStr(nmLow, "bait") || InStr(nmLow, "skin") || InStr(nmLow, "mutat"))
-                continue
-            txt := Trim(ReadGuiText(n))
-            if (txt = "")
-                continue
-            pure := ExtractPureRodName(txt)
-            cand := (pure != "") ? pure : txt
-            candLow := StrLower(cand)
-            if (!InStr(candLow, queryLow))
-                continue
-            b := ReadGuiBounds(n)
-            if (!b)
-                continue
-            cx := b.x + b.w / 2, cy := b.y + b.h / 2
-            if (cx < area.x || cx > area.x + area.w || cy < area.y || cy > area.y + area.h)
-                continue
-            if (candLow = queryLow || candLow = queryLow " rod") {
-                exactPick := { node: n, name: cand }
-                break
+            if (!InStr(nmLow, "enchant") && !InStr(nmLow, "bait") && !InStr(nmLow, "skin") && !InStr(nmLow, "mutat")) {
+                txt := Trim(ReadGuiText(n))
+                if (txt != "") {
+                    pure := ExtractPureRodName(txt)
+                    cand := (pure != "") ? pure : txt
+                    candLow := StrLower(cand)
+                    if (RodNameMatchesQuery(cand, queryLow)) {
+                        b := ReadGuiBounds(n)
+                        if (b) {
+                            cx := b.x + b.w / 2, cy := b.y + b.h / 2
+                            if (cx >= area.x && cx <= area.x + area.w && cy >= area.y && cy <= area.y + area.h) {
+                                cCore := Trim(RegExReplace(candLow, "\s+rod$"))
+                                if (candLow = queryLow || cCore = qCore) {
+                                    exactPick := { node: n, name: cand }
+                                    break
+                                }
+                                if (!subPick)
+                                    subPick := { node: n, name: cand }
+                            }
+                        }
+                    }
+                }
             }
-            if (!subPick)
-                subPick := { node: n, name: cand }
+            for ch in ReadChildren(n)
+                stack.Push(ch)
         } else if (cls = "Frame" || cls = "ImageLabel" || cls = "ImageButton" || cls = "CanvasGroup" || cls = "ScrollingFrame") {
             for ch in ReadChildren(n)
                 stack.Push(ch)
