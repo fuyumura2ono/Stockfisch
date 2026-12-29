@@ -836,10 +836,8 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
             }
         }
         if (focusedBox) {
-            SendInput("^a{Backspace}")
-            Sleep(80)
-            SendText(query)
-            Sleep(500)
+            TypeTextIntoRobloxBox(query, focusedBox)
+            Sleep(350)
             SendInput("{Enter}")
             Sleep(250)
         } else {
@@ -952,6 +950,27 @@ RodNameMatchesQuery(rodName, queryLow) {
     qFlat := RegExReplace(qCore != "" ? qCore : queryLow, "[^a-z0-9]")
     cFlat := RegExReplace(cCore != "" ? cCore : candLow, "[^a-z0-9]")
     return (qFlat != "" && InStr(cFlat, qFlat))
+}
+
+TypeTextIntoRobloxBox(text, boxAddr := 0) {
+    want := StrLower(Trim(text))
+    for _, charDelay in [40, 70] {
+        SendInput("^a")
+        Sleep(50)
+        SendInput("{Backspace}")
+        Sleep(80)
+        Loop Parse text {
+            SendText(A_LoopField)
+            Sleep(charDelay)
+        }
+        Sleep(140)
+        if (!boxAddr)
+            return true
+        typed := StrLower(Trim(ReadGuiText(boxAddr)))
+        if (typed = want)
+            return true
+    }
+    return false
 }
 
 FindEquipmentBagRodGui() {
