@@ -27,6 +27,9 @@ global g_PixelVision := {
     lastFishPx: -1.0,
     smoothFish: -1.0,
     smoothBar: -1.0,
+    ctrlLastAt: 0,
+    ctrlBarVel: 0.0,
+    ctrlFishVel: 0.0,
     stripSeen: false,
     detectStreak: 0,
     castMeterX: -1,
@@ -137,6 +140,9 @@ PixelVisionResetCatch() {
     g_PixelVision.lastFishPx := -1.0
     g_PixelVision.smoothFish := -1.0
     g_PixelVision.smoothBar := -1.0
+    g_PixelVision.ctrlLastAt := 0
+    g_PixelVision.ctrlBarVel := 0.0
+    g_PixelVision.ctrlFishVel := 0.0
     g_PixelVision.stripSeen := false
     g_PixelVision.detectStreak := 0
     g_PixelVision.bfPrevSlashX := -1.0
@@ -1732,42 +1738,29 @@ UpdateNoMemFishingPhase(hwnd) {
 
         rawFish := r.fishPos
         rawBar := r.barPos
-        ; Smooth only micro-jitter on a still fish; never add phase lag to barPos
-        ; (only reject impossible single-frame >14% bar-split teleports).
-        if (g_PixelVision.smoothFish < 0) {
+        prevFish := g_PixelVision.smoothFish
+        prevBar := g_PixelVision.smoothBar
+        if (prevFish < 0)
             g_PixelVision.smoothFish := rawFish
-        } else {
-            df := rawFish - g_PixelVision.smoothFish
-            g_PixelVision.smoothFish += df * (Abs(df) < 0.005 ? 0.15 : 0.85)
+        else {
+            df := rawFish - prevFish
+            g_PixelVision.smoothFish := prevFish + df * (Abs(df) < 0.005 ? 0.20 : 0.85)
         }
-        if (g_PixelVision.smoothBar < 0 || Abs(rawBar - g_PixelVision.smoothBar) <= 0.14)
+        if (prevBar < 0 || Abs(rawBar - prevBar) <= 0.16)
             g_PixelVision.smoothBar := rawBar
 
         targetPos := g_PixelVision.smoothFish
         barPos := g_PixelVision.smoothBar
-        disableHedge := false
         rodMode := GetNoMemPref("nomem_rod_mode", "Auto")
         if (rodMode = "Black Fairy" && IsObject(g_PixelVision.scanRect)) {
             PixelPollBlackFairy(g_PixelVision.scanRect)
         } else if (rodMode = "Falling Targets" && IsObject(g_PixelVision.scanRect)) {
             fallX := PixelPollFallingTarget(g_PixelVision.scanRect, targetPos)
-            if (fallX != "") {
+            if (fallX != "")
                 targetPos := fallX
-                disableHedge := true
-            }
         }
 
-        motion := ComputeScaledControllerMotion(Controller, barPos, targetPos, targetPos)
-        ; Compensate BitBlt + DWM screen-capture latency (~45ms) by projecting barPos
-        ; forward along its smoothed velocity so braking starts on time without overshoot.
-        latMs := Max(0, Min(120, GetNoMemPref("nomem_latency_ms", 45) + 0))
-        latTicks := latMs / 21.0
-        velForLead := (motion.brakeBarVel != "") ? motion.brakeBarVel : motion.barVel
-        leadBarPos := Max(0.0, Min(1.0, barPos + velForLead * latTicks))
-
-        ap := BuildNoMemControlParams(r.barWidth)
-        UpdateLiveBarAccel(Controller, barPos, motion.barAccel, motion.dtScale, r.barWidth)
-        ApplyFishingPwmControl(Controller, targetPos - leadBarPos, motion.fishVel, motion.barVel, leadBarPos, ap, motion.brakeBarVel)
+        ApplyNoMemVelocityControl(barPos, targetPos, r.barWidth, prevBar, prevFish)
         g_PixelVision.scanHeld := Macro.isHolding
         return
     }
@@ -1800,18 +1793,62 @@ UpdateNoMemFishingPhase(hwnd) {
     }
 }
 
-BuildNoMemControlParams(barWidth) {
-    ap := BuildManualControlParams()
-    bw := (barWidth > 0.02 && barWidth < 0.90) ? barWidth : 0.25
-    isNarrow := (bw < 0.20)
-    ap.barWidth := bw
-    ap.edgeBoundary := Max(0.03, Min(0.10, bw * 0.45))
-    ap.closeThreshold := Max(0.025, Min(0.06, bw * 0.18))
-    ap.predictionScale := ap.predictionScale * (isNarrow ? 1.45 : 1.30)
-    ap.kV := ap.kV * (isNarrow ? 1.55 : 1.40)
-    ap.kP := ap.kP * (isNarrow ? 0.85 : 0.95)
-    ap.brakeMult := ap.brakeMult * (isNarrow ? 1.90 : 1.45)
-    return ap
+; Dedicated real-time PD + stopping-distance controller for quantized pixel vision.
+; Avoids double-counted memory-mode prediction/braking and filters 0px/3px frame quantization.
+ApplyNoMemVelocityControl(barPos, targetPos, barWidth, prevBar, prevFish) {
+    global g_PixelVision, Controller
+    static VEL_ALPHA := 0.42
+    static CHASE_LEAD_SEC := 0.14
+    static HOLD_STOP_SEC := 0.15
+
+    now := A_TickCount
+    bw := (barWidth > 0.03 && barWidth < 0.90) ? barWidth : 0.22
+    halfBar := bw * 0.5
+    wallMargin := Max(0.03, Min(0.12, halfBar * 0.85))
+
+    ; Pin cleanly when the fish sits inside the reachable left/right wall zone.
+    if (targetPos <= wallMargin) {
+        g_PixelVision.ctrlLastAt := now
+        Controller.Release()
+        return
+    }
+    if (targetPos >= (1.0 - wallMargin)) {
+        g_PixelVision.ctrlLastAt := now
+        Controller.Hold()
+        return
+    }
+
+    if (g_PixelVision.ctrlLastAt > 0 && prevBar >= 0 && prevFish >= 0) {
+        dtSec := Max(0.008, Min(0.12, (now - g_PixelVision.ctrlLastAt) / 1000.0))
+        rawBarVel := (barPos - prevBar) / dtSec
+        rawFishVel := (targetPos - prevFish) / dtSec
+        g_PixelVision.ctrlBarVel := g_PixelVision.ctrlBarVel * (1.0 - VEL_ALPHA) + rawBarVel * VEL_ALPHA
+        g_PixelVision.ctrlFishVel := g_PixelVision.ctrlFishVel * (1.0 - VEL_ALPHA) + rawFishVel * VEL_ALPHA
+    }
+    g_PixelVision.ctrlLastAt := now
+
+    err := targetPos - barPos
+    relVel := g_PixelVision.ctrlBarVel - g_PixelVision.ctrlFishVel
+
+    if (Abs(err) <= halfBar) {
+        ; Fish is inside the bar: chase if outside stopping distance, else damp relative velocity.
+        stopDist := Abs(relVel) * HOLD_STOP_SEC
+        if (err > stopDist)
+            Controller.Hold()
+        else if (err < -stopDist)
+            Controller.Release()
+        else if (relVel > 0)
+            Controller.Release()
+        else
+            Controller.Hold()
+    } else {
+        ; Fish is outside the bar: drive hard toward fish with lead braking.
+        drive := err - relVel * CHASE_LEAD_SEC
+        if (drive > 0)
+            Controller.Hold()
+        else
+            Controller.Release()
+    }
 }
 
 ; ============================================================================
