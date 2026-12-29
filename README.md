@@ -20,6 +20,7 @@
 <p align="center">
   <a href="#quick-start">Quick Start</a> ·
   <a href="#features">Features</a> ·
+  <a href="#discord-bot-remote-control">Discord Remote</a> ·
   <a href="#supported-rods">Supported Rods</a> ·
   <a href="#hotkeys">Hotkeys</a> ·
   <a href="#themes">Themes</a> ·
@@ -75,6 +76,54 @@ Specialized controllers run automatically based on your equipped rod — no manu
 4. Press **`F1`** in Roblox to start.
 
 > **Tip:** Friends running the macro get updates from **[GitHub Releases](https://github.com/fuyumura2ono/Stockfisch/releases)**, not raw commits on `main`.
+
+---
+
+## Discord Bot Remote Control
+
+Control StockFisch from your phone in a private Discord channel (works in both Normal Mode and Background Mode). Commands are locked to **your Discord User ID only**.
+
+### Setup (2 minutes)
+
+1. **Create a Bot**
+   - Go to the **[Discord Developer Portal](https://discord.com/developers/applications)** and click **New Application** (name it anything, e.g. `StockFisch`).
+   - Open the **Bot** tab on the left.
+   - Scroll down to **Privileged Gateway Intents** and turn **ON** **`Message Content Intent`**, then click **Save Changes**. *(Required — without this the bot can send messages but cannot read your `!commands`.)*
+   - Scroll up, click **Reset Token**, and copy your **Bot Token** (keep it secret).
+2. **Invite the Bot to Your Private Server**
+   - Open **OAuth2 → URL Generator** on the left.
+   - Under **Scopes**, check **`bot`**.
+   - Under **Bot Permissions**, check:
+     - **`View Channels`**
+     - **`Send Messages`**
+     - **`Read Message History`**
+     - **`Attach Files`** *(needed for `!ss` screenshots)*
+   - Copy the **Generated URL** at the bottom, open it in your browser, and invite the bot to your private server.
+3. **Copy Your Channel ID & User ID**
+   - In Discord: **User Settings → Advanced → turn ON Developer Mode**.
+   - Right-click your private bot channel → **Copy Channel ID**.
+   - Right-click your own username/profile → **Copy User ID**.
+4. **Connect in StockFisch**
+   - Open StockFisch → **Webhook** tab → click **Remote Bot**.
+   - Paste **Bot Token**, **Channel ID**, and **Your User ID**.
+   - Click **Test Bot** (your bot should post a message in the channel), toggle **Enable Remote Control** ON, and click **Save**.
+   - Type **`!help`** in your Discord channel to confirm it replies.
+
+### Commands
+
+| Command | What it does |
+| :--- | :--- |
+| **`!help`** | Lists all remote commands |
+| **`!status`** | Shows phase, equipped rod, caught/lost, rate, runtime, and active modes |
+| **`!ss`** | Sends a live screenshot of Roblox (`!screen` / `!screenshot`) |
+| **`!start`** / **`!stop`** / **`!reload`** | Starts, stops, or reloads StockFisch |
+| **`!rod <name>`** | Waits for current catch to finish, opens Equipment Bag, switches rod, and resumes fishing |
+| **`!nomem on\|off`** | Waits for current catch to finish, checks rod compatibility, toggles No-Memory Mode, and restarts (`!nomem on force` skips rod warning) |
+| **`!passive on\|off`** | Toggles Passive Mode |
+| **`!totem on\|off\|<name>`** | Toggles Auto-Totem or changes totem name |
+| **`!inv`** | Shows the top lines from your last exported inventory (`More → Export Inv`) |
+
+> **Troubleshooting:** If **Test Bot** works but typing `!help` gets no reply, double-check that **Message Content Intent** is ON in the Developer Portal and that **Your User ID** matches your own Discord account ID (not the bot's ID).
 
 ---
 

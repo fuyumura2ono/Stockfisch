@@ -1220,7 +1220,7 @@ OpenDiscordRemoteDialog(*) {
 
     enSw := MaterialSwitch(g, 26, 38, IsDiscordRemoteEnabled() ? 1 : 0, pal.surface, pal)
     g.AddText("x68 y39 w210 h18 c" pal.text " +Background" pal.surface, "Enable Remote Control").SetFont("s9 bold")
-    AddHelpBadge(g, 396, 39, "Discord Remote Setup", "1. Go to discord.com/developers/applications -> New Application -> Bot.`n2. Enable 'Message Content Intent' under Bot settings and copy the Bot Token.`n3. Invite the bot (Read Messages + Send Messages) to your private server.`n4. Turn on Developer Mode in Discord to right-click and copy your Channel ID and your own User ID.", pal)
+    AddHelpBadge(g, 396, 39, "Discord Remote Setup", "1. Go to discord.com/developers/applications -> New Application -> Bot.`n2. Turn ON 'Message Content Intent' -> Save Changes -> Reset & copy Bot Token.`n3. OAuth2 -> URL Generator: check 'bot' + View Channels, Send Messages, Read Message History, Attach Files -> invite to your private server.`n4. Turn ON Developer Mode in Discord -> right-click channel (Copy Channel ID) and yourself (Copy User ID).`n5. Paste here -> Test Bot -> Enable -> Save -> type !help in Discord.", pal)
 
     statusTxt := g.AddText("x26 y64 w388 h18 +0x80 c" pal.accent " +Background" pal.surface, "Status: " g_DiscordRemote.statusText)
     statusTxt.SetFont("s8 bold")
