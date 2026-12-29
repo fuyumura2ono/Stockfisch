@@ -571,7 +571,9 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     UpdateHarpoonSpearStatusUi()
     mg.AddText("x26 y660 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Separate names or rarities with commas. Leave blank for all.").SetFont("s8")
 
-    MaterialCard(mg, 12, 689, 480, 90, "Rod Data Collector (JSON)", pal)
+    MaterialCard(mg, 12, 689, 480, 90, "Rod Data Collector (JSON)", pal, -1, 218)
+    expInvBtn := button(mg, "Export Inv", 250, 692, {w: 90, h: 20, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 8})
+    expInvBtn.OnEvent("Click", ExportInventoryList)
     bossLogBtn := button(mg, IsBossDeepLogEnabled() ? "Deep Log: ON" : "Deep Log: OFF", 347, 692, {w: 129, h: 20, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 8})
     bossLogBtn.OnEvent("Click", (*) => ToggleBossDeepLog(bossLogBtn))
     recSw := MaterialSwitch(mg, 26, 714, IsRodRecorderEnabled(), pal.surface, pal)
@@ -581,6 +583,7 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     expRodsBtn.OnEvent("Click", ExportRodList)
     openRecBtn := button(mg, "Open Folder", 347, 711, {w: 129, h: 24, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     openRecBtn.OnEvent("Click", (*) => OpenRodDataFolder())
+    RegisterMemOnlyControl(expInvBtn, "Export Inventory")
     RegisterMemOnlyControl(bossLogBtn, "Boss Deep Log")
     RegisterMemOnlyControl(recSw, "Rod Data Collector")
     RegisterMemOnlyControl(expRodsBtn, "Export Rods")

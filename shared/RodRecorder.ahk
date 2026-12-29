@@ -278,6 +278,222 @@ ExportRodList(*) {
     MsgBox("Exported " names.Length " rod(s) to:`n" outPath "`n`nAlso copied to clipboard.", "Export Rods")
 }
 
+GetUserDownloadsDir() {
+    guid := Buffer(16, 0)
+    if (DllCall("ole32\CLSIDFromString", "WStr", "{374DE290-123F-4565-9164-39C4925E467A}", "Ptr", guid.Ptr) = 0) {
+        pPath := 0
+        if (DllCall("shell32\SHGetKnownFolderPath", "Ptr", guid.Ptr, "UInt", 0, "Ptr", 0, "Ptr*", &pPath) = 0 && pPath) {
+            dir := StrGet(pPath, "UTF-16")
+            DllCall("ole32\CoTaskMemFree", "Ptr", pPath)
+            if (dir != "")
+                return dir
+        }
+    }
+    return EnvGet("USERPROFILE") "\Downloads"
+}
+
+ExportInventoryList(*) {
+    global ROBLOX_INSTANCE
+
+    if (!IsMemoryReady() || !IsInFischGame()) {
+        MsgBox("Attach to Fisch first before exporting your inventory.", "Export Inventory")
+        return
+    }
+
+    seenTiles := Map()
+
+    readTileInfo(tile) {
+        nameLbl := FindChildByName(tile, "ItemName")
+        name := nameLbl ? Trim(NormalizeHotbarItemText(ReadGuiText(nameLbl))) : ""
+        if (name = "")
+            return 0
+
+        qty := 1
+        for ch in ReadChildren(tile) {
+            if (ch = nameLbl)
+                continue
+            cls := ReadClassName(ch)
+            if (cls != "TextLabel")
+                continue
+            txt := Trim(RegExReplace(ReadGuiText(ch), "<[^>]+>"))
+            if (txt = "")
+                continue
+            if (RegExMatch(txt, "i)^[x×]\s*([\d,]+)$", &m) || RegExMatch(txt, "i)^([\d,]+)\s*[x×]$", &m)) {
+                qty := Max(1, Integer(StrReplace(m[1], ",")))
+                break
+            }
+            chLow := StrLower(ReadInstanceName(ch))
+            if ((InStr(chLow, "stack") || InStr(chLow, "amount") || InStr(chLow, "count") || InStr(chLow, "qty"))
+                && RegExMatch(txt, "([\d,]+)", &m2)) {
+                qty := Max(1, Integer(StrReplace(m2[1], ",")))
+                break
+            }
+        }
+        return { name: name, count: qty }
+    }
+
+    scanTileContainer(container) {
+        added := 0
+        for tile in ReadChildren(container) {
+            if (ReadInstanceName(tile) != "ItemTemplate" || !ReadGuiObjectVisible(tile))
+                continue
+            if (seenTiles.Has(tile))
+                continue
+            info := readTileInfo(tile)
+            if (IsObject(info)) {
+                seenTiles[tile] := info
+                added += 1
+            }
+        }
+        return added
+    }
+
+    readExpectedStacks(invNode) {
+        stack := [invNode]
+        visited := 0
+        while (stack.Length && visited < 120) {
+            n := stack.Pop()
+            visited += 1
+            cls := ReadClassName(n)
+            if (cls = "TextLabel") {
+                txt := Trim(RegExReplace(ReadGuiText(n), "<[^>]+>"))
+                if (RegExMatch(txt, "i)(\d[\d,]*)\s*Stacks?", &m))
+                    return Integer(StrReplace(m[1], ","))
+                continue
+            }
+            if (cls = "Frame" || cls = "CanvasGroup") {
+                nm := ReadInstanceName(n)
+                if (nm = "itemContainer")
+                    continue
+                for ch in ReadChildren(n)
+                    stack.Push(ch)
+            }
+        }
+        return 0
+    }
+
+    openedByUs := false
+    try {
+        inv := GetOpenInventory()
+        if (!inv && WinExist("ahk_exe " ROBLOX_INSTANCE)) {
+            WinActivate("ahk_exe " ROBLOX_INSTANCE)
+            WinWaitActive("ahk_exe " ROBLOX_INSTANCE, , 0.8)
+            Sleep(80)
+            ReleaseFocusedTextBox()
+            SendInput("{vkC0}")
+            openedByUs := true
+            t0 := A_TickCount
+            while ((A_TickCount - t0) < 1400) {
+                inv := GetOpenInventory()
+                if (inv)
+                    break
+                Sleep(60)
+            }
+            if (inv)
+                Sleep(180)
+        }
+
+        if (inv) {
+            container := FindChildByName(inv, "itemContainer")
+            if (container) {
+                expectedStacks := readExpectedStacks(inv)
+                scanTileContainer(container)
+
+                ; If the grid is virtualized (fewer loaded tiles than total stacks), auto-scroll to read all pages.
+                if (expectedStacks > seenTiles.Count) {
+                    b := ReadGuiBounds(container)
+                    if (b && b.w > 40 && b.h > 40 && WinExist("ahk_exe " ROBLOX_INSTANCE)) {
+                        prevMouseMode := A_CoordModeMouse
+                        CoordMode("Mouse", "Screen")
+                        try {
+                            WinActivate("ahk_exe " ROBLOX_INSTANCE)
+                            WinWaitActive("ahk_exe " ROBLOX_INSTANCE, , 0.8)
+                            Sleep(100)
+                            pt := GuiToScreen(b.x + b.w / 2, b.y + b.h / 2)
+                            if (IsObject(pt)) {
+                                cx := Round(pt[1]), cy := Round(pt[2])
+                                MouseMove(cx, cy, 0)
+                                Sleep(25)
+                                MouseMove(cx + 1, cy, 0)
+                                Sleep(25)
+                                MouseMove(cx, cy, 0)
+                                Sleep(60)
+                                Loop 8 {
+                                    SendInput("{WheelUp 10}")
+                                    Sleep(40)
+                                }
+                                Sleep(120)
+                                scanTileContainer(container)
+                                idle := 0, steps := 0
+                                while (steps < 80 && idle < 6 && seenTiles.Count < expectedStacks) {
+                                    steps += 1
+                                    MouseMove(cx, cy, 0)
+                                    SendInput("{WheelDown 6}")
+                                    Sleep(130)
+                                    added := scanTileContainer(container)
+                                    idle := (added > 0) ? 0 : (idle + 1)
+                                }
+                            }
+                        } finally {
+                            CoordMode("Mouse", prevMouseMode)
+                        }
+                    }
+                }
+            }
+        }
+
+        hotbar := GetHotbarGui()
+        if (hotbar)
+            scanTileContainer(hotbar)
+    } catch as err {
+        MsgBox("Failed to read inventory: " err.Message, "Export Inventory")
+        return
+    } finally {
+        if (openedByUs && GetOpenInventory()) {
+            try {
+                ReleaseFocusedTextBox()
+                SendInput("{vkC0}")
+            }
+        }
+    }
+
+    if (seenTiles.Count = 0) {
+        MsgBox("No inventory items found. Open your inventory in Fisch and try again.", "Export Inventory")
+        return
+    }
+
+    totals := Map()
+    totalItems := 0
+    for _, info in seenTiles {
+        key := StrLower(info.name)
+        if (!totals.Has(key))
+            totals[key] := { name: info.name, count: 0 }
+        totals[key].count += info.count
+        totalItems += info.count
+    }
+
+    lines := ""
+    for _, item in totals
+        lines .= (lines = "" ? "" : "`n") item.name " x" item.count
+    sortedLines := Sort(lines, "C")
+
+    header := "StockFisch Inventory Export — " FormatTime(, "yyyy-MM-dd HH:mm:ss") "`n"
+        . "Unique Items: " totals.Count " | Stacks: " seenTiles.Count " | Total Quantity: " totalItems "`n"
+        . "--------------------------------------------------`n"
+    fullText := header sortedLines "`n"
+
+    dlDir := GetUserDownloadsDir()
+    if (!DirExist(dlDir))
+        DirCreate(dlDir)
+    outPath := dlDir "\StockFisch_Inventory.txt"
+    f := FileOpen(outPath, "w", "UTF-8-RAW")
+    f.Write(fullText)
+    f.Close()
+    A_Clipboard := sortedLines
+
+    MsgBox("Exported " totals.Count " unique item(s) (" totalItems " total) to:`n" outPath "`n`nAlso copied to clipboard.", "Export Inventory")
+}
+
 EnsureRodDataDir() {
     global ROD_DATA_DIR
     if (!DirExist(ROD_DATA_DIR))
