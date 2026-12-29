@@ -487,23 +487,28 @@ PixelCheckReelStripEdges(pBits, bw, bh, yMid, s, alreadySeen) {
 }
 
 ; Finds the vertical slate-grey Fisch fish marker (BGR 91,74,66).
-; Never uses edge-contrast fallbacks that lock onto reel-bar corners and pin to walls.
+; Checks the protruding top/bottom caps (+-28..33*s) so track borders (+-21*s) and
+; player bar edges (+-26*s) never false-trigger, even when a rod slash crosses center.
 PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
     global g_PixelVision
     stride := bw * 4
 
+    ; Indices 1-2 = top protruding cap, 3-9 = inner body, 10-11 = bottom protruding cap.
     rowOffsets := []
-    for _, r in [-24, -18, -12, -6, 0, 6, 12, 18, 24] {
+    rowKinds := []
+    for _, r in [-33, -28, -21, -14, -7, 0, 7, 14, 21, 28, 33] {
         yy := yMid + Round(r * s)
-        if (yy >= 0 && yy < bh)
+        if (yy >= 0 && yy < bh) {
             rowOffsets.Push(yy * stride)
+            rowKinds.Push(r <= -28 ? -1 : (r >= 28 ? 1 : 0))
+        }
     }
     nRows := rowOffsets.Length
-    if (nRows < 5)
+    if (nRows < 7)
         return -1.0
 
-    minRun := Max(2.0, 2.5 * s)
-    maxRun := Max(10.0, 26.0 * s)
+    minRun := Max(4.0, 5.0 * s)
+    maxRun := Max(12.0, 26.0 * s)
     strictHit := []
     looseHit := []
     xs := []
@@ -512,8 +517,8 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
     while (x < bw) {
         xo := x * 4
         cnt := 0
-        topCnt := 0
-        botCnt := 0
+        capTop := 0
+        capBot := 0
         idx := 1
         while (idx <= nRows) {
             addr := pBits + rowOffsets[idx] + xo
@@ -522,16 +527,19 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
             r := NumGet(addr, 2, "UChar")
             if (Abs(b - 91) < 28 && Abs(g - 74) < 28 && Abs(r - 66) < 28) {
                 cnt += 1
-                if (idx <= 3)
-                    topCnt += 1
-                else if (idx > nRows - 3)
-                    botCnt += 1
+                k := rowKinds[idx]
+                if (k < 0)
+                    capTop += 1
+                else if (k > 0)
+                    capBot += 1
             }
             idx += 1
         }
         xs.Push(x)
-        strictHit.Push((cnt / nRows) >= 0.72)
-        looseHit.Push((topCnt >= 2 && botCnt >= 2 && (cnt / nRows) >= 0.45))
+        hasCaps := (capTop >= 1 && capBot >= 1)
+        strictHit.Push(hasCaps && cnt >= 6)
+        ; Loose tier survives bright rod slashes crossing the center while both caps remain visible.
+        looseHit.Push(hasCaps && cnt >= 3)
         x += stepX
     }
 
@@ -580,19 +588,24 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
         return -1.0
 
     ; Custom-colored fish marker fallback: the marker protrudes above & below the reel track.
-    ; Exclude the outer 3.5% border corners so the bar's left/right frame never false-triggers.
+    ; Guard against teleporting across the bar during a 1-frame slash blip.
     yTop := yMid - Round(33 * s)
     yBot := yMid + Round(33 * s)
     if (yTop < 0 || yBot >= bh)
         return -1.0
     dOff := Max(4, Round(12 * s))
     edgePad := Max(dOff + 4, Round(0.035 * bw))
+    maxJump := 0.18 * bw
     oTop := yTop * stride
     oBot := yBot * stride
-    bestScore := 22.0
+    bestScore := 28.0
     bestX := -1.0
     x := edgePad
     while (x < bw - edgePad) {
+        if (g_PixelVision.lastFishPx >= 0 && Abs(x - g_PixelVision.lastFishPx) > maxJump) {
+            x += stepX
+            continue
+        }
         pt := pBits + oTop + x * 4
         pb := pBits + oBot + x * 4
         tb := NumGet(pt, 0, "UChar"), tg := NumGet(pt, 1, "UChar"), tr := NumGet(pt, 2, "UChar")
