@@ -1035,13 +1035,13 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Added Hunt Tracker with anti-aliased GDI+ HUD beacon arrow and last-known cache past streaming range.",
-        "Added Waypoints system with custom names, manual coordinate input, and gold HUD beacon arrow.",
-        "Added Export Rods button (More tab) with auto-scroll for virtualized Fishing Rods grids.",
-        "Added 5-minute No Catch Discord webhook alert and fixed thread URL query strings in Webhook Test.",
-        "Fixed Black Fairy SwordDrop false dodge and heavy-reversal dropped-hold recovery.",
-        "Restored Pinion's Aria note-catching override broken in v0.2.67.",
-        "Skipped whirlpool dodges when using Chasm-Stalker."
+        "Added Background Mode (Windows Child Sessions) so Roblox + StockFisch fish in a hidden desktop while your PC stays free.",
+        "Added No-Memory Mode (pure GDI pixel vision, zero OpenProcess) with Scan View overlay, Random Cast, Speed Mode, and memory-feature lockout.",
+        "Added Passive Mode, Compact Mode (Live Session view while running), and Streamproof (hide from OBS/screenshare).",
+        "Added Auto Egg Opener with reward tallying and Auto Treasure Map Waypoints.",
+        "Added Disconnect, Rare Catch, Low Oxygen (<25%), and Report-on-Stop webhooks.",
+        "Fixed Masterline Heaven's Ray false dodge, Tranquility Terminus stage stalls, Stellarwave Melody, and Export Rods scrolling.",
+        "Major fishing performance fix: cut background ReadProcessMemory spam and GDI+ redraws."
     ]
 
     y := 126
