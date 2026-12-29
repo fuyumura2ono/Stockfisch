@@ -143,7 +143,7 @@ Dark Material 3 UI with translucent frosted-glass panels that slice the wallpape
 
 - **StockFisch** (default emerald-marble)
 - **Toradora** & **Toradora Classic**
-- **Madoka** (purple accent `#b07cff`)
+- **Homura** (purple accent `#b07cff`)
 - Custom background images supported
 
 ---

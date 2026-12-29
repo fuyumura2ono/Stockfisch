@@ -42,9 +42,13 @@ GetGui() {
     static themeBgMap := Map(
         "Toradora", "images\toradora_bg.png",
         "Toradora Classic", "images\toradora_classic_bg.png",
-        "Madoka", "images\madoka_bg.png"
+        "Homura", "images\homura_bg.png"
     )
     curTheme := SETTINGS.Has("last_theme") ? SETTINGS["last_theme"] : ""
+    if (curTheme = "Madoka") {
+        curTheme := "Homura"
+        SETTINGS["last_theme"] := "Homura"
+    }
     if (themeBgMap.Has(curTheme)) {
         bgPath := A_ScriptDir "\" themeBgMap[curTheme]
         if FileExist(bgPath) {
@@ -964,6 +968,8 @@ BuildSettingsTab(mg, pal, MainTab) {
     mg.AddText("x26 y255 w158 h18 c" pal.text " +Background" pal.surface, "Theme Preset").SetFont("s9")
     ThemeDDL := mg.AddDDL("x281 y252 w195 h240", themeNames)
     lastTheme := SETTINGS.Has("last_theme") ? SETTINGS["last_theme"] : "Custom"
+    if (lastTheme = "Madoka")
+        lastTheme := "Homura"
     try ControlChooseString(lastTheme != "" ? lastTheme : "Custom", ThemeDDL)
     catch
         ThemeDDL.Choose(themeNames.Length)
