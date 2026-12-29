@@ -490,10 +490,7 @@ InstallSafeFocusGuard(guiObj) {
     }
 
     sink := guiObj.AddText("x-200 y-200 w1 h1 +Tabstop")
-    guarded[guiObj.Hwnd] := { gui: guiObj, sink: sink }
-    ; WS_EX_NOACTIVATE | WS_EX_APPWINDOW keeps Roblox keyboard focus (WASD/boat)
-    ; when clicking tabs, switches, or buttons while still showing on the taskbar.
-    try WinSetExStyle("+0x08040000", "ahk_id " guiObj.Hwnd)
+    guarded[guiObj.Hwnd] := { gui: guiObj, sink: sink, returnHwnd: 0 }
 
     if (!hooked) {
         hooked := true
@@ -537,9 +534,17 @@ _IsTextInputHwnd(hwnd) {
 }
 
 _OnGuardedMouseActivate(guarded, wParam, lParam, msgHwnd) {
+    global ROBLOX_INSTANCE
     rootHwnd := DllCall("GetAncestor", "Ptr", msgHwnd, "UInt", 2, "Ptr")
     if (!guarded.Has(rootHwnd))
         return
+    entry := guarded[rootHwnd]
+    entry.returnHwnd := 0
+
+    hitTest := lParam & 0xFFFF
+    if (hitTest != 1) ; Non-client click (title bar drag, minimize, close)
+        return
+
     isInput := _IsTextInputHwnd(msgHwnd)
     if (!isInput && msgHwnd = rootHwnd) {
         try {
@@ -548,43 +553,53 @@ _OnGuardedMouseActivate(guarded, wParam, lParam, msgHwnd) {
                 isInput := true
         }
     }
-    if (isInput) {
-        try WinSetExStyle("-0x08000000", "ahk_id " rootHwnd)
-        return 1
-    }
-    try WinSetExStyle("+0x08000000", "ahk_id " rootHwnd)
-    return 3
+    if (isInput)
+        return
+
+    robExe := (IsSet(ROBLOX_INSTANCE) && ROBLOX_INSTANCE != "") ? ROBLOX_INSTANCE : "RobloxPlayerBeta.exe"
+    robHwnd := WinActive("ahk_exe " robExe)
+    if (robHwnd)
+        entry.returnHwnd := robHwnd
 }
 
 _OnGuardedLButtonDown(guarded, msgHwnd) {
     rootHwnd := DllCall("GetAncestor", "Ptr", msgHwnd, "UInt", 2, "Ptr")
     if (!guarded.Has(rootHwnd))
         return
+    entry := guarded[rootHwnd]
     if (_IsTextInputHwnd(msgHwnd)) {
-        try WinSetExStyle("-0x08000000", "ahk_id " rootHwnd)
-        if (!WinActive("ahk_id " rootHwnd)) {
-            try WinActivate("ahk_id " rootHwnd)
-            try cls := WinGetClass("ahk_id " msgHwnd)
-            catch
-                cls := ""
-            if (cls = "Edit" || cls = "msctls_hotkey32")
-                try DllCall("SetFocus", "Ptr", msgHwnd)
-        }
+        entry.returnHwnd := 0
         return
     }
-    entry := guarded[rootHwnd]
     ClearGuiInputFocus(entry.gui, entry.sink)
-    try WinSetExStyle("+0x08000000", "ahk_id " rootHwnd)
+    if (entry.returnHwnd)
+        SetTimer(() => _ReturnFocusToRoblox(entry, rootHwnd), -35)
+}
+
+_ReturnFocusToRoblox(entry, rootHwnd) {
+    robHwnd := entry.returnHwnd
+    if (!robHwnd)
+        return
+    if (GetKeyState("LButton", "P")) {
+        SetTimer(() => _ReturnFocusToRoblox(entry, rootHwnd), -25)
+        return
+    }
+    entry.returnHwnd := 0
+    if (!WinActive("ahk_id " rootHwnd) || !WinExist("ahk_id " robHwnd))
+        return
+    try WinActivate("ahk_id " robHwnd)
+    for k in ["w", "a", "s", "d"] {
+        if (GetKeyState(k, "P"))
+            try SendInput("{" k " down}")
+    }
 }
 
 _OnGuardedActivate(guarded, wParam, msgHwnd) {
     if (!guarded.Has(msgHwnd))
         return
     state := wParam & 0xFFFF
-    if (state = 0) {
-        try WinSetExStyle("+0x08000000", "ahk_id " msgHwnd)
+    if (state = 0)
         return
-    }
     entry := guarded[msgHwnd]
     SetTimer(() => _ClearFocusAfterActivate(entry, state), -1)
 }
