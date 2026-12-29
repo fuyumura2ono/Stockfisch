@@ -1154,13 +1154,12 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Added Background Mode (Windows Child Sessions) so Roblox + StockFisch fish in a hidden desktop while your PC stays free.",
-        "Added No-Memory Mode (pure GDI pixel vision, zero OpenProcess) with Scan View overlay, Random Cast, Speed Mode, and memory-feature lockout.",
-        "Added Passive Mode, Compact Mode (Live Session view while running), and Streamproof (hide from OBS/screenshare).",
-        "Added Auto Egg Opener with reward tallying and Auto Treasure Map Waypoints.",
-        "Added Disconnect, Rare Catch, Low Oxygen (<25%), and Report-on-Stop webhooks.",
-        "Fixed Masterline Heaven's Ray false dodge, Tranquility Terminus stage stalls, Stellarwave Melody, and Export Rods scrolling.",
-        "Major fishing performance fix: cut background ReadProcessMemory spam and GDI+ redraws."
+        "Added Two-Way Discord Bot Remote Control (!status, !ss screenshot, !rod, !nomem, !passive, !totem, !inv, !start/stop/reload) with User ID lock.",
+        "Rebuilt No-Memory Mode with Benz Smith-Predictor controller (10ms tick), full ultrawide scale support, brown/maroon bar tracking, and slash-proof fish cap detection.",
+        "Upgraded Background Mode with Match Monitor resolution, one-shot auto-launch for StockFisch + Fisch, and session-isolated Roblox attachment.",
+        "Added Night Vision (external gamma boost with auto-restore), Export Inventory to Downloads, and Mutated Relics toggle for Altar & Sovereign.",
+        "Added boat-driving focus return (clicking StockFisch tabs/switches returns focus + WASD to Roblox) and safe GUI focus guard (stops typing into boxes/hotkeys).",
+        "Fixed Passive Mode stray inventory clicks, single-instance focus targeting, and queued !rod / !nomem switches mid-catch."
     ]
 
     y := 126

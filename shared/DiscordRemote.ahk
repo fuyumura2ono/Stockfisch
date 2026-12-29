@@ -284,6 +284,7 @@ ExecuteDiscordRemoteCommand(rawText) {
         case "!help", "!cmds":
             return "**StockFisch Remote Commands**`n"
                 . "• ``!status`` — rod, caught/lost, rate, runtime, phase`n"
+                . "• ``!ss`` — send live screenshot of Roblox to Discord`n"
                 . "• ``!start`` / ``!stop`` / ``!reload`` — control macro`n"
                 . "• ``!rod <name>`` — switch rod via Equipment Bag (resumes fishing)`n"
                 . "• ``!passive on|off`` — toggle Passive Mode`n"
@@ -367,8 +368,118 @@ ExecuteDiscordRemoteCommand(rawText) {
         case "!inv":
             return ReadRemoteInventorySummary()
 
+        case "!ss", "!screen", "!screenshot":
+            return CaptureAndSendDiscordScreenshot()
+
         default:
             return ""
+    }
+}
+
+CaptureAndSendDiscordScreenshot() {
+    global Macro, ROD
+    token := Trim(GetDiscordRemotePref("remote_bot_token", ""))
+    chanId := Trim(GetDiscordRemotePref("remote_channel_id", ""))
+    if (token = "" || !RegExMatch(chanId, "^\d+$"))
+        return "Bot Token or Channel ID not configured."
+
+    rect := GetNoMemRobloxClientRect()
+    if (IsObject(rect)) {
+        sx := rect.x, sy := rect.y, sw := rect.w, sh := rect.h
+        srcLabel := "Roblox"
+    } else {
+        sx := 0, sy := 0, sw := A_ScreenWidth, sh := A_ScreenHeight
+        srcLabel := "Desktop (Roblox not visible)"
+    }
+    if (sw < 64 || sh < 64)
+        return "Screen rect unavailable (" sw "x" sh ")."
+
+    stamp := A_TickCount
+    jpgPath := A_Temp "\stockfisch_ss_" stamp ".jpg"
+    bodyPath := A_Temp "\stockfisch_ss_body_" stamp ".bin"
+    hdcScreen := 0, hdcMem := 0, hBmp := 0, hOld := 0, pBitmap := 0
+
+    try {
+        EnsureGdipToken()
+        hdcScreen := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
+        hdcMem := DllCall("gdi32\CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+        hBmp := DllCall("gdi32\CreateCompatibleBitmap", "Ptr", hdcScreen, "Int", sw, "Int", sh, "Ptr")
+        if (!hdcScreen || !hdcMem || !hBmp)
+            return "Screenshot failed: GDI allocation error."
+        hOld := DllCall("gdi32\SelectObject", "Ptr", hdcMem, "Ptr", hBmp, "Ptr")
+        if (!DllCall("gdi32\BitBlt", "Ptr", hdcMem, "Int", 0, "Int", 0, "Int", sw, "Int", sh,
+            "Ptr", hdcScreen, "Int", sx, "Int", sy, "UInt", 0x00CC0020))
+            return "Screenshot failed: BitBlt returned 0."
+
+        if (DllCall("gdiplus\GdipCreateBitmapFromHBITMAP", "Ptr", hBmp, "Ptr", 0, "Ptr*", &pBitmap) != 0 || !pBitmap)
+            return "Screenshot failed: GDI+ bitmap conversion failed."
+
+        clsid := Buffer(16, 0)
+        DllCall("ole32\CLSIDFromString", "WStr", "{557CF401-1A04-11D3-9A73-0000F81EF32E}", "Ptr", clsid.Ptr)
+        if (DllCall("gdiplus\GdipSaveImageToFile", "Ptr", pBitmap, "WStr", jpgPath, "Ptr", clsid.Ptr, "Ptr", 0) != 0 || !FileExist(jpgPath))
+            return "Screenshot failed: could not encode JPEG."
+
+        imgBuf := FileRead(jpgPath, "RAW")
+        boundary := "----StockFischSS" stamp
+        caption := "**" srcLabel "** · " GetMacroDisplayStatus()
+            . " · Rod: **" (ROD != "" ? ROD : "Unknown") "**"
+            . " · Caught: " Macro.fishCaughtCount " / Lost: " Macro.fishLostCount
+        payloadJson := JSON.stringify(Map("content", caption))
+
+        headStr := "--" boundary "`r`n"
+            . "Content-Disposition: form-data; name=`"payload_json`"`r`n"
+            . "Content-Type: application/json`r`n`r`n"
+            . payloadJson "`r`n"
+            . "--" boundary "`r`n"
+            . "Content-Disposition: form-data; name=`"files[0]`"; filename=`"stockfisch.jpg`"`r`n"
+            . "Content-Type: image/jpeg`r`n`r`n"
+        tailStr := "`r`n--" boundary "--`r`n"
+
+        headBuf := Buffer(StrPut(headStr, "UTF-8") - 1)
+        StrPut(headStr, headBuf, "UTF-8")
+        tailBuf := Buffer(StrPut(tailStr, "UTF-8") - 1)
+        StrPut(tailStr, tailBuf, "UTF-8")
+
+        f := FileOpen(bodyPath, "w")
+        f.RawWrite(headBuf)
+        f.RawWrite(imgBuf)
+        f.RawWrite(tailBuf)
+        f.Close()
+
+        stm := ComObject("ADODB.Stream")
+        stm.Type := 1
+        stm.Open()
+        stm.LoadFromFile(bodyPath)
+        bodyBytes := stm.Read()
+        stm.Close()
+
+        wr := ComObject("WinHttp.WinHttpRequest.5.1")
+        wr.SetTimeouts(5000, 5000, 10000, 15000)
+        wr.Open("POST", "https://discord.com/api/v10/channels/" chanId "/messages", true)
+        wr.SetRequestHeader("Authorization", "Bot " token)
+        wr.SetRequestHeader("User-Agent", "StockFischRemote (https://github.com/fuyumura2ono/Stockfisch, 1.0)")
+        wr.SetRequestHeader("Content-Type", "multipart/form-data; boundary=" boundary)
+        SendAndWaitResponsive(wr, bodyBytes, 15000)
+        if (wr.Status < 200 || wr.Status >= 300) {
+            hint := (wr.Status = 403) ? " (enable Attach Files permission for bot)" : ""
+            return "Screenshot upload failed (HTTP " wr.Status ")" hint "."
+        }
+        return ""
+    } catch as err {
+        return "Screenshot error: " err.Message
+    } finally {
+        if (pBitmap)
+            try DllCall("gdiplus\GdipDisposeImage", "Ptr", pBitmap)
+        if (hdcMem && hOld)
+            try DllCall("gdi32\SelectObject", "Ptr", hdcMem, "Ptr", hOld)
+        if (hBmp)
+            try DllCall("gdi32\DeleteObject", "Ptr", hBmp)
+        if (hdcMem)
+            try DllCall("gdi32\DeleteDC", "Ptr", hdcMem)
+        if (hdcScreen)
+            try DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+        try FileDelete(jpgPath)
+        try FileDelete(bodyPath)
     }
 }
 
@@ -1114,7 +1225,7 @@ OpenDiscordRemoteDialog(*) {
     closeBtn := button(g, "Close", 294, 214, {w: 120, h: 28, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
 
     MaterialCard(g, 12, 268, 416, 110, "Phone Commands", pal)
-    g.AddText("x26 y296 w388 h74 c" pal.subText " +Background" pal.surface, "!help  |  !status  |  !start  |  !stop  |  !reload`n!rod <name>  (switches rod via Equipment Bag & resumes)`n!passive on|off  |  !nomem on|off  |  !totem on|off|<name>  |  !inv`nOnly accepts commands from Your User ID (security lock).").SetFont("s8")
+    g.AddText("x26 y296 w388 h74 c" pal.subText " +Background" pal.surface, "!help  |  !status  |  !ss  |  !start  |  !stop  |  !reload`n!rod <name>  (switches rod via Equipment Bag & resumes)`n!passive on|off  |  !nomem on|off  |  !totem on|off|<name>  |  !inv`nOnly accepts commands from Your User ID (security lock).").SetFont("s8")
 
     SaveRemote(*) {
         tok := Trim(tokenEdit.Value)

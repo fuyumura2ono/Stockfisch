@@ -32,15 +32,16 @@
 
 | Category | What it does |
 | :--- | :--- |
-| **Background Mode** | Runs Roblox + StockFisch inside a second hidden Windows desktop (Windows Child Sessions on Pro/Enterprise) so your real mouse and keyboard stay completely free. |
-| **No-Memory Mode (Toggleable)** | 1-click **No-Mem** switch closes all Roblox process handles and fishes via pure GDI screen vision — includes **Random Cast Power**, **Speed Mode**, **Pixel Click Shake**, **Scan View** debug overlay, and auto-locks memory-only UI controls with clear prompts. |
-| **Modes & QOL** | **Passive Mode** (manual cast, auto-reel on bite), **Compact Mode** (shrinks to Header + Live Session card while running), and **Streamproof** (hides StockFisch & overlays from OBS, Discord screenshare, and screenshots). |
+| **Background Mode** | Runs Roblox + StockFisch inside a hidden Windows Child Session at **Match Monitor** resolution with optional auto-launch so your real mouse and keyboard stay completely free. |
+| **No-Memory Mode (Toggleable)** | 1-click **No-Mem** switch closes all Roblox handles and fishes via pure GDI screen vision + Benz Smith-Predictor controller (`10ms` tick, ultrawide-safe, slash-proof) with **Random Cast**, **Speed Mode**, **Scan View** overlay, and memory-feature lockout. |
+| **Discord Bot Remote Control** | Control StockFisch from your phone via a private Discord channel (`!status`, `!ss` live screenshot, `!rod <name>`, `!nomem on\|off`, `!passive on\|off`, `!totem`, `!inv`, `!start`/`!stop`/`!reload`), locked to your Discord User ID. |
+| **Modes & QOL** | **Passive Mode** (manual cast, auto-reel), **Compact Mode**, **Streamproof** (hide from OBS/Discord/screenshots), **Night Vision** (external gamma boost), **Boat-Driving Focus Return** (edit settings without stopping WASD), and **Inventory Exporter** (`Downloads\StockFisch_Inventory.txt`). |
 | **Auto Egg Opener** | Batch-opens Kraken, Megalodon, Orca, and Whale eggs automatically and tallies every reward (`Truffle Worm x45`, etc.) live and to `egg_rewards.log`. |
 | **Hunt Tracker & Treasure Maps** | Live **Hunts** popup sorted nearest-first with **Track** (pin) & **Auto** modes, custom **Waypoints**, and automatic cyan **Treasure Map** chest arrows that stay pinned until within `10m`. |
 | **Boss & Hunt Quirks** | Automatic hazard dodging and special meter handling for hunt fish and Terminus bosses (Bloop, Wyvern, Charybdis, Tidecrasher Archon, Helios, Skolopendra, and more) while ignoring friendly boosts like Masterline's Heaven's Ray. |
 | **Auto Terminus (Beta)** | Equips Terminus and retries failed runs automatically across both standard reel and Tranquility rhythm stages. |
 | **Auto Harpoon (MK2)** | Roaming fish auto-aim, shoot, and pull with name & rarity filter, HUD click-guard, crosshair red-pixel gate, and optional **AFK Swim (W/Q/E)**. |
-| **Altar Enchant & Multi-Totem** | Auto-enchants at Keepers Altar and rotates up to 2 hotbar totems automatically. |
+| **Altar Enchant & Multi-Totem** | Auto-enchants at Keepers Altar (with Clean vs. Mutated Relics toggle) and rotates up to 2 hotbar totems automatically. |
 | **Discord Webhooks** | Session summaries, **Report on Stop**, **Disconnect Alert**, **Rare Catch Filter** (`Mythical+` / `Exotic+` / `Secret+` / `Limited/Event`), **Low Oxygen (`<25%`)** phone notification alerts, and **Quest Progress** checklists. |
 | **Auto-Adapt & Auto Offsets** | Dynamically tunes tracking to your rod and fish behavior, and pulls fresh Roblox memory offsets automatically. |
 | **Auto-Update** | Checks GitHub Releases and updates in place without wiping your configs or profiles. |
