@@ -1732,21 +1732,16 @@ UpdateNoMemFishingPhase(hwnd) {
 
         rawFish := r.fishPos
         rawBar := r.barPos
-        ; Reject single-frame bar-split teleports and gently damp ±2px quantization jitter
-        ; so a stationary fish never triggers fake derivative/prediction velocity spikes.
+        ; Smooth only micro-jitter on a still fish; never add phase lag to barPos
+        ; (only reject impossible single-frame >14% bar-split teleports).
         if (g_PixelVision.smoothFish < 0) {
             g_PixelVision.smoothFish := rawFish
         } else {
             df := rawFish - g_PixelVision.smoothFish
-            g_PixelVision.smoothFish += df * (Abs(df) < 0.007 ? 0.22 : 0.85)
+            g_PixelVision.smoothFish += df * (Abs(df) < 0.005 ? 0.15 : 0.85)
         }
-        if (g_PixelVision.smoothBar < 0) {
+        if (g_PixelVision.smoothBar < 0 || Abs(rawBar - g_PixelVision.smoothBar) <= 0.14)
             g_PixelVision.smoothBar := rawBar
-        } else {
-            db := rawBar - g_PixelVision.smoothBar
-            if (Abs(db) <= 0.12)
-                g_PixelVision.smoothBar += db * (Abs(db) < 0.005 ? 0.35 : 0.85)
-        }
 
         targetPos := g_PixelVision.smoothFish
         barPos := g_PixelVision.smoothBar
@@ -1763,10 +1758,16 @@ UpdateNoMemFishingPhase(hwnd) {
         }
 
         motion := ComputeScaledControllerMotion(Controller, barPos, targetPos, targetPos)
-        ap := BuildManualControlParams()
-        ap.barWidth := r.barWidth
+        ; Compensate BitBlt + DWM screen-capture latency (~45ms) by projecting barPos
+        ; forward along its smoothed velocity so braking starts on time without overshoot.
+        latMs := Max(0, Min(120, GetNoMemPref("nomem_latency_ms", 45) + 0))
+        latTicks := latMs / 21.0
+        velForLead := (motion.brakeBarVel != "") ? motion.brakeBarVel : motion.barVel
+        leadBarPos := Max(0.0, Min(1.0, barPos + velForLead * latTicks))
+
+        ap := BuildNoMemControlParams(r.barWidth)
         UpdateLiveBarAccel(Controller, barPos, motion.barAccel, motion.dtScale, r.barWidth)
-        ApplyFishingPwmControl(Controller, targetPos - barPos, motion.fishVel, motion.barVel, barPos, ap, motion.brakeBarVel)
+        ApplyFishingPwmControl(Controller, targetPos - leadBarPos, motion.fishVel, motion.barVel, leadBarPos, ap, motion.brakeBarVel)
         g_PixelVision.scanHeld := Macro.isHolding
         return
     }
@@ -1797,6 +1798,20 @@ UpdateNoMemFishingPhase(hwnd) {
         PixelVisionResetCatch()
         StopMacroCycle("DONE")
     }
+}
+
+BuildNoMemControlParams(barWidth) {
+    ap := BuildManualControlParams()
+    bw := (barWidth > 0.02 && barWidth < 0.90) ? barWidth : 0.25
+    isNarrow := (bw < 0.20)
+    ap.barWidth := bw
+    ap.edgeBoundary := Max(0.03, Min(0.10, bw * 0.45))
+    ap.closeThreshold := Max(0.025, Min(0.06, bw * 0.18))
+    ap.predictionScale := ap.predictionScale * (isNarrow ? 1.45 : 1.30)
+    ap.kV := ap.kV * (isNarrow ? 1.55 : 1.40)
+    ap.kP := ap.kP * (isNarrow ? 0.85 : 0.95)
+    ap.brakeMult := ap.brakeMult * (isNarrow ? 1.90 : 1.45)
+    return ap
 }
 
 ; ============================================================================
