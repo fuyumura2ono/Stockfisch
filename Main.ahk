@@ -152,7 +152,9 @@ HandleSingleInstance() {
         for hwnd in existing {
             try {
                 pid := WinGetPID(hwnd)
-                guiHwnd := WinExist("StockFisch | ahk_pid " pid)
+                guiHwnd := WinExist("StockFisch | " FULL_VER " ahk_pid " pid)
+                if (!guiHwnd)
+                    guiHwnd := WinExist("StockFisch | v ahk_pid " pid)
                 if (guiHwnd) {
                     WinShow("ahk_id " guiHwnd)
                     WinRestore("ahk_id " guiHwnd)

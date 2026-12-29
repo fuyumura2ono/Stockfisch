@@ -265,8 +265,7 @@ RunBgViewer(w, h, autoLaunch := 0) {
         try ax.Move(0, 0, nw, nh)
     }
     onClose(*) {
-        if (armedLaunch)
-            DisarmChildAutoLaunch()
+        DisarmChildAutoLaunch()
         try {
             if (rdp.Connected)
                 rdp.Disconnect()
