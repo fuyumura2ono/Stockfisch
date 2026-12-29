@@ -334,9 +334,10 @@ PixelReadReel(hwnd := 0) {
     s := g_PixelVision.scale
     cy := g_PixelVision.cy + g_PixelVision.cyOffset
 
-    bw := Max(120, Round(TRACK_W * s))
+    ; Fisch's reel track spans ~28.4%..71.6% of window width on both 16:9 and 21:9 ultrawide.
+    bw := Max(120, Round(rect.w * 0.432))
     bh := Max(48, Round(STRIP_H * s))
-    bx := Max(0, Round(rect.w / 2.0 - bw / 2.0))
+    bx := Max(0, Round(rect.w * 0.284))
     by := Max(0, Round(cy - bh / 2.0))
     if (bx + bw > rect.w)
         bw := rect.w - bx
@@ -473,23 +474,24 @@ PixelCheckReelStripEdges(pBits, bw, bh, yMid, s, alreadySeen) {
     return 0
 }
 
-; Finds the vertical fish marker (standard BGR 91,74,66 or protruding contrast fallback).
+; Finds the vertical slate-grey Fisch fish marker (BGR 91,74,66).
+; Never uses edge-contrast fallbacks that lock onto reel-bar corners and pin to walls.
 PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
     global g_PixelVision
     stride := bw * 4
 
     rowOffsets := []
-    for _, r in [-32, -26, -20, -14, -7, 0, 7, 14, 20, 26, 32] {
+    for _, r in [-24, -18, -12, -6, 0, 6, 12, 18, 24] {
         yy := yMid + Round(r * s)
         if (yy >= 0 && yy < bh)
             rowOffsets.Push(yy * stride)
     }
     nRows := rowOffsets.Length
-    if (nRows < 7)
+    if (nRows < 5)
         return -1.0
 
-    minRun := Max(2.0, 3.0 * s)
-    maxRun := Max(8.0, 22.0 * s)
+    minRun := Max(2.0, 2.5 * s)
+    maxRun := Max(10.0, 26.0 * s)
     strictHit := []
     looseHit := []
     xs := []
@@ -506,7 +508,7 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
             b := NumGet(addr, 0, "UChar")
             g := NumGet(addr, 1, "UChar")
             r := NumGet(addr, 2, "UChar")
-            if (Abs(b - 91) < 26 && Abs(g - 74) < 26 && Abs(r - 66) < 26) {
+            if (Abs(b - 91) < 28 && Abs(g - 74) < 28 && Abs(r - 66) < 28) {
                 cnt += 1
                 if (idx <= 3)
                     topCnt += 1
@@ -516,7 +518,7 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
             idx += 1
         }
         xs.Push(x)
-        strictHit.Push((cnt / nRows) >= 0.78)
+        strictHit.Push((cnt / nRows) >= 0.72)
         looseHit.Push((topCnt >= 2 && botCnt >= 2 && (cnt / nRows) >= 0.45))
         x += stepX
     }
@@ -559,50 +561,7 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
             break
     }
 
-    if (bestCenter >= 0) {
-        if (!PixelFishStandsOut(pBits, bw, bh, yMid, s, Round(bestCenter)))
-            bestCenter := -1.0
-    }
-    if (bestCenter >= 0)
-        return bestCenter
-
-    if (!stripOk)
-        return -1.0
-
-    yTop := yMid - Round(33 * s)
-    yBot := yMid + Round(33 * s)
-    if (yTop < 0 || yBot >= bh)
-        return -1.0
-    dOff := Max(4, Round(12 * s))
-    oTop := yTop * stride
-    oBot := yBot * stride
-    bestScore := 18.0
-    bestX := -1.0
-    x := dOff
-    while (x < bw - dOff) {
-        pt := pBits + oTop + x * 4
-        pb := pBits + oBot + x * 4
-        tb := NumGet(pt, 0, "UChar"), tg := NumGet(pt, 1, "UChar"), tr := NumGet(pt, 2, "UChar")
-        bb := NumGet(pb, 0, "UChar"), bg := NumGet(pb, 1, "UChar"), br := NumGet(pb, 2, "UChar")
-        tbDiff := Max(Abs(tb - bb), Abs(tg - bg), Abs(tr - br))
-        if (tbDiff < 24) {
-            ptL := pBits + oTop + (x - dOff) * 4, ptR := pBits + oTop + (x + dOff) * 4
-            pbL := pBits + oBot + (x - dOff) * 4, pbR := pBits + oBot + (x + dOff) * 4
-            sT := Min(Max(Abs(tb - NumGet(ptL, 0, "UChar")), Abs(tg - NumGet(ptL, 1, "UChar")), Abs(tr - NumGet(ptL, 2, "UChar")))
-                    , Max(Abs(tb - NumGet(ptR, 0, "UChar")), Abs(tg - NumGet(ptR, 1, "UChar")), Abs(tr - NumGet(ptR, 2, "UChar"))))
-            sB := Min(Max(Abs(bb - NumGet(pbL, 0, "UChar")), Abs(bg - NumGet(pbL, 1, "UChar")), Abs(br - NumGet(pbL, 2, "UChar")))
-                    , Max(Abs(bb - NumGet(pbR, 0, "UChar")), Abs(bg - NumGet(pbR, 1, "UChar")), Abs(br - NumGet(pbR, 2, "UChar"))))
-            sc := Min(sT, sB) - 0.6 * tbDiff
-            if (g_PixelVision.lastFishPx >= 0)
-                sc -= 50.0 * Min(Abs(x - g_PixelVision.lastFishPx) / bw, 0.3)
-            if (sc > bestScore) {
-                bestScore := sc
-                bestX := x + 0.0
-            }
-        }
-        x += stepX
-    }
-    return bestX
+    return bestCenter
 }
 
 PixelFishStandsOut(pBits, bw, bh, yMid, s, cx) {
@@ -1804,9 +1763,9 @@ ApplyNoMemVelocityControl(barPos, targetPos, barWidth, prevBar, prevFish) {
     now := A_TickCount
     bw := (barWidth > 0.03 && barWidth < 0.90) ? barWidth : 0.22
     halfBar := bw * 0.5
-    wallMargin := Max(0.03, Min(0.12, halfBar * 0.85))
+    wallMargin := 0.035
 
-    ; Pin cleanly when the fish sits inside the reachable left/right wall zone.
+    ; Pin only when the fish is genuinely against the far left/right wall.
     if (targetPos <= wallMargin) {
         g_PixelVision.ctrlLastAt := now
         Controller.Release()
