@@ -67,13 +67,34 @@ GetAltarRelicName() {
     return (nm != "") ? nm : "Enchant Relic"
 }
 
+IsAltarUseMutated() {
+    global USERPREFS
+    return USERPREFS.Has("altar_use_mutated") && USERPREFS["altar_use_mutated"] ? true : false
+}
+
+SetAltarUseMutated(val) {
+    global USERPREFS, SETTINGS, Macro
+    v := val ? 1 : 0
+    USERPREFS["altar_use_mutated"] := v
+    SETTINGS["user"]["altar_use_mutated"] := v
+    ApplyAltarRelicGlobals(GetAltarRelicName())
+    if (IsSet(Macro) && IsObject(Macro))
+        Macro.altarSearchTyped := false
+    SaveSettingsFile()
+}
+
 ApplyAltarRelicGlobals(relicName) {
     global ALTAR_RELIC_NAME, ALTAR_SEARCH_STACK_QUERY, ALTAR_SEARCH_FALLBACK_QUERY
     nm := (Trim(relicName) != "") ? Trim(relicName) : "Enchant Relic"
     low := StrLower(nm)
     ALTAR_RELIC_NAME := nm
-    ALTAR_SEARCH_STACK_QUERY := low " stack:>=100"
-    ALTAR_SEARCH_FALLBACK_QUERY := "mutation:no " low
+    if (IsAltarUseMutated()) {
+        ALTAR_SEARCH_STACK_QUERY := "mutation:yes " low
+        ALTAR_SEARCH_FALLBACK_QUERY := "mutation:yes " low
+    } else {
+        ALTAR_SEARCH_STACK_QUERY := "mutation:no " low " stack:>=100"
+        ALTAR_SEARCH_FALLBACK_QUERY := "mutation:no " low
+    }
 }
 
 SetAltarRelicName(val) {
@@ -293,8 +314,13 @@ FindHotbarAltarRelicSlot() {
             continue
 
         itemName := ReadHotbarItemName(itemAddr)
-        if (!IsRechargeRelicName(itemName, ALTAR_RELIC_NAME))
-            continue
+        if (IsAltarUseMutated()) {
+            if (!IsRechargeRelicName(itemName, ALTAR_RELIC_NAME) || itemName = ALTAR_RELIC_NAME)
+                continue
+        } else {
+            if (itemName != ALTAR_RELIC_NAME)
+                continue
+        }
 
         slotKey := ReadHotbarItemSlotKey(itemAddr)
         if (slotKey != "")
@@ -466,6 +492,7 @@ ReadInventoryTileStack(tileAddr) {
 FindAltarRelicTile(tiles) {
     global ALTAR_RELIC_NAME
 
+    useMut := IsAltarUseMutated()
     bestPlain := 0
     bestPlainStack := -1
     bestSized := 0
@@ -479,7 +506,7 @@ FindAltarRelicTile(tiles) {
 
         stack := ReadInventoryTileStack(tile.addr)
         if (tile.name = ALTAR_RELIC_NAME) {
-            if (stack > bestPlainStack) {
+            if (!useMut && stack > bestPlainStack) {
                 bestPlain := tile.addr
                 bestPlainStack := stack
             }
@@ -496,6 +523,8 @@ FindAltarRelicTile(tiles) {
         }
     }
 
+    if (useMut)
+        return bestSized ? bestSized : bestAny
     return bestPlain ? bestPlain : (bestSized ? bestSized : bestAny)
 }
 

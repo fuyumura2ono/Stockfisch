@@ -362,6 +362,7 @@ GetDefaultSettings() {
         "mut_filter_hunt_only", 0,
         "altar_target_enchants", "",
         "altar_relic_name", "Enchant Relic",
+        "altar_use_mutated", 0,
         "auto_harpoon_filter", "",
         "auto_harpoon_afk_move", 0,
         "passive_mode_enabled", 0,
