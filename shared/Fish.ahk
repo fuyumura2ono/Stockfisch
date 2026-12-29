@@ -140,7 +140,7 @@ ResolveCastThreshold() {
 InitializeCastCycle() {
     global Macro
 
-    if (!Macro.ActivatedUiNav) {
+    if (!IsPassiveModeEnabled() && !Macro.ActivatedUiNav) {
         SendInput("\")
         Macro.ActivatedUiNav := true
         Sleep(50)
@@ -150,7 +150,7 @@ InitializeCastCycle() {
     Macro.phase := "CASTING"
     RecorderBeginCast()
 
-    UpdateMacroStatus("CASTING", "---", "---")
+    UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
 }
 
 ResetCastCycleState() {
@@ -250,12 +250,12 @@ RunMacroTick() {
     if ((Macro.phase = "CASTED" || Macro.phase = "SHAKE") && HandleSplitbranchChoice())
         return
 
-    if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && UpdateFishingTasks()) {
+    if (!IsPassiveModeEnabled() && Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && UpdateFishingTasks()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
         return
     }
 
-    if (Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && Macro.phase != "OFF" && HandleStrayInventory()) {
+    if (!IsPassiveModeEnabled() && Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && Macro.phase != "OFF" && HandleStrayInventory()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
         return
     }
@@ -407,11 +407,16 @@ IsPassiveModeEnabled() {
 }
 
 SetPassiveModeEnabled(val) {
-    global USERPREFS, SETTINGS
+    global USERPREFS, SETTINGS, Macro
     v := val ? 1 : 0
     USERPREFS["passive_mode_enabled"] := v
     SETTINGS["user"]["passive_mode_enabled"] := v
     SaveSettingsFile()
+    if (v && IsSet(Macro) && (Macro.phase = "CASTING" || Macro.phase = "CASTED" || Macro.phase = "SHAKE")) {
+        ReleaseAllFishingMouse(true)
+        Macro.phase := "CASTING"
+        UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
+    }
 }
 
 CreateControllerForRod(rodName) {
@@ -812,11 +817,11 @@ UpdateFishingPhase() {
         if (HasActiveFishingContext(ctx))
             Controller.Update(ctx)
         else
-            ReleaseMouse()
+            ReleaseMouse(true)
         return
     }
 
-    ReleaseMouse()
+    ReleaseMouse(true)
     Controller.Reset()
 
     if (!Macro.fishingLostAt)

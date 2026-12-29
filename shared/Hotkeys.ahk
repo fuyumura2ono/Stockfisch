@@ -63,7 +63,8 @@ StartMacro() {
             return
         }
         UpdateRobloxUiState()
-        EnsureRobloxForegroundCursor()
+        if (!IsPassiveModeEnabled())
+            EnsureRobloxForegroundCursor()
         Macro.cycleEnabled := true
         if (Macro.phase = "OFF" || Macro.phase = "DONE" || Macro.phase = "FAILED")
             StartMacroCycle()
@@ -102,12 +103,14 @@ StartMacro() {
         return
     }
 
-    if (DetectActiveMinigamePhase() = "" && !IsAnythingEquipped()) {
-        EnsureRobloxForegroundCursor()
-        SendInput("t")
-        Sleep(200)
-    } else {
-        EnsureRobloxForegroundCursor()
+    if (!IsPassiveModeEnabled()) {
+        if (DetectActiveMinigamePhase() = "" && !IsAnythingEquipped()) {
+            EnsureRobloxForegroundCursor()
+            SendInput("t")
+            Sleep(200)
+        } else {
+            EnsureRobloxForegroundCursor()
+        }
     }
 
     Macro.cycleEnabled := true
