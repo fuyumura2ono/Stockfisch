@@ -5,8 +5,8 @@
 <h1 align="center">StockFisch</h1>
 
 <p align="center">
-  <b>Open-source, read-only memory external macro for Roblox Fisch.</b><br/>
-  Built with AutoHotkey v2, specialized rod controllers, boss &amp; hunt tracking, frosted-glass Material 3 UI, and Discord alerts.
+  <b>Open-source external macro for Roblox Fisch — with both Read-Only Memory Mode and a 1-click No-Memory Pixel Mode.</b><br/>
+  Built in pure AutoHotkey v2 with Background Mode, specialized rod controllers, boss &amp; hunt tracking, Material 3 UI, and Discord alerts.
 </p>
 
 <p align="center">
@@ -18,12 +18,12 @@
 </p>
 
 <p align="center">
-  <a href="#-quick-start">Quick Start</a> ·
-  <a href="#-features">Features</a> ·
-  <a href="#-supported-rods">Supported Rods</a> ·
-  <a href="#-hotkeys">Hotkeys</a> ·
-  <a href="#-themes">Themes</a> ·
-  <a href="#-project-structure">Structure</a>
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#supported-rods">Supported Rods</a> ·
+  <a href="#hotkeys">Hotkeys</a> ·
+  <a href="#themes">Themes</a> ·
+  <a href="#project-structure">Structure</a>
 </p>
 
 ---
@@ -32,12 +32,16 @@
 
 | Category | What it does |
 | :--- | :--- |
-| **Auto Terminus (Beta)** | Equips Terminus and retries failed runs automatically. Boss dodging and meter handling tuned across stages (full 25-stage clear still in progress). |
-| **Hunt Tracker & Waypoints** | Live **Hunts** popup sorted nearest-first with real-time distances, **Track** (pin), and **Auto** (nearest) modes. |
-| **Boss & Hunt Quirks** | Automatic hazard dodging and special meter handling for hunt fish and Terminus bosses (Bloop, Wyvern, Charybdis, Tidecrasher Archon, Helios, Skolopendra, and more). |
+| **Background Mode** | Runs Roblox + StockFisch inside a second hidden Windows desktop (Windows Child Sessions on Pro/Enterprise) so your real mouse and keyboard stay completely free. |
+| **No-Memory Mode (Toggleable)** | 1-click **No-Mem** switch closes all Roblox process handles and fishes via pure GDI screen vision — includes **Random Cast Power**, **Speed Mode**, **Pixel Click Shake**, **Scan View** debug overlay, and auto-locks memory-only UI controls with clear prompts. |
+| **Modes & QOL** | **Passive Mode** (manual cast, auto-reel on bite), **Compact Mode** (shrinks to Header + Live Session card while running), and **Streamproof** (hides StockFisch & overlays from OBS, Discord screenshare, and screenshots). |
+| **Auto Egg Opener** | Batch-opens Kraken, Megalodon, Orca, and Whale eggs automatically and tallies every reward (`Truffle Worm x45`, etc.) live and to `egg_rewards.log`. |
+| **Hunt Tracker & Treasure Maps** | Live **Hunts** popup sorted nearest-first with **Track** (pin) & **Auto** modes, custom **Waypoints**, and automatic cyan **Treasure Map** chest arrows that stay pinned until within `10m`. |
+| **Boss & Hunt Quirks** | Automatic hazard dodging and special meter handling for hunt fish and Terminus bosses (Bloop, Wyvern, Charybdis, Tidecrasher Archon, Helios, Skolopendra, and more) while ignoring friendly boosts like Masterline's Heaven's Ray. |
+| **Auto Terminus (Beta)** | Equips Terminus and retries failed runs automatically across both standard reel and Tranquility rhythm stages. |
 | **Auto Harpoon (MK2)** | Roaming fish auto-aim, shoot, and pull with name & rarity filter, HUD click-guard, crosshair red-pixel gate, and optional **AFK Swim (W/Q/E)**. |
 | **Altar Enchant & Multi-Totem** | Auto-enchants at Keepers Altar and rotates up to 2 hotbar totems automatically. |
-| **Discord Webhooks** | Live catch embeds, session alerts, and toggleable **Quest Progress** checklists whenever a quest line updates. |
+| **Discord Webhooks** | Session summaries, **Report on Stop**, **Disconnect Alert**, **Rare Catch Filter** (`Mythical+` / `Exotic+` / `Secret+` / `Limited/Event`), **Low Oxygen (`<25%`)** phone notification alerts, and **Quest Progress** checklists. |
 | **Auto-Adapt & Auto Offsets** | Dynamically tunes tracking to your rod and fish behavior, and pulls fresh Roblox memory offsets automatically. |
 | **Auto-Update** | Checks GitHub Releases and updates in place without wiping your configs or profiles. |
 
@@ -49,12 +53,14 @@ Specialized controllers run automatically based on your equipped rod — no manu
 
 | Rod | Handling |
 | :--- | :--- |
+| **Tranquility Rod** | Full 4-lane rhythm player (`a/s/d/f`) with upscroll auto-detect and live Terminus stage revalidation. |
+| **Masterline Rod** | Recognizes friendly Heaven's Ray blasts so Boss Dodge stays locked on the fish while still dodging real boss lasers. |
 | **Stellarwave Melody** | Reads the zodiac star bar order, waits for buttons to grow (`>= 40px`), verifies `glow` state, and retries missed clicks automatically. |
 | **Lullaby Rod** | Auto-detects all 6 modes (`Resistant`, `Prismatic`, `Serene Hymn`, `Fortuitous`, `Strengthening`, `Quickening`) via metronome section count and image ID. |
 | **Rod of the Nevermoor** | Catches falling icicles and prioritizes massive icicles. |
 | **Santa's Wishkeeper** | Catches falling gift drops (`juiceDrop`) during the reel minigame. |
 | **Halibut Harpoon** | Tracks falling targets during reeling, plus fast Harpoon Auto-Pull (Standard & Crystal Crasher) and Spear Auto-Stab. |
-| **Black Fairy** | Automatic Shift timing across all skins. |
+| **Black Fairy** | Automatic Shift timing across all skins (plus pixel soul-bar mode in No-Memory Mode). |
 | **Splitbranch Twig** | Fish name priority list in **More** (falls back to random if neither matches). |
 
 ---
@@ -125,5 +131,7 @@ StockFisch/
 ## License & Credits
 
 **StockFisch** is a modified fork of **[OpenMacro XTernal](https://github.com/termx3/OpenMacro-XTernal)** by [@anorexc](https://github.com/anorexc) and [@Invermatic1](https://github.com/Invermatic1).
+
+Background Mode (Windows Child Sessions), No-Memory Pixel Vision, and Streamproof concepts are adapted from **[Benz-Fisch-Macro](https://github.com/benza505/Benz-Fisch-Macro)** (GPL-3.0).
 
 Licensed under **AGPL-3.0-only** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
