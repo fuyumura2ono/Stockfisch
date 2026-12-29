@@ -702,7 +702,9 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
 BuildWebhookTab(mg, pal, MainTab) {
     global WEBHOOK
     MainTab.UseTab(4)
-    MaterialCard(mg, 12, 94, 480, 92, "Webhook Endpoint", pal)
+    MaterialCard(mg, 12, 94, 480, 92, "Webhook Endpoint", pal, -1, 200)
+    RemoteBotBtn := button(mg, "Remote Bot", 369, 97, {w: 107, h: 19, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 8})
+    RemoteBotBtn.OnEvent("Click", OpenDiscordRemoteDialog)
     WebhookUrlEdit := AddMaterialEdit(mg, 26, 119, 330, 22, "", "Password", pal, pal.surface)
     TestWebhookBtn := button(mg, "Test", 369, 119, {w: 107, h: 23, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
 

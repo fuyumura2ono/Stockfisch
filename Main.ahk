@@ -60,6 +60,7 @@
 #Include shared\AltarEnchant.ahk
 #Include shared\TerminusAuto.ahk
 #Include shared\Webhook.ahk
+#Include shared\DiscordRemote.ahk
 #Include library\Discord\DiscordBuilder.ahk
 #Include ui\Dialogs\UpdateDialog.ahk
 #Include ui\Dialogs\UpdateProgressDialog.ahk
@@ -238,6 +239,7 @@ Initialize() {
     SetTimer(PollOxygenAlert, 1000, -1)
     SetTimer(PollDisconnectAlert, 2500, -1)
     SetTimer(PollTreasureMapWaypoint, 500, -1)
+    StartDiscordRemotePoller()
     SyncHarpoonSpearWatcher()
     if (IsHuntTrackerEnabled())
         StartHuntTracker()

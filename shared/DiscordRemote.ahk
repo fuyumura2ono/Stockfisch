@@ -1,0 +1,851 @@
+; SPDX-License-Identifier: AGPL-3.0-only
+; Two-way Discord Bot remote control for StockFisch.
+; Polls a single private Discord channel via Discord REST API v10 (async WinHTTP)
+; and executes commands only from the configured Discord User ID.
+#Requires AutoHotkey v2.0
+
+global g_DiscordRemote := {
+    panel: 0,
+    statusCtrl: 0,
+    inFlight: false,
+    lastMessageId: "",
+    initialized: false,
+    backoffUntil: 0,
+    statusText: "Disabled",
+    runningCmd: false
+}
+
+GetDiscordRemotePref(key, defVal := "") {
+    global WEBHOOK
+    if (IsSet(WEBHOOK) && IsObject(WEBHOOK) && WEBHOOK.Has(key))
+        return WEBHOOK[key]
+    return defVal
+}
+
+SetDiscordRemotePref(key, val, save := true) {
+    global WEBHOOK, SETTINGS
+    WEBHOOK[key] := val
+    SETTINGS["webhook"][key] := val
+    if (save)
+        SaveSettingsFile()
+}
+
+IsDiscordRemoteEnabled() {
+    return GetDiscordRemotePref("remote_enabled", 0) ? true : false
+}
+
+GetDiscordRemotePollMs() {
+    raw := GetDiscordRemotePref("remote_poll_sec", 4)
+    sec := IsNumber(raw) ? Round(raw + 0) : 4
+    return Max(3, Min(30, sec)) * 1000
+}
+
+SetDiscordRemoteStatus(text) {
+    global g_DiscordRemote
+    g_DiscordRemote.statusText := text
+    if (g_DiscordRemote.statusCtrl)
+        try g_DiscordRemote.statusCtrl.Value := "Status: " text
+}
+
+StartDiscordRemotePoller() {
+    global g_DiscordRemote
+    SetTimer(PollDiscordRemoteTick, 0)
+    g_DiscordRemote.inFlight := false
+    g_DiscordRemote.backoffUntil := 0
+    if (!IsDiscordRemoteEnabled()) {
+        g_DiscordRemote.initialized := false
+        g_DiscordRemote.lastMessageId := ""
+        SetDiscordRemoteStatus("Disabled")
+        return
+    }
+    token := Trim(GetDiscordRemotePref("remote_bot_token", ""))
+    chanId := Trim(GetDiscordRemotePref("remote_channel_id", ""))
+    userId := Trim(GetDiscordRemotePref("remote_allowed_user_id", ""))
+    if (token = "" || !RegExMatch(chanId, "^\d+$") || !RegExMatch(userId, "^\d+$")) {
+        SetDiscordRemoteStatus("Missing Bot Token, Channel ID, or User ID")
+        return
+    }
+    SetDiscordRemoteStatus("Connecting...")
+    SetTimer(PollDiscordRemoteTick, GetDiscordRemotePollMs())
+    SetTimer(PollDiscordRemoteTick, -600)
+}
+
+StopDiscordRemotePoller() {
+    global g_DiscordRemote
+    SetTimer(PollDiscordRemoteTick, 0)
+    g_DiscordRemote.inFlight := false
+    SetDiscordRemoteStatus("Disabled")
+}
+
+IsNewerDiscordSnowflake(a, b) {
+    a := Trim(String(a)), b := Trim(String(b))
+    if (b = "")
+        return (a != "")
+    if (a = "")
+        return false
+    if (StrLen(a) != StrLen(b))
+        return StrLen(a) > StrLen(b)
+    return StrCompare(a, b) > 0
+}
+
+PollDiscordRemoteTick() {
+    global g_DiscordRemote
+    if (!IsDiscordRemoteEnabled() || g_DiscordRemote.inFlight || g_DiscordRemote.runningCmd)
+        return
+    if (A_TickCount < g_DiscordRemote.backoffUntil)
+        return
+
+    token := Trim(GetDiscordRemotePref("remote_bot_token", ""))
+    chanId := Trim(GetDiscordRemotePref("remote_channel_id", ""))
+    userId := Trim(GetDiscordRemotePref("remote_allowed_user_id", ""))
+    if (token = "" || !RegExMatch(chanId, "^\d+$") || !RegExMatch(userId, "^\d+$")) {
+        SetDiscordRemoteStatus("Missing Bot Token, Channel ID, or User ID")
+        return
+    }
+
+    url := g_DiscordRemote.initialized && g_DiscordRemote.lastMessageId != ""
+        ? ("https://discord.com/api/v10/channels/" chanId "/messages?after=" g_DiscordRemote.lastMessageId "&limit=5")
+        : ("https://discord.com/api/v10/channels/" chanId "/messages?limit=1")
+
+    try {
+        wr := ComObject("WinHttp.WinHttpRequest.5.1")
+        wr.SetTimeouts(3000, 3000, 5000, 5000)
+        wr.Open("GET", url, true)
+        wr.SetRequestHeader("Authorization", "Bot " token)
+        wr.SetRequestHeader("User-Agent", "StockFischRemote (https://github.com/fuyumura2ono/Stockfisch, 1.0)")
+        wr.Send()
+        g_DiscordRemote.inFlight := true
+        SetTimer(_CheckDiscordRemotePoll.Bind(wr, A_TickCount), -150)
+    } catch {
+        g_DiscordRemote.inFlight := false
+        g_DiscordRemote.backoffUntil := A_TickCount + 10000
+        SetDiscordRemoteStatus("Network error (retrying...)")
+    }
+}
+
+_CheckDiscordRemotePoll(wr, startedAt) {
+    global g_DiscordRemote
+    try {
+        if (!wr.WaitForResponse(0)) {
+            if ((A_TickCount - startedAt) >= 12000) {
+                try wr.Abort()
+                g_DiscordRemote.inFlight := false
+                g_DiscordRemote.backoffUntil := A_TickCount + 5000
+            } else {
+                SetTimer(_CheckDiscordRemotePoll.Bind(wr, startedAt), -150)
+            }
+            return
+        }
+
+        status := wr.Status
+        body := wr.ResponseText
+        g_DiscordRemote.inFlight := false
+
+        if (status = 401 || status = 403) {
+            g_DiscordRemote.backoffUntil := A_TickCount + 30000
+            SetDiscordRemoteStatus("Auth/Perm error (HTTP " status ") — check token & bot perms")
+            return
+        }
+        if (status = 429) {
+            g_DiscordRemote.backoffUntil := A_TickCount + 10000
+            SetDiscordRemoteStatus("Rate limited (waiting 10s)")
+            return
+        }
+        if (status < 200 || status >= 300) {
+            g_DiscordRemote.backoffUntil := A_TickCount + 10000
+            SetDiscordRemoteStatus("Discord HTTP " status " (retrying...)")
+            return
+        }
+
+        msgs := JSON.parse(body)
+        if !(msgs is Array) {
+            SetDiscordRemoteStatus("Connected (polling every " Round(GetDiscordRemotePollMs() / 1000) "s)")
+            return
+        }
+
+        ; First poll only bookmarks the latest message so old commands never re-run.
+        if (!g_DiscordRemote.initialized) {
+            g_DiscordRemote.initialized := true
+            if (msgs.Length >= 1 && msgs[1] is Map && msgs[1].Has("id"))
+                g_DiscordRemote.lastMessageId := String(msgs[1]["id"])
+            SetDiscordRemoteStatus("Connected · Polling every " Round(GetDiscordRemotePollMs() / 1000) "s")
+            return
+        }
+
+        SetDiscordRemoteStatus("Connected · Polling every " Round(GetDiscordRemotePollMs() / 1000) "s")
+        if (msgs.Length = 0)
+            return
+
+        allowedUserId := Trim(GetDiscordRemotePref("remote_allowed_user_id", ""))
+        pending := []
+        ; Discord returns newest-first; walk oldest-first so commands run in order.
+        idx := msgs.Length
+        while (idx >= 1) {
+            msg := msgs[idx]
+            idx -= 1
+            if !(msg is Map) || !msg.Has("id")
+                continue
+            mid := String(msg["id"])
+            if (IsNewerDiscordSnowflake(mid, g_DiscordRemote.lastMessageId))
+                g_DiscordRemote.lastMessageId := mid
+
+            author := msg.Has("author") && msg["author"] is Map ? msg["author"] : 0
+            if (!author)
+                continue
+            if (author.Has("bot") && author["bot"])
+                continue
+            authorId := author.Has("id") ? Trim(String(author["id"])) : ""
+            if (authorId != allowedUserId)
+                continue
+
+            content := msg.Has("content") ? Trim(String(msg["content"])) : ""
+            if (SubStr(content, 1, 1) = "!")
+                pending.Push(content)
+        }
+
+        for cmdText in pending
+            RunDiscordRemoteCommand(cmdText)
+    } catch {
+        g_DiscordRemote.inFlight := false
+        g_DiscordRemote.backoffUntil := A_TickCount + 5000
+    }
+}
+
+SendDiscordRemoteReply(text, syncTest := false) {
+    token := Trim(GetDiscordRemotePref("remote_bot_token", ""))
+    chanId := Trim(GetDiscordRemotePref("remote_channel_id", ""))
+    if (token = "" || !RegExMatch(chanId, "^\d+$"))
+        return false
+
+    msgText := String(text)
+    if (StrLen(msgText) > 1900)
+        msgText := SubStr(msgText, 1, 1890) "`n...(truncated)"
+
+    payload := JSON.stringify(Map("content", msgText))
+    url := "https://discord.com/api/v10/channels/" chanId "/messages"
+
+    wr := ComObject("WinHttp.WinHttpRequest.5.1")
+    wr.SetTimeouts(3000, 3000, 5000, 5000)
+    wr.Open("POST", url, true)
+    wr.SetRequestHeader("Authorization", "Bot " token)
+    wr.SetRequestHeader("User-Agent", "StockFischRemote (https://github.com/fuyumura2ono/Stockfisch, 1.0)")
+    wr.SetRequestHeader("Content-Type", "application/json")
+
+    if (syncTest) {
+        SendAndWaitResponsive(wr, payload, 12000)
+        if (wr.Status < 200 || wr.Status >= 300)
+            throw Error("HTTP " wr.Status ": " wr.ResponseText)
+        return true
+    }
+
+    try {
+        wr.Send(payload)
+        SetTimer(PollWebhook.Bind(wr, A_TickCount), -150)
+        return true
+    } catch {
+        return false
+    }
+}
+
+RunDiscordRemoteCommand(rawText) {
+    global g_DiscordRemote
+    g_DiscordRemote.runningCmd := true
+    try {
+        reply := ExecuteDiscordRemoteCommand(rawText)
+        if (reply != "")
+            SendDiscordRemoteReply(reply)
+    } catch as err {
+        try SendDiscordRemoteReply("Command error: " err.Message)
+    } finally {
+        g_DiscordRemote.runningCmd := false
+    }
+}
+
+ExecuteDiscordRemoteCommand(rawText) {
+    global Macro, ROD, MAIN, SETTINGS, WebhookSession
+
+    clean := Trim(rawText)
+    spacePos := InStr(clean, " ")
+    cmd := StrLower(spacePos ? SubStr(clean, 1, spacePos - 1) : clean)
+    arg := spacePos ? Trim(SubStr(clean, spacePos + 1)) : ""
+
+    switch cmd {
+        case "!help", "!cmds":
+            return "**StockFisch Remote Commands**`n"
+                . "• ``!status`` — rod, caught/lost, rate, runtime, phase`n"
+                . "• ``!start`` / ``!stop`` / ``!reload`` — control macro`n"
+                . "• ``!rod <name>`` — switch rod via Equipment Bag (resumes fishing)`n"
+                . "• ``!passive on|off`` — toggle Passive Mode`n"
+                . "• ``!nomem on|off`` — toggle No-Memory Mode`n"
+                . "• ``!totem on|off|<name>`` — toggle or set Auto-Totem`n"
+                . "• ``!inv`` — show last exported inventory summary"
+
+        case "!status":
+            total := Macro.fishCaughtCount + Macro.fishLostCount
+            rate := total > 0 ? Format("{:.1f}%", (Macro.fishCaughtCount / total) * 100.0) : "0.0%"
+            rt := WebhookSession.startedAt ? FormatSessionRuntime(A_TickCount - WebhookSession.startedAt) : "0s"
+            modeBits := []
+            if (IsNoMemoryModeEnabled())
+                modeBits.Push("No-Mem")
+            if (IsPassiveModeEnabled())
+                modeBits.Push("Passive")
+            if (MAIN["auto_totem_enabled"])
+                modeBits.Push("Totem: " MAIN["auto_totem_name"])
+            modeStr := modeBits.Length ? StrJoinDiscord(modeBits, " | ") : "Standard"
+            return "**StockFisch Status**`n"
+                . "• **Phase:** " GetMacroDisplayStatus() "`n"
+                . "• **Rod:** " (ROD != "" ? ROD : "Unknown") "`n"
+                . "• **Caught / Lost:** " Macro.fishCaughtCount " / " Macro.fishLostCount " (" rate ")`n"
+                . "• **Runtime:** " rt "`n"
+                . "• **Modes:** " modeStr
+
+        case "!start":
+            if (Macro.cycleEnabled && Macro.phase != "OFF")
+                return "Already running (" GetMacroDisplayStatus() ")."
+            StartMacro()
+            return "Started macro (" GetMacroDisplayStatus() ")."
+
+        case "!stop":
+            if (!Macro.cycleEnabled && Macro.phase = "OFF")
+                return "Macro is already stopped."
+            StopActiveMacroCycle()
+            return "Stopped macro."
+
+        case "!reload":
+            SendDiscordRemoteReply("Reloading StockFisch...")
+            SetTimer(ReloadMacro, -800)
+            return ""
+
+        case "!passive":
+            if (arg = "")
+                return "Passive Mode is currently **" (IsPassiveModeEnabled() ? "ON" : "OFF") "**. Use ``!passive on`` or ``!passive off``."
+            onVal := (StrLower(arg) = "on" || arg = "1" || StrLower(arg) = "true") ? 1 : 0
+            SetPassiveModeEnabled(onVal)
+            return "Passive Mode set to **" (onVal ? "ON" : "OFF") "**."
+
+        case "!nomem":
+            if (arg = "")
+                return "No-Memory Mode is currently **" (IsNoMemoryModeEnabled() ? "ON" : "OFF") "**. Use ``!nomem on`` or ``!nomem off``."
+            onVal := (StrLower(arg) = "on" || arg = "1" || StrLower(arg) = "true") ? 1 : 0
+            SetNoMemoryModeEnabled(onVal)
+            return "No-Memory Mode set to **" (onVal ? "ON" : "OFF") "**."
+
+        case "!totem":
+            if (arg = "")
+                return "Auto-Totem: **" (MAIN["auto_totem_enabled"] ? "ON" : "OFF") "** (" MAIN["auto_totem_name"] "). Use ``!totem on``, ``!totem off``, or ``!totem <name>``."
+            low := StrLower(arg)
+            if (low = "on" || low = "off") {
+                v := (low = "on") ? 1 : 0
+                MAIN["auto_totem_enabled"] := v
+                SETTINGS["main"]["auto_totem_enabled"] := v
+                SaveSettingsFile()
+                return "Auto-Totem set to **" (v ? "ON" : "OFF") "** (" MAIN["auto_totem_name"] ")."
+            }
+            MAIN["auto_totem_name"] := arg
+            SETTINGS["main"]["auto_totem_name"] := arg
+            SaveSettingsFile()
+            return "Auto-Totem name set to **" arg "** (currently " (MAIN["auto_totem_enabled"] ? "ON" : "OFF") ")."
+
+        case "!rod":
+            if (arg = "")
+                return "Usage: ``!rod <rod name>`` (e.g. ``!rod Masterline``). Current rod: **" (ROD != "" ? ROD : "Unknown") "**."
+            return RemoteSwitchRod(arg)
+
+        case "!inv":
+            return ReadRemoteInventorySummary()
+
+        default:
+            return ""
+    }
+}
+
+StrJoinDiscord(arr, sep := ", ") {
+    out := ""
+    for i, v in arr
+        out .= (i > 1 ? sep : "") v
+    return out
+}
+
+ReadRemoteInventorySummary() {
+    dlDir := GetUserDownloadsDir()
+    invPath := dlDir "\StockFisch_Inventory.txt"
+    if (!FileExist(invPath))
+        return "No exported inventory yet. Click **More > Export Inv** once (saves to Downloads\StockFisch_Inventory.txt)."
+    raw := FileRead(invPath, "UTF-8")
+    lines := StrSplit(StrReplace(raw, "`r"), "`n")
+    out := "**Last Exported Inventory (top 30)**`n``````" "`n"
+    shown := 0
+    for line in lines {
+        t := Trim(line)
+        if (t = "")
+            continue
+        out .= t "`n"
+        shown += 1
+        if (shown >= 30 || StrLen(out) > 1750)
+            break
+    }
+    if (lines.Length > shown)
+        out .= "... (" (lines.Length - shown) " more lines)`n"
+    out .= "``````"
+    return out
+}
+
+; ============================================================================
+;  Remote Rod Switcher (Hotbar -> Equipment Bag Search -> Equip)
+; ============================================================================
+RemoteSwitchRod(rodQuery) {
+    global Macro, ROD, ROBLOX_INSTANCE
+
+    if (IsNoMemoryModeEnabled())
+        return "Cannot switch rods in No-Memory Mode (needs memory reading to find Equipment Bag & rod tiles)."
+    if (!EnsureRobloxReady(false, true) || !IsInFischGame())
+        return "Roblox / Fisch is not attached."
+
+    query := Trim(rodQuery)
+    queryLow := StrLower(query)
+
+    ; Refresh current rod first.
+    ReadHotbarRodNow()
+    if (ROD != "" && InStr(StrLower(ROD), queryLow))
+        return "Already holding **" ROD "**."
+
+    wasRunning := Macro.cycleEnabled
+    if (wasRunning) {
+        StopActiveMacroCycle()
+        Sleep(250)
+    }
+
+    EnsureRobloxForegroundCursor()
+    Sleep(120)
+
+    ; 1. Fast path: if the rod is already sitting on the hotbar, click its slot.
+    hotbar := GetHotbarGui()
+    if (hotbar) {
+        for slotPtr in ReadChildren(hotbar) {
+            if (ReadClassName(slotPtr) != "ImageButton" || ReadInstanceName(slotPtr) != "ItemTemplate")
+                continue
+            nameInst := FindChildByName(slotPtr, "ItemName")
+            if (!nameInst)
+                continue
+            txt := NormalizeHotbarItemText(ReadGuiText(nameInst))
+            if (txt != "" && InStr(StrLower(txt), queryLow) && !InStr(StrLower(txt), "equipment bag")) {
+                ClickGuiObject(slotPtr)
+                Sleep(300)
+                ReadHotbarRodNow()
+                if (wasRunning)
+                    StartMacro()
+                return "Switched to hotbar rod **" (ROD != "" ? ROD : txt) "**" (wasRunning ? " (resumed fishing)." : ".")
+            }
+        }
+    }
+
+    ; 2. Equipment Bag path: open Equipment Bag, search rod name, click tile (+ Equip button if shown), close bag.
+    eqSlot := FindHotbarSlotByText("equipment bag")
+    rodGui := FindEquipmentBagRodGui()
+    openedBag := false
+    if (!rodGui) {
+        if (eqSlot)
+            ClickGuiObject(eqSlot)
+        else
+            SendInput("2")
+        openedBag := true
+        deadline := A_TickCount + 2500
+        while (A_TickCount < deadline) {
+            Sleep(120)
+            rodGui := FindEquipmentBagRodGui()
+            if (rodGui)
+                break
+        }
+    }
+
+    if (!rodGui) {
+        if (wasRunning)
+            StartMacro()
+        return "Could not open Equipment Bag (make sure Equipment Bag is on your hotbar)."
+    }
+
+    prevRod := ROD
+    switched := false
+    matchedName := ""
+
+    try {
+        searchBox := FindEquipmentBagSearchBox(rodGui.root)
+        if (searchBox) {
+            ClickGuiObject(searchBox)
+            focusDeadline := A_TickCount + 1200
+            while (A_TickCount < focusDeadline && GetFocusedTextBox() != searchBox)
+                Sleep(60)
+            if (GetFocusedTextBox() = searchBox) {
+                SendInput("^a{Backspace}")
+                Sleep(60)
+                SendText(query)
+                Sleep(400)
+                SendInput("{Enter}")
+                Sleep(200)
+            }
+        }
+
+        ; Re-locate the scrolling rod list after filtering.
+        rodGui := FindEquipmentBagRodGui()
+        if (rodGui && rodGui.scrollFrame) {
+            pick := FindMatchingRodNode(rodGui.scrollFrame, queryLow)
+            if (pick) {
+                matchedName := pick.name
+                ClickGuiObject(pick.node)
+                Sleep(350)
+                ; Some Fisch Equipment Bag layouts show a separate Equip button after clicking a card.
+                curRod := GetHotbarRodName()
+                if (curRod = "" || curRod = prevRod || !InStr(StrLower(curRod), queryLow)) {
+                    eqBtn := FindEquipButtonInGui(rodGui.root)
+                    if (eqBtn) {
+                        ClickGuiObject(eqBtn)
+                        Sleep(350)
+                    }
+                }
+                ReadHotbarRodNow()
+                if (ROD != "" && (InStr(StrLower(ROD), queryLow) || ROD != prevRod))
+                    switched := true
+            }
+        }
+    } finally {
+        if (openedBag) {
+            ReleaseFocusedTextBox()
+            Sleep(80)
+            closeBtn := FindCloseButtonInGui(rodGui ? rodGui.root : 0)
+            if (closeBtn)
+                ClickGuiObject(closeBtn)
+            else if (eqSlot)
+                ClickGuiObject(eqSlot)
+            else
+                SendInput("2")
+            Sleep(200)
+            MoveCursorToGameCentre()
+        }
+    }
+
+    if (wasRunning) {
+        Sleep(200)
+        StartMacro()
+    }
+
+    if (switched)
+        return "Switched rod to **" ROD "**" (wasRunning ? " (resumed fishing)." : ".")
+    if (matchedName != "")
+        return "Clicked **" matchedName "** in Equipment Bag, but hotbar rod still reads **" (ROD != "" ? ROD : "Unknown") "**."
+    return "Could not find a rod matching ``" query "`` in Equipment Bag."
+}
+
+FindHotbarSlotByText(needleLow) {
+    hotbar := GetHotbarGui()
+    if (!hotbar)
+        return 0
+    for slotPtr in ReadChildren(hotbar) {
+        if (ReadClassName(slotPtr) != "ImageButton" || ReadInstanceName(slotPtr) != "ItemTemplate")
+            continue
+        nameInst := FindChildByName(slotPtr, "ItemName")
+        if (!nameInst)
+            continue
+        if (InStr(StrLower(ReadGuiText(nameInst)), needleLow))
+            return slotPtr
+    }
+    return 0
+}
+
+FindEquipmentBagRodGui() {
+    pg := FindPlayerGui()
+    if (!pg)
+        return 0
+    for top in ReadChildren(pg) {
+        topLow := StrLower(ReadInstanceName(top))
+        if (topLow = "chat" || topLow = "bubblechat" || topLow = "freecam" || topLow = "topbar" || topLow = "reel")
+            continue
+        if (!IsTopGuiVisible(top))
+            continue
+        isRodGui := false
+        rodLists := []
+        stack := [top]
+        visited := 0
+        while (stack.Length && visited < 15000) {
+            node := stack.Pop()
+            visited += 1
+            cls := ReadClassName(node)
+            if (cls = "TextLabel" || cls = "TextButton" || cls = "TextBox") {
+                txt := Trim(ReadGuiText(node))
+                if (InStr(txt, "Fishing Rods") || InStr(txt, "Search Rods"))
+                    isRodGui := true
+                continue
+            }
+            if (cls = "ScrollingFrame") {
+                if (ReadGuiObjectVisible(node))
+                    rodLists.Push(node)
+                continue
+            }
+            if (cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton" || cls = "ScreenGui") {
+                if (cls != "ScreenGui" && !ReadGuiObjectVisible(node))
+                    continue
+                for ch in ReadChildren(node)
+                    stack.Push(ch)
+            }
+        }
+        if (isRodGui) {
+            bestSf := 0, bestArea := 0
+            for sf in rodLists {
+                sfPath := StrLower(ReadInstanceName(ReadParent(sf)) "/" ReadInstanceName(sf))
+                if (RegExMatch(sfPath, "(bait|bobber|lantern|accessor|skin|crate)"))
+                    continue
+                sb := ReadGuiBounds(sf)
+                area := sb ? (sb.w * sb.h) : 0
+                if (area > bestArea) {
+                    bestArea := area
+                    bestSf := sf
+                }
+            }
+            return { root: top, scrollFrame: bestSf }
+        }
+    }
+    return 0
+}
+
+FindEquipmentBagSearchBox(root) {
+    if (!root)
+        return 0
+    fallback := 0
+    stack := [root]
+    visited := 0
+    while (stack.Length && visited < 8000) {
+        n := stack.Pop()
+        visited += 1
+        cls := ReadClassName(n)
+        if (cls = "TextBox") {
+            if (!ReadGuiObjectVisible(n))
+                continue
+            nm := StrLower(ReadInstanceName(n))
+            if (InStr(nm, "search"))
+                return n
+            if (!fallback)
+                fallback := n
+            continue
+        }
+        if (cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton" || cls = "ScreenGui") {
+            if (cls != "ScreenGui" && !ReadGuiObjectVisible(n))
+                continue
+            for ch in ReadChildren(n)
+                stack.Push(ch)
+        }
+    }
+    return fallback
+}
+
+FindMatchingRodNode(sf, queryLow) {
+    area := ReadGuiBounds(sf)
+    if (!area)
+        return 0
+    exactPick := 0
+    subPick := 0
+    stack := [sf]
+    visited := 0
+    while (stack.Length && visited < 8000) {
+        n := stack.Pop()
+        visited += 1
+        if (n != sf && !ReadGuiObjectVisible(n))
+            continue
+        cls := ReadClassName(n)
+        if (cls = "TextLabel" || cls = "TextButton") {
+            nmLow := StrLower(ReadInstanceName(n))
+            if (InStr(nmLow, "enchant") || InStr(nmLow, "bait") || InStr(nmLow, "skin") || InStr(nmLow, "mutat"))
+                continue
+            txt := Trim(ReadGuiText(n))
+            if (txt = "")
+                continue
+            pure := ExtractPureRodName(txt)
+            cand := (pure != "") ? pure : txt
+            candLow := StrLower(cand)
+            if (!InStr(candLow, queryLow))
+                continue
+            b := ReadGuiBounds(n)
+            if (!b)
+                continue
+            cx := b.x + b.w / 2, cy := b.y + b.h / 2
+            if (cx < area.x || cx > area.x + area.w || cy < area.y || cy > area.y + area.h)
+                continue
+            if (candLow = queryLow || candLow = queryLow " rod") {
+                exactPick := { node: n, name: cand }
+                break
+            }
+            if (!subPick)
+                subPick := { node: n, name: cand }
+        } else if (cls = "Frame" || cls = "ImageLabel" || cls = "ImageButton" || cls = "CanvasGroup" || cls = "ScrollingFrame") {
+            for ch in ReadChildren(n)
+                stack.Push(ch)
+        }
+    }
+    return exactPick ? exactPick : subPick
+}
+
+FindEquipButtonInGui(root) {
+    if (!root)
+        return 0
+    stack := [root]
+    visited := 0
+    while (stack.Length && visited < 8000) {
+        n := stack.Pop()
+        visited += 1
+        cls := ReadClassName(n)
+        if (cls = "TextButton" || cls = "TextLabel") {
+            if (!ReadGuiObjectVisible(n))
+                continue
+            txt := StrLower(Trim(ReadGuiText(n)))
+            if (txt = "equip")
+                return n
+            continue
+        }
+        if (cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton" || cls = "ScreenGui") {
+            if (cls != "ScreenGui" && !ReadGuiObjectVisible(n))
+                continue
+            for ch in ReadChildren(n)
+                stack.Push(ch)
+        }
+    }
+    return 0
+}
+
+FindCloseButtonInGui(root) {
+    if (!root)
+        return 0
+    stack := [root]
+    visited := 0
+    while (stack.Length && visited < 6000) {
+        n := stack.Pop()
+        visited += 1
+        cls := ReadClassName(n)
+        nm := StrLower(ReadInstanceName(n))
+        if ((cls = "TextButton" || cls = "ImageButton") && ReadGuiObjectVisible(n) && (nm = "close" || nm = "closebutton" || nm = "exit"))
+            return n
+        if (cls = "TextButton" && ReadGuiObjectVisible(n) && StrUpper(Trim(ReadGuiText(n))) = "X")
+            return n
+        if (cls = "Frame" || cls = "CanvasGroup" || cls = "ImageLabel" || cls = "ImageButton" || cls = "ScreenGui") {
+            if (cls != "ScreenGui" && !ReadGuiObjectVisible(n))
+                continue
+            for ch in ReadChildren(n)
+                stack.Push(ch)
+        }
+    }
+    return 0
+}
+
+; ============================================================================
+;  Discord Remote Control Settings Dialog
+; ============================================================================
+OpenDiscordRemoteDialog(*) {
+    global g_DiscordRemote, APPEARANCE
+
+    if (IsObject(g_DiscordRemote.panel)) {
+        try {
+            g_DiscordRemote.panel.Show()
+            return
+        } catch {
+            g_DiscordRemote.panel := 0
+        }
+    }
+
+    pal := GetMaterialPalette(APPEARANCE)
+    g := Gui("+AlwaysOnTop", "StockFisch | Discord Remote Control")
+    g.BackColor := "0x" pal.bg
+    g.SetFont("s9", "Segoe UI")
+    ApplyMaterialWindowChrome(g, pal)
+    remoteFocusSink := InstallSafeFocusGuard(g)
+
+    MaterialCard(g, 12, 10, 416, 250, "Discord Bot Remote Control", pal, -1, -1, true)
+
+    enSw := MaterialSwitch(g, 26, 38, IsDiscordRemoteEnabled() ? 1 : 0, pal.surface, pal)
+    g.AddText("x68 y39 w210 h18 c" pal.text " +Background" pal.surface, "Enable Remote Control").SetFont("s9 bold")
+    AddHelpBadge(g, 396, 39, "Discord Remote Setup", "1. Go to discord.com/developers/applications -> New Application -> Bot.`n2. Enable 'Message Content Intent' under Bot settings and copy the Bot Token.`n3. Invite the bot (Read Messages + Send Messages) to your private server.`n4. Turn on Developer Mode in Discord to right-click and copy your Channel ID and your own User ID.", pal)
+
+    statusTxt := g.AddText("x26 y64 w388 h18 +0x80 c" pal.accent " +Background" pal.surface, "Status: " g_DiscordRemote.statusText)
+    statusTxt.SetFont("s8 bold")
+    g_DiscordRemote.statusCtrl := statusTxt
+
+    g.AddText("x26 y92 w118 h18 c" pal.subText " +Background" pal.surface, "Bot Token").SetFont("s9")
+    tokenEdit := AddMaterialEdit(g, 148, 89, 266, 22, GetDiscordRemotePref("remote_bot_token", ""), "Password", pal, pal.surface)
+
+    g.AddText("x26 y122 w118 h18 c" pal.subText " +Background" pal.surface, "Channel ID").SetFont("s9")
+    chanEdit := AddMaterialEdit(g, 148, 119, 266, 22, GetDiscordRemotePref("remote_channel_id", ""), "", pal, pal.surface)
+
+    g.AddText("x26 y152 w118 h18 c" pal.subText " +Background" pal.surface, "Your User ID").SetFont("s9")
+    userEdit := AddMaterialEdit(g, 148, 149, 266, 22, GetDiscordRemotePref("remote_allowed_user_id", ""), "", pal, pal.surface)
+
+    g.AddText("x26 y182 w118 h18 c" pal.subText " +Background" pal.surface, "Poll Interval (s)").SetFont("s9")
+    pollEdit := AddMaterialEdit(g, 148, 179, 86, 22, GetDiscordRemotePref("remote_poll_sec", 4), "", pal, pal.surface)
+    g.AddText("x244 y182 w170 h18 c" pal.subText " +Background" pal.surface, "3 - 30 sec (default 4)").SetFont("s8")
+
+    testBtn := button(g, "Test Bot", 26, 214, {w: 118, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    saveBtn := button(g, "Save", 156, 214, {w: 126, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    closeBtn := button(g, "Close", 294, 214, {w: 120, h: 28, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+
+    MaterialCard(g, 12, 268, 416, 110, "Phone Commands", pal)
+    g.AddText("x26 y296 w388 h74 c" pal.subText " +Background" pal.surface, "!help  |  !status  |  !start  |  !stop  |  !reload`n!rod <name>  (switches rod via Equipment Bag & resumes)`n!passive on|off  |  !nomem on|off  |  !totem on|off|<name>  |  !inv`nOnly accepts commands from Your User ID (security lock).").SetFont("s8")
+
+    SaveRemote(*) {
+        tok := Trim(tokenEdit.Value)
+        cid := Trim(chanEdit.Value)
+        uid := Trim(userEdit.Value)
+        rawPoll := Trim(pollEdit.Value)
+        pollSec := (RegExMatch(rawPoll, "^\d+$") && (rawPoll + 0) >= 3 && (rawPoll + 0) <= 30) ? Integer(rawPoll) : 4
+        pollEdit.Value := pollSec
+
+        if (enSw.Value) {
+            if (tok = "" || !RegExMatch(cid, "^\d+$") || !RegExMatch(uid, "^\d+$")) {
+                MsgBox("Fill in Bot Token, numeric Channel ID, and your numeric Discord User ID before enabling.", "Discord Remote", "Icon! 0x40000")
+                return false
+            }
+        }
+
+        SetDiscordRemotePref("remote_enabled", enSw.Value ? 1 : 0, false)
+        SetDiscordRemotePref("remote_bot_token", tok, false)
+        SetDiscordRemotePref("remote_channel_id", cid, false)
+        SetDiscordRemotePref("remote_allowed_user_id", uid, false)
+        SetDiscordRemotePref("remote_poll_sec", pollSec, false)
+        SaveSettingsFile()
+        g_DiscordRemote.initialized := false
+        g_DiscordRemote.lastMessageId := ""
+        StartDiscordRemotePoller()
+        saveBtn.ctrl.Value := "Saved!"
+        SetTimer((*) => (IsObject(g_DiscordRemote.panel) ? (saveBtn.ctrl.Value := "Save") : 0), -1300)
+        return true
+    }
+
+    TestRemote(*) {
+        tok := Trim(tokenEdit.Value)
+        cid := Trim(chanEdit.Value)
+        if (tok = "" || !RegExMatch(cid, "^\d+$")) {
+            MsgBox("Enter Bot Token and numeric Channel ID first.", "Discord Remote", "Icon! 0x40000")
+            return
+        }
+        SetDiscordRemotePref("remote_bot_token", tok, false)
+        SetDiscordRemotePref("remote_channel_id", cid, false)
+        try {
+            SendDiscordRemoteReply("StockFisch Remote Control connected. Type ``!help`` for commands.", true)
+            testBtn.ctrl.Value := "Sent!"
+            SetTimer((*) => (IsObject(g_DiscordRemote.panel) ? (testBtn.ctrl.Value := "Test Bot") : 0), -1500)
+        } catch as err {
+            MsgBox("Bot test failed: " err.Message "`n`nCheck Bot Token, Channel ID, and Send Messages permission.", "Discord Remote Error", "Iconx 0x40000")
+        }
+    }
+
+    CloseRemote(*) {
+        g_DiscordRemote.statusCtrl := 0
+        g_DiscordRemote.panel := 0
+        g.Destroy()
+    }
+
+    saveBtn.OnEvent("Click", (*) => SaveRemote())
+    testBtn.OnEvent("Click", (*) => TestRemote())
+    closeBtn.OnEvent("Click", CloseRemote)
+    g.OnEvent("Close", CloseRemote)
+
+    ApplyMaterialControlThemes(g, pal)
+    g.Show("w440 h390")
+    ClearGuiInputFocus(g, remoteFocusSink, true)
+    ApplyStreamproofToHwnd(g.Hwnd)
+    g_DiscordRemote.panel := g
+}
