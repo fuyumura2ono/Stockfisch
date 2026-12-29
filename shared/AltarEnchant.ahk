@@ -90,7 +90,7 @@ ApplyAltarRelicGlobals(relicName) {
     ALTAR_RELIC_NAME := nm
     if (IsAltarUseMutated()) {
         ALTAR_SEARCH_STACK_QUERY := "mutation:yes " low
-        ALTAR_SEARCH_FALLBACK_QUERY := "mutation:yes " low
+        ALTAR_SEARCH_FALLBACK_QUERY := low
     } else {
         ALTAR_SEARCH_STACK_QUERY := "mutation:no " low " stack:>=100"
         ALTAR_SEARCH_FALLBACK_QUERY := "mutation:no " low
@@ -489,10 +489,11 @@ ReadInventoryTileStack(tileAddr) {
     return RegExMatch(txt, "(\d+)", &m) ? Integer(m[1]) : 1
 }
 
-FindAltarRelicTile(tiles) {
+FindAltarRelicTile(tiles, container := 0) {
     global ALTAR_RELIC_NAME
 
     useMut := IsAltarUseMutated()
+    area := container ? ReadGuiBounds(container) : 0
     bestPlain := 0
     bestPlainStack := -1
     bestSized := 0
@@ -503,6 +504,15 @@ FindAltarRelicTile(tiles) {
     for tile in tiles {
         if (tile.name = "")
             continue
+        if (area) {
+            tb := ReadGuiBounds(tile.addr)
+            if (!tb)
+                continue
+            cx := tb.x + tb.w / 2
+            cy := tb.y + tb.h / 2
+            if (cx < area.x || cx > area.x + area.w || cy < area.y || cy > area.y + area.h)
+                continue
+        }
 
         stack := ReadInventoryTileStack(tile.addr)
         if (tile.name = ALTAR_RELIC_NAME) {
@@ -529,7 +539,7 @@ FindAltarRelicTile(tiles) {
 }
 
 UpdateAltarRelicPick() {
-    global Macro, ALTAR_SEARCH_SETTLE_MS, ALTAR_SEARCH_EMPTY_WAIT_MS
+    global Macro, ALTAR_RELIC_NAME, ALTAR_SEARCH_SETTLE_MS, ALTAR_SEARCH_EMPTY_WAIT_MS
     global ALTAR_SEARCH_STACK_QUERY, ALTAR_SEARCH_FALLBACK_QUERY
 
     inv := GetOpenInventory()
@@ -550,18 +560,18 @@ UpdateAltarRelicPick() {
 
     tiles := ReadShownInventoryTiles(container)
     valid := AreAltarSearchTilesValid(tiles)
-    tile := FindAltarRelicTile(tiles)
+    tile := FindAltarRelicTile(tiles, container)
     if ((valid || elapsed >= ALTAR_SEARCH_EMPTY_WAIT_MS) && tile && ClickInventoryTile(tile, container)) {
         Macro.altarTile := tile
         SetAltarState("RELIC_EQUIP")
-        SetAltarEnchantStatus("Equipping Enchant Relic...")
+        SetAltarEnchantStatus("Equipping " ALTAR_RELIC_NAME "...")
         return
     }
 
     if (elapsed < ALTAR_SEARCH_EMPTY_WAIT_MS)
         return
 
-    if (!tile && Macro.altarSearchQuery = ALTAR_SEARCH_STACK_QUERY) {
+    if (!tile && ALTAR_SEARCH_STACK_QUERY != ALTAR_SEARCH_FALLBACK_QUERY && Macro.altarSearchQuery = ALTAR_SEARCH_STACK_QUERY) {
         Macro.altarSearchQuery := ALTAR_SEARCH_FALLBACK_QUERY
         Macro.altarSearchTyped := false
         SetAltarState("RELIC_SEARCH")
