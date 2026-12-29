@@ -307,6 +307,7 @@ GetDefaultSettings() {
         "auto_totem_interval_sec", 900,
         "sovereign_recharge_enabled", 0,
         "sovereign_recharge_relic", "Enchant Relic",
+        "sovereign_recharge_use_mutated", 0,
         "sovereign_recharge_min_percent", 95,
         "sovereign_recharge_max_percent", 100
     )

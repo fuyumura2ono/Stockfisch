@@ -88,6 +88,11 @@ GetSovereignRechargeMaxPercent() {
     return Max(GetSovereignRechargeMinPercent(), Min(100, MAIN["sovereign_recharge_max_percent"] + 0))
 }
 
+IsSovereignRechargeUseMutated() {
+    global MAIN
+    return MAIN.Has("sovereign_recharge_use_mutated") && MAIN["sovereign_recharge_use_mutated"] ? true : false
+}
+
 GetSovereignRechargeState() {
     global Macro
     return Macro.rechargeState
@@ -240,7 +245,8 @@ UpdateRechargeSearch() {
 }
 
 GetRechargeSearchText() {
-    return "mutation:no " StrLower(GetSovereignRechargeRelic())
+    prefix := IsSovereignRechargeUseMutated() ? "mutation:yes " : "mutation:no "
+    return prefix StrLower(GetSovereignRechargeRelic())
 }
 
 ; Typing waits for the click to focus the search box, so no keys land in the
@@ -360,11 +366,23 @@ IsRechargeSearchApplied(tiles) {
     return true
 }
 
-; The plain relic first, so a sized one is only spent when no plain one is left.
+; Clean mode prefers plain relic before sized; mutated mode picks any mutated relic tile.
 FindRechargeRelicTile(tiles) {
     relic := GetSovereignRechargeRelic()
-    sized := 0
+    if (IsSovereignRechargeUseMutated()) {
+        fallback := 0
+        for tile in tiles {
+            if (!IsRechargeRelicName(tile.name, relic))
+                continue
+            if (tile.name != relic)
+                return tile.addr
+            if (!fallback)
+                fallback := tile.addr
+        }
+        return fallback
+    }
 
+    sized := 0
     for tile in tiles {
         if (tile.name = relic)
             return tile.addr

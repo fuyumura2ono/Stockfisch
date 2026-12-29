@@ -86,9 +86,9 @@ GetAdvSettingsGui() {
     SaveFishBtn := button(mg, "Save", 296, 372, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
     MainTab.UseTab(2)
-    MaterialCard(mg, 12, 50, 400, 170, "Sovereign Recharge", pal)
+    MaterialCard(mg, 12, 50, 400, 198, "Sovereign Recharge", pal)
     mg.AddText("x26 y78 w110 h19 c" pal.text " +Background" pal.surface, "Relic").SetFont("s9")
-    AddHelpBadge(mg, 240, 79, "Relic", "Relic used to refill Keeperbound rod power. Only non-mutated relics are used.", pal)
+    AddHelpBadge(mg, 240, 79, "Relic", "Relic used to refill Keeperbound rod power. Choose clean or mutated relics below.", pal)
     RechargeRelicDdl := mg.AddDDL("x268 y75 w128 h200", SOVEREIGN_RECHARGE_RELICS)
 
     mg.AddText("x26 y106 w150 h19 c" pal.text " +Background" pal.surface, "Recharge Below (%)").SetFont("s9")
@@ -99,11 +99,15 @@ GetAdvSettingsGui() {
     AddHelpBadge(mg, 240, 135, "Recharge Up To", "Uses relics one at a time until power reaches this percentage.", pal)
     RechargeMax := AddMaterialEdit(mg, 268, 131, 128, 21, "", "", pal, pal.surface)
 
-    Border(mg, 26, 162, 370, 1, pal.outline)
-    RechargeEnabled := MaterialSwitch(mg, 26, 177, MAIN["sovereign_recharge_enabled"], pal.surface, pal)
-    mg.AddText("x68 y178 w64 h19 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
-    SaveRechargeBtn := button(mg, "Save", 296, 174, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-    mg.AddText("x26 y228 w372 h18 c" pal.subText " +Background" pal.bg, "Requires the Enchant Anywhere gamepass.").SetFont("s8")
+    mg.AddText("x26 y162 w175 h19 c" pal.text " +Background" pal.surface, "Use Mutated Relics").SetFont("s9")
+    AddHelpBadge(mg, 240, 163, "Use Mutated Relics", "OFF = clean relics only (mutation:no). ON = random mutated relics (mutation:yes).", pal)
+    RechargeMutated := MaterialSwitch(mg, 360, 161, IsSovereignRechargeUseMutated(), pal.surface, pal)
+
+    Border(mg, 26, 190, 370, 1, pal.outline)
+    RechargeEnabled := MaterialSwitch(mg, 26, 205, MAIN["sovereign_recharge_enabled"], pal.surface, pal)
+    mg.AddText("x68 y206 w64 h19 c" pal.text " +Background" pal.surface, "Enable").SetFont("s9")
+    SaveRechargeBtn := button(mg, "Save", 296, 202, {w: 100, h: 25, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    mg.AddText("x26 y256 w372 h18 c" pal.subText " +Background" pal.bg, "Requires the Enchant Anywhere gamepass.").SetFont("s8")
 
     MainTab.UseTab(0)
 
@@ -146,6 +150,7 @@ GetAdvSettingsGui() {
 
         RechargeEnabled.Value := MAIN["sovereign_recharge_enabled"]
         RechargeRelicDdl.Choose(GetSovereignRechargeRelic())
+        RechargeMutated.Value := IsSovereignRechargeUseMutated()
         RechargeMin.Value := GetSovereignRechargeMinPercent()
         RechargeMax.Value := GetSovereignRechargeMaxPercent()
     }
@@ -168,12 +173,16 @@ GetAdvSettingsGui() {
         for key, value in Map(
             "sovereign_recharge_enabled", RechargeEnabled.Value,
             "sovereign_recharge_relic", RechargeRelicDdl.Text,
+            "sovereign_recharge_use_mutated", RechargeMutated.Value,
             "sovereign_recharge_min_percent", minPercent + 0,
             "sovereign_recharge_max_percent", maxPercent + 0)
         {
             MAIN[key] := value
             SETTINGS["main"][key] := value
         }
+        global Macro
+        if (IsSet(Macro) && IsObject(Macro))
+            Macro.rechargeSearchTyped := false
 
         PersistMainSettings()
         SaveRechargeBtn.ctrl.Value := "Saved!"
