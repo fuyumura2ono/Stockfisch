@@ -563,6 +563,7 @@ _OnGuardedMouseActivate(guarded, wParam, lParam, msgHwnd) {
 }
 
 _OnGuardedLButtonDown(guarded, msgHwnd) {
+    global ROBLOX_INSTANCE
     rootHwnd := DllCall("GetAncestor", "Ptr", msgHwnd, "UInt", 2, "Ptr")
     if (!guarded.Has(rootHwnd))
         return
@@ -572,6 +573,12 @@ _OnGuardedLButtonDown(guarded, msgHwnd) {
         return
     }
     ClearGuiInputFocus(entry.gui, entry.sink)
+    if (!entry.returnHwnd && (GetKeyState("w", "P") || GetKeyState("a", "P") || GetKeyState("s", "P") || GetKeyState("d", "P"))) {
+        robExe := (IsSet(ROBLOX_INSTANCE) && ROBLOX_INSTANCE != "") ? ROBLOX_INSTANCE : "RobloxPlayerBeta.exe"
+        robHwnd := WinExist("ahk_exe " robExe)
+        if (robHwnd)
+            entry.returnHwnd := robHwnd
+    }
     if (entry.returnHwnd)
         SetTimer(() => _ReturnFocusToRoblox(entry, rootHwnd), -35)
 }
@@ -587,10 +594,15 @@ _ReturnFocusToRoblox(entry, rootHwnd) {
     entry.returnHwnd := 0
     if (!WinActive("ahk_id " rootHwnd) || !WinExist("ahk_id " robHwnd))
         return
-    try WinActivate("ahk_id " robHwnd)
-    for k in ["w", "a", "s", "d"] {
-        if (GetKeyState(k, "P"))
-            try SendInput("{" k " down}")
+    try {
+        WinActivate("ahk_id " robHwnd)
+        if !WinWaitActive("ahk_id " robHwnd, , 0.25)
+            return
+        Sleep(25)
+        for k in ["w", "a", "s", "d"] {
+            if (GetKeyState(k, "P"))
+                SendInput("{Blind}{" k " down}")
+        }
     }
 }
 
