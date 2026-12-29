@@ -25,11 +25,7 @@ global g_PixelVision := {
     barWidthPx: 0.0,
     lastLeftPx: -1.0,
     lastFishPx: -1.0,
-    smoothFish: -1.0,
-    smoothBar: -1.0,
-    ctrlLastAt: 0,
-    ctrlBarVel: 0.0,
-    ctrlFishVel: 0.0,
+    benzCtrl: 0,
     stripSeen: false,
     detectStreak: 0,
     castMeterX: -1,
@@ -138,11 +134,8 @@ PixelVisionResetCatch() {
     g_PixelVision.barWidthPx := 0.0
     g_PixelVision.lastLeftPx := -1.0
     g_PixelVision.lastFishPx := -1.0
-    g_PixelVision.smoothFish := -1.0
-    g_PixelVision.smoothBar := -1.0
-    g_PixelVision.ctrlLastAt := 0
-    g_PixelVision.ctrlBarVel := 0.0
-    g_PixelVision.ctrlFishVel := 0.0
+    if (IsObject(g_PixelVision.benzCtrl))
+        g_PixelVision.benzCtrl.Reset()
     g_PixelVision.stripSeen := false
     g_PixelVision.detectStreak := 0
     g_PixelVision.bfPrevSlashX := -1.0
@@ -315,7 +308,8 @@ PixelEnsureReelGeometry(cw, ch) {
         g_PixelVision.scale := 0.75
         g_PixelVision.cy := 869.0
     } else {
-        g_PixelVision.scale := Min(cw / REF_W, ch / REF_H)
+        ; Vertical UI elements scale with window height (REF_H = 1377); track width scales with width.
+        g_PixelVision.scale := ch / REF_H
         g_PixelVision.cy := 0.8565 * ch
     }
 }
@@ -334,10 +328,10 @@ PixelReadReel(hwnd := 0) {
     s := g_PixelVision.scale
     cy := g_PixelVision.cy + g_PixelVision.cyOffset
 
-    ; Fisch's reel track spans ~28.4%..71.6% of window width on both 16:9 and 21:9 ultrawide.
-    bw := Max(120, Round(rect.w * 0.432))
+    ; Fisch's dark reel track spans 1036/2560 (~40.47%) of window width, centered horizontally.
+    bw := Max(120, Round(rect.w * (1036.0 / 2560.0)))
     bh := Max(48, Round(STRIP_H * s))
-    bx := Max(0, Round(rect.w * 0.284))
+    bx := Max(0, Round((rect.w - bw) / 2.0))
     by := Max(0, Round(cy - bh / 2.0))
     if (bx + bw > rect.w)
         bw := rect.w - bx
@@ -385,8 +379,26 @@ PixelReadReel(hwnd := 0) {
     if (!IsObject(barRes) && stripOk)
         barRes := PixelFindLipBar(pBits, bw, bh, yMid, s, stepX, fishPx)
 
-    if (!IsObject(barRes))
-        return 0
+    if (!IsObject(barRes)) {
+        if (!stripOk && !g_PixelVision.stripSeen)
+            return 0
+        g_PixelVision.lastFishPx := fishPx
+        prog := PixelReadProgressBar(pBits, bw, bh, s)
+        out := {
+            fishPos: Max(0.0, Min(1.0, fishPx / bw)),
+            hasBar: false,
+            barPos: 0.5,
+            barLeft: 0.0,
+            barRight: 0.0,
+            barWidth: (g_PixelVision.barWidthPx > 0) ? Max(0.04, Min(0.88, g_PixelVision.barWidthPx / bw)) : 0.25,
+            progress: prog,
+            sure: false,
+            stripOk: stripOk
+        }
+        g_PixelVision.scanReel := out
+        g_PixelVision.scanReelAt := A_TickCount
+        return out
+    }
 
     if (!stripOk && !isWhite && !g_PixelVision.stripSeen)
         return 0
@@ -413,6 +425,7 @@ PixelReadReel(hwnd := 0) {
 
     out := {
         fishPos: Max(0.0, Min(1.0, fishPx / bw)),
+        hasBar: true,
         barPos: Max(0.0, Min(1.0, (barLeft + barRight) / (2.0 * bw))),
         barLeft: Max(0.0, Min(1.0, barLeft / bw)),
         barRight: Max(0.0, Min(1.0, barRight / bw)),
@@ -1584,7 +1597,7 @@ UpdateNoMemCastingPhase(hwnd) {
 DetectNoMemReelStart(hwnd := 0) {
     global g_PixelVision
     r := PixelReadReel(hwnd)
-    if (IsObject(r) && (r.sure || r.stripOk)) {
+    if (IsObject(r) && r.hasBar && (r.sure || r.stripOk)) {
         g_PixelVision.detectStreak += 1
         if (g_PixelVision.detectStreak >= 2)
             return true
@@ -1695,21 +1708,7 @@ UpdateNoMemFishingPhase(hwnd) {
             }
         }
 
-        rawFish := r.fishPos
-        rawBar := r.barPos
-        prevFish := g_PixelVision.smoothFish
-        prevBar := g_PixelVision.smoothBar
-        if (prevFish < 0)
-            g_PixelVision.smoothFish := rawFish
-        else {
-            df := rawFish - prevFish
-            g_PixelVision.smoothFish := prevFish + df * (Abs(df) < 0.005 ? 0.20 : 0.85)
-        }
-        if (prevBar < 0 || Abs(rawBar - prevBar) <= 0.16)
-            g_PixelVision.smoothBar := rawBar
-
-        targetPos := g_PixelVision.smoothFish
-        barPos := g_PixelVision.smoothBar
+        targetPos := r.fishPos
         rodMode := GetNoMemPref("nomem_rod_mode", "Auto")
         if (rodMode = "Black Fairy" && IsObject(g_PixelVision.scanRect)) {
             PixelPollBlackFairy(g_PixelVision.scanRect)
@@ -1719,7 +1718,18 @@ UpdateNoMemFishingPhase(hwnd) {
                 targetPos := fallX
         }
 
-        ApplyNoMemVelocityControl(barPos, targetPos, r.barWidth, prevBar, prevFish)
+        if (!IsObject(g_PixelVision.benzCtrl)) {
+            latSec := Max(0.015, Min(0.120, (GetNoMemPref("nomem_latency_ms", 45) + 0) / 1000.0))
+            g_PixelVision.benzCtrl := BenzNoMemController(latSec, 1.1)
+        }
+        tSec := A_TickCount / 1000.0
+        wantHold := r.hasBar
+            ? g_PixelVision.benzCtrl.Update(tSec, targetPos, r.barLeft, r.barRight)
+            : g_PixelVision.benzCtrl.Update(tSec, targetPos, "", "")
+        if (wantHold)
+            Controller.Hold()
+        else
+            Controller.Release()
         g_PixelVision.scanHeld := Macro.isHolding
         return
     }
@@ -1752,61 +1762,218 @@ UpdateNoMemFishingPhase(hwnd) {
     }
 }
 
-; Dedicated real-time PD + stopping-distance controller for quantized pixel vision.
-; Avoids double-counted memory-mode prediction/braking and filters 0px/3px frame quantization.
-ApplyNoMemVelocityControl(barPos, targetPos, barWidth, prevBar, prevFish) {
-    global g_PixelVision, Controller
-    static VEL_ALPHA := 0.42
-    static CHASE_LEAD_SEC := 0.14
-    static HOLD_STOP_SEC := 0.15
-
-    now := A_TickCount
-    bw := (barWidth > 0.03 && barWidth < 0.90) ? barWidth : 0.22
-    halfBar := bw * 0.5
-    wallMargin := 0.035
-
-    ; Pin only when the fish is genuinely against the far left/right wall.
-    if (targetPos <= wallMargin) {
-        g_PixelVision.ctrlLastAt := now
-        Controller.Release()
-        return
+; ============================================================================
+;  Benz-Fisch-Macro Predictive Smith-Predictor Controller (GPL-3.0)
+;  Direct AHK v2 port of control.py from benza505/Benz-Fisch-Macro:
+;  - Linear-regression velocity (slope) over rolling window
+;  - Duplicate-frame filter for low-FPS games
+;  - Forward integration of in-flight inputs during capture latency
+;  - Online rod acceleration learning (_Learn)
+;  - Optimal kinematic braking curve: v = min(sqrt(2 * BRAKE * a * |e|), 9 * |e|)
+; ============================================================================
+BenzSlope(samples) {
+    n := samples.Length
+    if (n < 2)
+        return 0.0
+    st := 0.0, sx := 0.0
+    for p in samples {
+        st += p.t
+        sx += p.x
     }
-    if (targetPos >= (1.0 - wallMargin)) {
-        g_PixelVision.ctrlLastAt := now
-        Controller.Hold()
-        return
+    mt := st / n
+    mx := sx / n
+    d := 0.0, num := 0.0
+    for p in samples {
+        dt := p.t - mt
+        d += dt * dt
+        num += dt * (p.x - mx)
+    }
+    return (d > 1e-9) ? (num / d) : 0.0
+}
+
+class BenzNoMemController {
+    BRAKE  := 0.65
+    HEDGE  := 0.45
+    WIN    := 1.6
+    LAG    := 1.0
+    FOLLOW := 0.5
+
+    __New(latency := 0.045, accel := 1.1) {
+        this.latency := latency
+        this.accel := accel
+        this.Reset()
     }
 
-    if (g_PixelVision.ctrlLastAt > 0 && prevBar >= 0 && prevFish >= 0) {
-        dtSec := Max(0.008, Min(0.12, (now - g_PixelVision.ctrlLastAt) / 1000.0))
-        rawBarVel := (barPos - prevBar) / dtSec
-        rawFishVel := (targetPos - prevFish) / dtSec
-        g_PixelVision.ctrlBarVel := g_PixelVision.ctrlBarVel * (1.0 - VEL_ALPHA) + rawBarVel * VEL_ALPHA
-        g_PixelVision.ctrlFishVel := g_PixelVision.ctrlFishVel * (1.0 - VEL_ALPHA) + rawFishVel * VEL_ALPHA
+    Reset() {
+        this.bar := []
+        this.line := []
+        this.cmd := []
+        this.hold := false
+        this.lastLearn := 0.0
+        this.seen := 0
+        this.seenT := 0.0
+        this.frame := 1.0 / 60.0
+        this.half := 0.12
     }
-    g_PixelVision.ctrlLastAt := now
 
-    err := targetPos - barPos
-    relVel := g_PixelVision.ctrlBarVel - g_PixelVision.ctrlFishVel
+    Update(t, line, left, right) {
+        hasBar := (left != "" && right != "")
+        same := false
+        if (IsObject(this.seen) && hasBar && this.seen.hasBar) {
+            if (Max(Abs(line - this.seen.line), Abs(left - this.seen.left), Abs(right - this.seen.right)) < 0.0004)
+                same := true
+        }
+        if (same && (t - this.seenT) < 0.09)
+            return this._Decide(t, line)
 
-    if (Abs(err) <= halfBar) {
-        ; Fish is inside the bar: chase if outside stopping distance, else damp relative velocity.
-        stopDist := Abs(relVel) * HOLD_STOP_SEC
-        if (err > stopDist)
-            Controller.Hold()
-        else if (err < -stopDist)
-            Controller.Release()
-        else if (relVel > 0)
-            Controller.Release()
-        else
-            Controller.Hold()
-    } else {
-        ; Fish is outside the bar: drive hard toward fish with lead braking.
-        drive := err - relVel * CHASE_LEAD_SEC
-        if (drive > 0)
-            Controller.Hold()
-        else
-            Controller.Release()
+        if (IsObject(this.seen) && !same && (t - this.seenT) < 0.12)
+            this.frame += 0.15 * ((t - this.seenT) - this.frame)
+        this.seen := { line: line, left: left, right: right, hasBar: hasBar }
+        this.seenT := t
+
+        if (this.line.Length > 0 && Abs(line - this.line[this.line.Length].x) > 0.12)
+            this.line := []
+        this.line.Push({ t: t, x: line })
+        if (this.line.Length > 12)
+            this.line.RemoveAt(1)
+
+        if (!hasBar) {
+            if (this.bar.Length = 0 || (t - this.bar[this.bar.Length].t) > 0.25)
+                return this._Set(t, line > 0.5)
+        } else {
+            this.half := (right - left) / 2.0
+            this.bar.Push({ t: t, x: (left + right) / 2.0 })
+            if (this.bar.Length > 12)
+                this.bar.RemoveAt(1)
+            this._Learn(t, this.half)
+        }
+        return this._Decide(t, line)
+    }
+
+    _Decide(t, line) {
+        if (this.bar.Length = 0)
+            return this._Set(t, line > 0.5)
+
+        half := this.half
+        ref := this.seenT
+        wide := this.WIN * this.frame
+
+        barWin := []
+        barCut := Max(0.055, wide)
+        for p in this.bar {
+            if ((ref - p.t) < barCut)
+                barWin.Push(p)
+        }
+        lineWin := []
+        lineCut := Max(0.075, wide)
+        for p in this.line {
+            if ((ref - p.t) < lineCut)
+                lineWin.Push(p)
+        }
+
+        vb := BenzSlope(barWin)
+        vl := Max(-2.5, Min(2.5, BenzSlope(lineWin)))
+        line += vl * (t - ref)
+
+        latency := this.latency + this.LAG * Max(0.0, this.frame - (1.0 / 60.0))
+
+        ; Forward-integrate in-flight inputs already sent during latency.
+        lastB := this.bar[this.bar.Length]
+        now := lastB.t
+        x := lastB.x
+        endT := t + latency
+        while (now < endT) {
+            dt := Min(0.005, endT - now)
+            vIn := this._CmdAt(now - latency)
+            x += vb * dt
+            vb += (vIn ? this.accel : -this.accel) * dt
+            now += dt
+        }
+
+        target := line + vl * (latency + 0.03)
+        off := this.HEDGE * half
+        target += Max(-off, Min(off, 0.5 - target))
+
+        lo := half + 0.004
+        hi := 1.0 - half - 0.004
+        if (lo < hi) {
+            if (target < lo || target > hi)
+                vl := 0.0
+            target := Max(lo, Min(hi, target))
+        } else {
+            target := 0.5
+            vl := 0.0
+        }
+
+        e := target - x
+        v := Min(Sqrt(2.0 * this.BRAKE * this.accel * Abs(e)), 9.0 * Abs(e))
+        want := this.FOLLOW * vl + (e > 0 ? v : -v)
+        return this._Set(t, vb < want)
+    }
+
+    _Set(t, hold) {
+        this.hold := hold ? true : false
+        this.cmd.Push({ t: t, h: this.hold })
+        if (this.cmd.Length > 40)
+            this.cmd.RemoveAt(1)
+        return this.hold
+    }
+
+    _CmdAt(t) {
+        i := this.cmd.Length
+        while (i >= 1) {
+            if (this.cmd[i].t <= t)
+                return this.cmd[i].h
+            i -= 1
+        }
+        return false
+    }
+
+    _Learn(t, half) {
+        w := []
+        for p in this.bar {
+            if ((t - p.t) < 0.15)
+                w.Push(p)
+        }
+        if (w.Length < 7 || (t - this.lastLearn) < 0.05 || (w[w.Length].t - w[1].t) < 0.09)
+            return
+        for p in w {
+            if ((p.x - half) < 0.02 || (p.x + half) > 0.98)
+                return
+        }
+        a := w[1].t - this.latency - 0.02
+        b := t - this.latency + 0.01
+        usedCount := 0
+        firstH := ""
+        for c in this.cmd {
+            if (c.t >= a && c.t <= b) {
+                usedCount += 1
+                if (firstH = "")
+                    firstH := c.h
+                else if (c.h != firstH)
+                    return
+            }
+        }
+        if (usedCount < 4)
+            return
+
+        m := w.Length // 2
+        w1 := [], w2 := []
+        for i, p in w {
+            if (i <= m)
+                w1.Push(p)
+            else
+                w2.Push(p)
+        }
+        dt := (w[w.Length].t + w[m + 1].t - w[m].t - w[1].t) / 2.0
+        if (Abs(dt) < 1e-6)
+            return
+        acc := (BenzSlope(w2) - BenzSlope(w1)) / dt
+        acc := firstH ? acc : -acc
+        if (acc > 0.25 && acc < 8.0) {
+            this.accel += 0.2 * (acc - this.accel)
+            this.lastLearn := t
+        }
     }
 }
 
