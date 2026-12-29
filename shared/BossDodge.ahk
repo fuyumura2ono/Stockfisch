@@ -220,6 +220,7 @@ SetHuntBossQuirksEnabled(enabled) {
 
 ResolveBossHazardTarget(ctx, fishX, barPos := "") {
     global BOSS_FALLBACK_BAR_HALF_W
+    static lastBar := 0, lastScanAt := 0, cachedHazards := []
 
     if (!IsBossDodgeEnabled() || fishX = "" || !IsObject(ctx) || !ctx.bar)
         return fishX
@@ -228,7 +229,15 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "") {
         return fishX
 
     try {
-        hazards := CollectActiveBossHazards(ctx)
+        now := A_TickCount
+        if (ctx.bar = lastBar && (now - lastScanAt) < 50) {
+            hazards := cachedHazards
+        } else {
+            hazards := CollectActiveBossHazards(ctx)
+            lastBar := ctx.bar
+            lastScanAt := now
+            cachedHazards := hazards
+        }
         if (hazards.Length = 0)
             return fishX
 
@@ -311,13 +320,36 @@ CollectBarAndLaserHazards(ctx, hazards) {
 }
 
 CollectContainerWarnings(container, hazards) {
-    global BOSS_LASER_FALLBACK_HALF_W
+    global BOSS_LASER_FALLBACK_HALF_W, ROD
+    static seenWarnings := Map(), friendlyWarnings := Map()
+
+    children := ReadChildren(container)
+    if (children.Length = 0)
+        return
+
+    isMasterline := InStr(ROD, "Masterline") ? true : false
+    if (seenWarnings.Count > 64) {
+        seenWarnings := Map()
+        friendlyWarnings := Map()
+    }
 
     cb := ReadGuiBounds(container)
-    for ch in ReadChildren(container) {
+    for ch in children {
         nm := ReadInstanceName(ch)
         if ((nm != "warning" && nm != "wyvern" && nm != "whirlpool") || !ReadGuiObjectVisible(ch))
             continue
+        if (isMasterline && nm = "warning") {
+            ; Masterline Rod's Heaven's Ray boost spawns laserContainer/warning with
+            ; laser ALREADY visible on tick 1 (no red telegraph phase like boss lasers).
+            if (!seenWarnings.Has(ch)) {
+                seenWarnings[ch] := 1
+                laserNode := FindChildByName(ch, "laser")
+                if (laserNode && ReadGuiObjectVisible(laserNode))
+                    friendlyWarnings[ch] := 1
+            }
+            if (friendlyWarnings.Has(ch))
+                continue
+        }
         ; Prefer rendered pixel bounds so AnchorPoint (0 vs 0.5) never offsets the hazard edge.
         b := cb ? ReadGuiBounds(ch) : 0
         if (b && cb && cb.w > 10 && b.w > 1) {

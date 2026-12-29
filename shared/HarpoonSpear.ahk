@@ -177,7 +177,7 @@ JoinWatchLabels(parts) {
 PollHarpoonSpearMemory() {
     global g_HsWatching, ROBLOX_INSTANCE, Macro
 
-    if (!g_HsWatching || Macro.phase = "CAGES")
+    if (!g_HsWatching || Macro.phase = "CAGES" || Macro.phase = "FISHING" || Macro.phase = "CASTING" || Macro.phase = "SHAKE" || Macro.phase = "BELLONA" || Macro.phase = "TRANQUILITY" || Macro.phase = "LULLABY")
         return
     if (CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
         SetHarpoonPollRate(false)

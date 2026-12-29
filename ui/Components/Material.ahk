@@ -566,8 +566,18 @@ class MaterialProgressBar {
     }
 
     SetPercent(pct) {
+        global g_MainGui
+        if (IsSet(g_MainGui) && g_MainGui) {
+            try {
+                if (WinGetMinMax("ahk_id " g_MainGui.Hwnd) = -1)
+                    return
+                WinGetClientPos(, , , &gh, "ahk_id " g_MainGui.Hwnd)
+                if (gh <= 70)
+                    return
+            }
+        }
         clamped := IsNumber(pct) ? Max(0, Min(100, Round(pct + 0.0))) : 0
-        step := (clamped = 0 || clamped = 100) ? clamped : (Round(clamped / 2) * 2)
+        step := (clamped = 0 || clamped = 100) ? clamped : (Round(clamped / 4) * 4)
         if (step = this.lastStep)
             return
         ; A failed display update must not interrupt fishing. Keep the last

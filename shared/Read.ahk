@@ -25,70 +25,34 @@
 
 ReadPointer(address) {
     global H_PROCESS
-    buf := Buffer(A_PtrSize, 0)
-
-    success := DllCall("ReadProcessMemory"
-        , "Ptr", H_PROCESS
-        , "Ptr", address
-        , "Ptr", buf.Ptr
-        , "UPtr", A_PtrSize
-        , "UPtr*", 0)
-
-    if !success
+    val := 0
+    if !DllCall("ReadProcessMemory", "Ptr", H_PROCESS, "Ptr", address, "UPtr*", &val, "UPtr", A_PtrSize, "UPtr*", 0)
         return 0
-
-    return NumGet(buf, 0, "UPtr")
+    return val
 }
 
 ReadInt(address) {
     global H_PROCESS
-    buf := Buffer(4, 0)
-
-    success := DllCall("ReadProcessMemory"
-        , "Ptr", H_PROCESS
-        , "Ptr", address
-        , "Ptr", buf.Ptr
-        , "UInt", 4
-        , "UInt*", 0)
-
-    if !success
+    val := 0
+    if !DllCall("ReadProcessMemory", "Ptr", H_PROCESS, "Ptr", address, "Int*", &val, "UPtr", 4, "UPtr*", 0)
         return 0
-
-    return NumGet(buf, 0, "Int")
+    return val
 }
 
 ReadInt64(address) {
     global H_PROCESS
-    buf := Buffer(8, 0)
-
-    success := DllCall("ReadProcessMemory"
-        , "Ptr", H_PROCESS
-        , "Ptr", address
-        , "Ptr", buf.Ptr
-        , "UPtr", 8
-        , "UPtr*", 0)
-
-    if !success
+    val := 0
+    if !DllCall("ReadProcessMemory", "Ptr", H_PROCESS, "Ptr", address, "Int64*", &val, "UPtr", 8, "UPtr*", 0)
         return 0
-
-    return NumGet(buf, 0, "Int64")
+    return val
 }
 
 ReadByte(address) {
     global H_PROCESS
-    buf := Buffer(1, 0)
-
-    success := DllCall("ReadProcessMemory"
-        , "Ptr", H_PROCESS
-        , "Ptr", address
-        , "Ptr", buf.Ptr
-        , "UInt", 1
-        , "UInt*", 0)
-
-    if !success
+    val := 0
+    if !DllCall("ReadProcessMemory", "Ptr", H_PROCESS, "Ptr", address, "UChar*", &val, "UPtr", 1, "UPtr*", 0)
         return 0
-
-    return NumGet(buf, 0, "UChar")
+    return val
 }
 
 ReadString(address) {
@@ -208,36 +172,18 @@ ReadChildren(instanceAddr) {
 
 ReadFloat(address) {
     global H_PROCESS
-    
-    buf := Buffer(4, 0)
-    success := DllCall("ReadProcessMemory"
-        , "Ptr", H_PROCESS
-        , "Ptr", address
-        , "Ptr", buf.Ptr
-        , "UInt", 4
-        , "UInt*", 0)
-    
-    if (!success)
+    val := 0.0
+    if !DllCall("ReadProcessMemory", "Ptr", H_PROCESS, "Ptr", address, "Float*", &val, "UPtr", 4, "UPtr*", 0)
         return 0.0
-    
-    return NumGet(buf, 0, "Float")
+    return val
 }
 
 ReadDouble(address) {
     global H_PROCESS
-
-    buf := Buffer(8, 0)
-    success := DllCall("ReadProcessMemory"
-        , "Ptr", H_PROCESS
-        , "Ptr", address
-        , "Ptr", buf.Ptr
-        , "UInt", 8
-        , "UInt*", 0)
-
-    if (!success)
+    val := 0.0
+    if !DllCall("ReadProcessMemory", "Ptr", H_PROCESS, "Ptr", address, "Double*", &val, "UPtr", 8, "UPtr*", 0)
         return 0.0
-
-    return NumGet(buf, 0, "Double")
+    return val
 }
 
 FindChildByName(instanceAddr, name) {

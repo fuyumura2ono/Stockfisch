@@ -22,9 +22,9 @@
 ; ============================================================================
 #Requires AutoHotkey v2.0
 
-global BF_IDLE_POLL_MS := 40
-global BF_TRACK_POLL_MS := 5
-global BF_FULL_SCAN_INTERVAL_MS := 150
+global BF_IDLE_POLL_MS := 100
+global BF_TRACK_POLL_MS := 8
+global BF_FULL_SCAN_INTERVAL_MS := 1000
 global BF_HIT_HALF_WINDOW := 0.008
 global BF_LEAD_MS := 6
 global BF_MAX_LEAD_SCALE := 0.02
@@ -88,10 +88,15 @@ SetBlackFairyPollRate(fast) {
 }
 
 PollBlackFairyMemory() {
-    global g_BfWatching, g_BfFastMode, g_BfCooldownUntil, g_BfHandledAddr, Macro, ROBLOX_INSTANCE
+    global g_BfWatching, g_BfFastMode, g_BfCooldownUntil, g_BfHandledAddr, Macro, ROBLOX_INSTANCE, ROD
 
     if (!g_BfWatching || !IsSet(Macro) || !Macro.cycleEnabled)
         return
+    if (ROD != "" && !InStr(ROD, "Black Fairy") && !InStr(ROD, "Masterline")) {
+        if (g_BfFastMode)
+            SetBlackFairyPollRate(false)
+        return
+    }
     if (Macro.phase = "OFF" || Macro.phase = "APPRAISE" || Macro.phase = "ALTAR_ENCHANT" || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
         if (g_BfFastMode)
             SetBlackFairyPollRate(false)
@@ -275,33 +280,11 @@ FindBlackFairySkillcheck() {
     if (!pg)
         return 0
 
-    for name in ["reel", "hud", "over", "ScreenEffects"] {
+    for name in ["reel", "hud", "over"] {
         topNode := FindChildByName(pg, name)
         if (!topNode || !IsTopGuiVisible(topNode))
             continue
         found := SearchSkillcheckInSubtree(topNode, 1, 3)
-        if (found) {
-            g_BfSkillcheckAddr := found
-            return found
-        }
-    }
-
-    now := A_TickCount
-    if ((now - g_BfLastFullScanAt) < BF_FULL_SCAN_INTERVAL_MS)
-        return 0
-    g_BfLastFullScanAt := now
-
-    for child in ReadChildren(pg) {
-        nm := StrLower(ReadInstanceName(child))
-        if (IsIgnoredBlackFairyTopGui(nm))
-            continue
-        if (!IsTopGuiVisible(child))
-            continue
-        if (nm = "skillcheck") {
-            g_BfSkillcheckAddr := child
-            return child
-        }
-        found := SearchSkillcheckInSubtree(child, 1, 2)
         if (found) {
             g_BfSkillcheckAddr := found
             return found

@@ -1723,22 +1723,16 @@ UpdateNoMemFishingPhase(hwnd) {
             }
         }
 
-        if (IsPhysicsControllerEnabled()) {
-            ApplyPhysicsBrakingControl(Controller, targetPos, r.barPos, r.barWidth, disableHedge)
-        } else {
-            motion := ComputeScaledControllerMotion(Controller, r.barPos, targetPos, targetPos)
-            ap := BuildManualControlParams()
-            ap.barWidth := r.barWidth
-            UpdateLiveBarAccel(Controller, r.barPos, motion.barAccel, motion.dtScale, r.barWidth)
-            ApplyFishingPwmControl(Controller, targetPos - r.barPos, motion.fishVel, motion.barVel, r.barPos, ap, motion.brakeBarVel)
-        }
+        motion := ComputeScaledControllerMotion(Controller, r.barPos, targetPos, targetPos)
+        ap := BuildManualControlParams()
+        ap.barWidth := r.barWidth
+        UpdateLiveBarAccel(Controller, r.barPos, motion.barAccel, motion.dtScale, r.barWidth)
+        ApplyFishingPwmControl(Controller, targetPos - r.barPos, motion.fishVel, motion.barVel, r.barPos, ap, motion.brakeBarVel)
         g_PixelVision.scanHeld := Macro.isHolding
         return
     }
 
     ReleaseMouse()
-    if (Controller.HasOwnProp("physState") && IsObject(Controller.physState) && Controller.physState.accel > 0.3 && Controller.physState.accel < 7.5)
-        g_PixelVision.learnedAccel := Controller.physState.accel
     Controller.Reset()
     g_PixelVision.scanHeld := false
 

@@ -368,7 +368,7 @@ global g_WebhookSeenAlerts := Map()
 
 PollWebhookGameAlerts() {
     global WEBHOOK, Macro
-    if (Macro.phase = "OFF" || Macro.phase = "CAGES")
+    if (Macro.phase = "OFF" || Macro.phase = "CAGES" || Macro.phase = "FISHING" || Macro.phase = "BELLONA" || Macro.phase = "TRANQUILITY" || Macro.phase = "LULLABY")
         return
 
     if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = "")

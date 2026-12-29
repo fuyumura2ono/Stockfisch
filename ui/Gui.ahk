@@ -207,7 +207,7 @@ SyncMemOnlyControlsUi() {
         if (IsSet(RodRecorderStatusText) && RodRecorderStatusText)
             try RodRecorderStatusText.Value := lockMsg
         if (IsSet(AdaptStatusText) && AdaptStatusText)
-            try AdaptStatusText.Value := "No-Memory Mode: using " (IsPhysicsControllerEnabled() ? "Physics Controller" : "Manual Tuning Sliders")
+            try AdaptStatusText.Value := "No-Memory Mode: using Manual Tuning Sliders"
     } else {
         if (IsSet(AppraiseStatusText) && AppraiseStatusText)
             try AppraiseStatusText.Value := "Status: Ready."
@@ -244,11 +244,7 @@ BuildHomeTab(mg, pal, MainTab) {
     LostText        := AddStatTile(mg, 179, 183, 144, 46, "Lost",       "0",    pal)
     SuccessRateText := AddStatTile(mg, 334, 183, 144, 46, "Catch rate", "0.0%", pal)
 
-    MaterialCard(mg, 12, 246, 480, 234, "Tuning", pal, -1, 78)
-    physSw := MaterialSwitch(mg, 152, 250, IsPhysicsControllerEnabled(), pal.surface, pal)
-    physSw.OnEvent("Click", (ctrl, *) => (SetPhysicsControllerEnabled(ctrl.Value), IsNoMemoryModeEnabled() ? SyncMemOnlyControlsUi() : 0))
-    mg.AddText("x194 y251 w74 h18 c" pal.text " +Background" pal.surface, "Physics").SetFont("s9 bold")
-    AddHelpBadge(mg, 270, 251, "Physics Controller", "Car-braking stopping-distance controller with live acceleration learning, latency sim, and center-hedging (replaces PD sliders when ON).", pal)
+    MaterialCard(mg, 12, 246, 480, 234, "Tuning Adjustments", pal, -1, 146)
     autoAdaptSw := MaterialSwitch(mg, 310, 250, IsAutoAdaptEnabled(), pal.surface, pal)
     autoAdaptSw.OnEvent("Click", (ctrl, *) => SetAutoAdaptEnabled(ctrl.Value))
     RegisterMemOnlyControl(autoAdaptSw, "Auto-Adapt")

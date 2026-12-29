@@ -206,8 +206,11 @@ global g_TreasureMap := {
 }
 
 PollTreasureMapWaypoint() {
-    global g_TreasureMap, ROBLOX_INSTANCE
+    global g_TreasureMap, ROBLOX_INSTANCE, Macro
     static ARRIVE_DIST_M := 10.0
+
+    if (!g_TreasureMap.enabled && IsSet(Macro) && Macro && (Macro.phase = "FISHING" || Macro.phase = "BELLONA" || Macro.phase = "TRANQUILITY" || Macro.phase = "LULLABY"))
+        return
 
     if (!IsMemoryReady() || !WinActive("ahk_exe " ROBLOX_INSTANCE)) {
         HideArrowOverlay(g_TreasureMap)
