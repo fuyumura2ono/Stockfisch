@@ -479,6 +479,7 @@ AddMaterialEdit(guiObj, x, y, w, h, defaultText := "", extraOpts := "", pal := "
 
 InstallSafeFocusGuard(guiObj) {
     static WM_ACTIVATE := 0x0006
+    static WM_MOUSEACTIVATE := 0x0021
     static WM_LBUTTONDOWN := 0x0201
     static guarded := Map()
     static hooked := false
@@ -494,6 +495,7 @@ InstallSafeFocusGuard(guiObj) {
     if (!hooked) {
         hooked := true
         OnMessage(WM_ACTIVATE, (wParam, lParam, msg, msgHwnd) => _OnGuardedActivate(guarded, wParam, msgHwnd))
+        OnMessage(WM_MOUSEACTIVATE, (wParam, lParam, msg, msgHwnd) => _OnGuardedMouseActivate(guarded, wParam, lParam, msgHwnd))
         OnMessage(WM_LBUTTONDOWN, (wParam, lParam, msg, msgHwnd) => _OnGuardedLButtonDown(guarded, msgHwnd))
     }
     return sink
@@ -529,6 +531,25 @@ _IsTextInputHwnd(hwnd) {
     catch
         return false
     return (cls = "Edit" || cls = "ComboBox" || cls = "ComboLBox" || cls = "msctls_hotkey32")
+}
+
+_OnGuardedMouseActivate(guarded, wParam, lParam, msgHwnd) {
+    global ROBLOX_INSTANCE
+    rootHwnd := DllCall("GetAncestor", "Ptr", msgHwnd, "UInt", 2, "Ptr")
+    if (!guarded.Has(rootHwnd))
+        return
+    if (_IsTextInputHwnd(msgHwnd))
+        return 1
+    if (msgHwnd = rootHwnd) {
+        try {
+            MouseGetPos(, , &hoverWin, &hoverCtrl, 2)
+            if (hoverWin = rootHwnd && _IsTextInputHwnd(hoverCtrl))
+                return 1
+        }
+    }
+    robExe := (IsSet(ROBLOX_INSTANCE) && ROBLOX_INSTANCE != "") ? ROBLOX_INSTANCE : "RobloxPlayerBeta.exe"
+    if (WinActive("ahk_exe " robExe))
+        return 3
 }
 
 _OnGuardedLButtonDown(guarded, msgHwnd) {
