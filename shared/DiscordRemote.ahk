@@ -702,7 +702,12 @@ RodNameMatchesQuery(rodName, queryLow) {
         return true
     qCore := Trim(RegExReplace(queryLow, "\s+rod$"))
     cCore := Trim(RegExReplace(candLow, "\s+rod$"))
-    return (qCore != "" && InStr(cCore, qCore))
+    if (qCore != "" && InStr(cCore, qCore))
+        return true
+    ; Ignore hyphens, apostrophes, and spaces (e.g. "upsidedown" -> "Upside-Down Rod").
+    qFlat := RegExReplace(qCore != "" ? qCore : queryLow, "[^a-z0-9]")
+    cFlat := RegExReplace(cCore != "" ? cCore : candLow, "[^a-z0-9]")
+    return (qFlat != "" && InStr(cFlat, qFlat))
 }
 
 FindEquipmentBagRodGui() {
@@ -824,8 +829,10 @@ FindMatchingRodNode(sf, queryLow) {
     if (!area)
         return 0
     qCore := Trim(RegExReplace(queryLow, "\s+rod$"))
+    qFlat := RegExReplace(qCore != "" ? qCore : queryLow, "[^a-z0-9]")
     exactPick := 0
     subPick := 0
+    visibleRods := []
     stack := [sf]
     visited := 0
     while (stack.Length && visited < 15000) {
@@ -842,20 +849,19 @@ FindMatchingRodNode(sf, queryLow) {
                     pure := ExtractPureRodName(txt)
                     cand := (pure != "") ? pure : txt
                     candLow := StrLower(cand)
-                    if (RodNameMatchesQuery(cand, queryLow)) {
-                        b := ReadGuiBounds(n)
-                        if (b) {
-                            cx := b.x + b.w / 2, cy := b.y + b.h / 2
-                            if (cx >= area.x && cx <= area.x + area.w && cy >= area.y && cy <= area.y + area.h) {
-                                cCore := Trim(RegExReplace(candLow, "\s+rod$"))
-                                if (candLow = queryLow || cCore = qCore) {
-                                    exactPick := { node: n, name: cand }
-                                    break
-                                }
-                                if (!subPick)
-                                    subPick := { node: n, name: cand }
-                            }
+                    b := ReadGuiBounds(n)
+                    inArea := b && ((b.x + b.w / 2) >= area.x && (b.x + b.w / 2) <= area.x + area.w && (b.y + b.h / 2) >= area.y && (b.y + b.h / 2) <= area.y + area.h)
+                    if (inArea && pure != "")
+                        visibleRods.Push({ node: n, name: cand })
+                    if (inArea && RodNameMatchesQuery(cand, queryLow)) {
+                        cCore := Trim(RegExReplace(candLow, "\s+rod$"))
+                        cFlat := RegExReplace(cCore, "[^a-z0-9]")
+                        if (candLow = queryLow || cCore = qCore || (qFlat != "" && cFlat = qFlat)) {
+                            exactPick := { node: n, name: cand }
+                            break
                         }
+                        if (!subPick)
+                            subPick := { node: n, name: cand }
                     }
                 }
             }
@@ -866,7 +872,12 @@ FindMatchingRodNode(sf, queryLow) {
                 stack.Push(ch)
         }
     }
-    return exactPick ? exactPick : subPick
+    if (exactPick)
+        return exactPick
+    if (subPick)
+        return subPick
+    ; If Fisch's Search Rods filter narrowed the grid to a single rod card, click it.
+    return (visibleRods.Length = 1) ? visibleRods[1] : 0
 }
 
 FindEquipButtonInGui(root) {

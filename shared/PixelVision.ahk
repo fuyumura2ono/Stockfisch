@@ -314,7 +314,7 @@ PixelEnsureReelGeometry(cw, ch) {
 PixelReadReel(hwnd := 0) {
     global g_PixelVision
     static TRACK_W := 1036.0
-    static STRIP_H := 150.0
+    static STRIP_H := 200.0
 
     rect := GetNoMemRobloxClientRect(hwnd)
     if (!rect)
@@ -352,9 +352,15 @@ PixelReadReel(hwnd := 0) {
     if (yMid < 10 || yMid >= bh - 10)
         yMid := bh // 2
 
-    stripOk := PixelCheckReelStripEdges(pBits, bw, bh, yMid, s, g_PixelVision.stripSeen)
-    if (stripOk)
+    stripRes := PixelCheckReelStripEdges(pBits, bw, bh, yMid, s, g_PixelVision.stripSeen)
+    stripOk := IsObject(stripRes)
+    if (stripOk) {
         g_PixelVision.stripSeen := true
+        if (Abs(stripRes.dy) > 1) {
+            yMid := stripRes.yMid
+            g_PixelVision.cyOffset := Max(-42.0 * s, Min(42.0 * s, g_PixelVision.cyOffset + stripRes.dy * 0.45))
+        }
+    }
 
     stepX := Max(1, Round(2.0 * s))
     fishPx := PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk)
@@ -377,7 +383,7 @@ PixelReadReel(hwnd := 0) {
     barLeft := barRes.left
     barRight := barRes.right
     barW := barRight - barLeft
-    if (barW < 0.03 * bw || barW > 0.90 * bw)
+    if (barW < 0.015 * bw || barW > 0.90 * bw)
         return 0
 
     g_PixelVision.lastFishPx := fishPx
@@ -388,8 +394,8 @@ PixelReadReel(hwnd := 0) {
     else if (g_PixelVision.barWidthPx <= 0 || Abs(barW - g_PixelVision.barWidthPx) > 0.25 * bw)
         g_PixelVision.barWidthPx := barW
 
-    if (isWhite && barRes.HasOwnProp("cyShift") && Abs(barRes.cyShift) <= 14.0 * s)
-        g_PixelVision.cyOffset := Max(-18.0 * s, Min(18.0 * s, g_PixelVision.cyOffset + barRes.cyShift * 0.35))
+    if (isWhite && barRes.HasOwnProp("cyShift") && Abs(barRes.cyShift) <= 18.0 * s)
+        g_PixelVision.cyOffset := Max(-42.0 * s, Min(42.0 * s, g_PixelVision.cyOffset + barRes.cyShift * 0.35))
 
     prog := PixelReadProgressBar(pBits, bw, bh, s)
     sure := isWhite && (fishPx > barLeft && fishPx < barRight) && (stripOk || g_PixelVision.stripSeen)
@@ -410,16 +416,19 @@ PixelReadReel(hwnd := 0) {
 }
 
 ; Top and bottom edges of the dark reel track span almost the whole width (Benz _strip).
+; Scans a wide vertical offset range so ultrawide/windowed screens auto-lock onto true yMid.
 PixelCheckReelStripEdges(pBits, bw, bh, yMid, s, alreadySeen) {
     stride := bw * 4
     colStep := Max(2, bw // 96)
-    thresh := alreadySeen ? 0.70 : 0.80
+    thresh := alreadySeen ? 0.48 : 0.56
+    offsets := alreadySeen ? [0, -2, 2, -4, 4, -8, 8] : [0, -3, 3, -6, 6, -10, 10, -14, 14, -18, 18, -24, 24, -30, 30]
 
-    for _, d in [0, -2, 2, -4, 4] {
-        yInTop  := yMid + Round((d - 19) * s)
-        yOutTop := yMid + Round((d - 30) * s)
-        yInBot  := yMid + Round((d + 19) * s)
-        yOutBot := yMid + Round((d + 30) * s)
+    for _, d in offsets {
+        dy := Round(d * s)
+        yInTop  := yMid + dy - Round(19 * s)
+        yOutTop := yMid + dy - Round(30 * s)
+        yInBot  := yMid + dy + Round(19 * s)
+        yOutBot := yMid + dy + Round(30 * s)
         if (yOutTop < 0 || yOutBot >= bh || yInTop < 0 || yInBot >= bh)
             continue
 
@@ -449,9 +458,9 @@ PixelCheckReelStripEdges(pBits, bw, bh, yMid, s, alreadySeen) {
             x += colStep
         }
         if (total > 0 && (hits / total) >= thresh)
-            return true
+            return { yMid: yMid + dy, dy: dy }
     }
-    return false
+    return 0
 }
 
 ; Finds the vertical fish marker (standard BGR 91,74,66 or protruding contrast fallback).
@@ -650,7 +659,7 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         }
     }
 
-    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(20 * s), Round(0.03 * bw))
+    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(20 * s), Max(8, Round(0.015 * bw)))
     if (!IsObject(best))
         return 0
 
@@ -673,7 +682,7 @@ PixelFindWhiteBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         y += 1
     }
     hSpan := (firstY >= 0) ? (lastY - firstY + 1) : 0
-    if (hSpan < 34 * s || hSpan > 70 * s || wRows < 28 * s)
+    if (hSpan < 24 * s || hSpan > 80 * s || wRows < 18 * s)
         return 0
 
     w := best.right - best.left
@@ -718,7 +727,7 @@ PixelFindRedBar(pBits, bw, bh, yMid, s, stepX, fishPx) {
         x += stepX
     }
 
-    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(36 * s), Round(0.06 * bw))
+    best := PixelFindLongestMergedRun(xs, flags, stepX, Round(36 * s), Max(12, Round(0.025 * bw)))
     if (!IsObject(best))
         return 0
     w := best.right - best.left
