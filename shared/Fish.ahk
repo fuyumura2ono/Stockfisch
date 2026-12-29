@@ -278,6 +278,10 @@ RunMacroTick() {
         case "TERMINUS":
             UpdateTerminusPhase()
         case "DONE":
+            if (HasPendingDiscordRemoteRod()) {
+                RunPendingDiscordRemoteRod()
+                return
+            }
             if (Macro.cycleEnabled)
                 StartMacroCycle()
             else
@@ -463,6 +467,11 @@ StartTerminusCycle() {
 
 StartMacroCycle() {
     global Macro, Controller, ROD, WebhookSession, Dreambreaker
+
+    if (Macro.phase != "OFF" && HasPendingDiscordRemoteRod()) {
+        RunPendingDiscordRemoteRod()
+        return
+    }
 
     if (IsMemoryReady() && IsInFischGame())
         ReadHotbarRodNow()

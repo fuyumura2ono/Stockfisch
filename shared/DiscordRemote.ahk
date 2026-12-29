@@ -12,7 +12,9 @@ global g_DiscordRemote := {
     initialized: false,
     backoffUntil: 0,
     statusText: "Disabled",
-    runningCmd: false
+    runningCmd: false,
+    pendingRod: "",
+    pendingRodResume: false
 }
 
 GetDiscordRemotePref(key, defVal := "") {
@@ -268,7 +270,7 @@ RunDiscordRemoteCommand(rawText) {
 }
 
 ExecuteDiscordRemoteCommand(rawText) {
-    global Macro, ROD, MAIN, SETTINGS, WebhookSession
+    global g_DiscordRemote, Macro, ROD, MAIN, SETTINGS, WebhookSession
 
     clean := Trim(rawText)
     spacePos := InStr(clean, " ")
@@ -312,10 +314,13 @@ ExecuteDiscordRemoteCommand(rawText) {
             return "Started macro (" GetMacroDisplayStatus() ")."
 
         case "!stop":
+            hadQueued := (g_DiscordRemote.pendingRod != "")
+            g_DiscordRemote.pendingRod := ""
+            g_DiscordRemote.pendingRodResume := false
             if (!Macro.cycleEnabled && Macro.phase = "OFF")
-                return "Macro is already stopped."
+                return hadQueued ? "Cancelled queued rod switch (macro already stopped)." : "Macro is already stopped."
             StopActiveMacroCycle()
-            return "Stopped macro."
+            return hadQueued ? "Stopped macro and cancelled queued rod switch." : "Stopped macro."
 
         case "!reload":
             SendDiscordRemoteReply("Reloading StockFisch...")
@@ -355,7 +360,7 @@ ExecuteDiscordRemoteCommand(rawText) {
         case "!rod":
             if (arg = "")
                 return "Usage: ``!rod <rod name>`` (e.g. ``!rod Masterline``). Current rod: **" (ROD != "" ? ROD : "Unknown") "**."
-            return RemoteSwitchRod(arg)
+            return QueueOrRunRemoteRodSwitch(arg)
 
         case "!inv":
             return ReadRemoteInventorySummary()
@@ -397,9 +402,78 @@ ReadRemoteInventorySummary() {
 }
 
 ; ============================================================================
-;  Remote Rod Switcher (Hotbar -> Equipment Bag Search -> Equip)
+;  Remote Rod Switcher (Queue after catch -> Stop -> Equipment Bag -> Resume)
 ; ============================================================================
-RemoteSwitchRod(rodQuery) {
+IsMacroMidCatchForRemote() {
+    global Macro
+    if (!IsSet(Macro) || !Macro.cycleEnabled)
+        return false
+    p := Macro.phase
+    if (p = "CASTED" || p = "SHAKE" || p = "FISHING" || p = "BELLONA" || p = "TRANQUILITY" || p = "LULLABY")
+        return true
+    if (p = "CASTING" && (Macro.isHolding || Macro.castBarSeen))
+        return true
+    return false
+}
+
+HasPendingDiscordRemoteRod() {
+    global g_DiscordRemote
+    return (IsSet(g_DiscordRemote) && g_DiscordRemote.pendingRod != "")
+}
+
+QueueOrRunRemoteRodSwitch(rodQuery) {
+    global g_DiscordRemote, Macro, ROD
+
+    if (IsNoMemoryModeEnabled())
+        return "Cannot switch rods in No-Memory Mode (needs memory reading to find Equipment Bag & rod tiles)."
+    if (!EnsureRobloxReady(false, true) || !IsInFischGame())
+        return "Roblox / Fisch is not attached."
+
+    query := Trim(rodQuery)
+    queryLow := StrLower(query)
+    ReadHotbarRodNow()
+    if (ROD != "" && InStr(StrLower(ROD), queryLow))
+        return "Already holding **" ROD "**."
+
+    if (IsMacroMidCatchForRemote()) {
+        g_DiscordRemote.pendingRod := query
+        g_DiscordRemote.pendingRodResume := true
+        return "Queued switch to **" query "** — finishing current catch first, then stopping, switching, and restarting."
+    }
+
+    return RemoteSwitchRod(query, Macro.cycleEnabled)
+}
+
+RunPendingDiscordRemoteRod() {
+    global g_DiscordRemote
+    if (!HasPendingDiscordRemoteRod())
+        return false
+    query := g_DiscordRemote.pendingRod
+    resumeAfter := g_DiscordRemote.pendingRodResume
+    g_DiscordRemote.pendingRod := ""
+    g_DiscordRemote.pendingRodResume := false
+
+    ; Stop immediately so MacroLoop cannot recast before the deferred switch runs.
+    StopActiveMacroCycle()
+    SetTimer(() => _ExecuteDeferredRemoteRod(query, resumeAfter), -550)
+    return true
+}
+
+_ExecuteDeferredRemoteRod(query, resumeAfter) {
+    global g_DiscordRemote
+    g_DiscordRemote.runningCmd := true
+    try {
+        reply := RemoteSwitchRod(query, resumeAfter)
+        if (reply != "")
+            SendDiscordRemoteReply(reply)
+    } catch as err {
+        try SendDiscordRemoteReply("Rod switch error: " err.Message)
+    } finally {
+        g_DiscordRemote.runningCmd := false
+    }
+}
+
+RemoteSwitchRod(rodQuery, resumeAfter := false) {
     global Macro, ROD, ROBLOX_INSTANCE
 
     if (IsNoMemoryModeEnabled())
@@ -412,17 +486,20 @@ RemoteSwitchRod(rodQuery) {
 
     ; Refresh current rod first.
     ReadHotbarRodNow()
-    if (ROD != "" && InStr(StrLower(ROD), queryLow))
+    if (ROD != "" && InStr(StrLower(ROD), queryLow)) {
+        if (resumeAfter && !Macro.cycleEnabled)
+            StartMacro()
         return "Already holding **" ROD "**."
+    }
 
-    wasRunning := Macro.cycleEnabled
-    if (wasRunning) {
+    wasRunning := resumeAfter || Macro.cycleEnabled
+    if (Macro.cycleEnabled || Macro.phase != "OFF") {
         StopActiveMacroCycle()
-        Sleep(250)
+        Sleep(350)
     }
 
     EnsureRobloxForegroundCursor()
-    Sleep(120)
+    Sleep(140)
 
     ; 1. Fast path: if the rod is already sitting on the hotbar, click its slot.
     hotbar := GetHotbarGui()
@@ -440,7 +517,7 @@ RemoteSwitchRod(rodQuery) {
                 ReadHotbarRodNow()
                 if (wasRunning)
                     StartMacro()
-                return "Switched to hotbar rod **" (ROD != "" ? ROD : txt) "**" (wasRunning ? " (resumed fishing)." : ".")
+                return "Switched to hotbar rod **" (ROD != "" ? ROD : txt) "**" (wasRunning ? " (restarted macro)." : ".")
             }
         }
     }
@@ -450,17 +527,20 @@ RemoteSwitchRod(rodQuery) {
     rodGui := FindEquipmentBagRodGui()
     openedBag := false
     if (!rodGui) {
-        if (eqSlot)
-            ClickGuiObject(eqSlot)
-        else
-            SendInput("2")
-        openedBag := true
-        deadline := A_TickCount + 2500
-        while (A_TickCount < deadline) {
-            Sleep(120)
-            rodGui := FindEquipmentBagRodGui()
-            if (rodGui)
-                break
+        Loop 2 {
+            if (eqSlot)
+                ClickGuiObject(eqSlot)
+            else
+                SendInput("2")
+            openedBag := true
+            deadline := A_TickCount + 1600
+            while (A_TickCount < deadline) {
+                Sleep(120)
+                rodGui := FindEquipmentBagRodGui()
+                if (rodGui)
+                    break 2
+            }
+            Sleep(250)
         }
     }
 
