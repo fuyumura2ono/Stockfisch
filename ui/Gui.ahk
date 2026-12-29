@@ -128,9 +128,10 @@ ApplyCompactMode(running) {
     if (!APPEARANCE.Has("compact_while_running") || !APPEARANCE["compact_while_running"])
         return
     if (running) {
+        try g_MainTab.Choose(1)
         if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
-            try g_ThemeBgPic.Move(0, 0, 504, 52)
-        try g_MainGui.Show("NoActivate w504 h52")
+            try g_ThemeBgPic.Move(0, 0, 504, 248)
+        try g_MainGui.Show("NoActivate w504 h248")
     } else {
         try FitMainTab(g_MainGui, g_MainTab)
     }
@@ -1022,7 +1023,7 @@ ResetAppearanceToDefaults() {
         APPEARANCE[key] := val
         SETTINGS["appearance"][key] := val
     }
-    SETTINGS["last_theme"] := "Default"
+    SETTINGS["last_theme"] := "StockFisch"
     SaveSettingsFile()
     ReloadMacro()
 }

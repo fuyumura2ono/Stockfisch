@@ -572,7 +572,7 @@ class MaterialProgressBar {
                 if (WinGetMinMax("ahk_id " g_MainGui.Hwnd) = -1)
                     return
                 WinGetClientPos(, , , &gh, "ahk_id " g_MainGui.Hwnd)
-                if (gh <= 70)
+                if (gh <= 180)
                     return
             }
         }

@@ -366,7 +366,7 @@ GetDefaultSettings() {
         "passive_mode_enabled", 0,
         "no_memory_mode", 0,
         "nomem_auto_cast", 1,
-        "nomem_rod_key", "1",
+        "nomem_rod_key", "",
         "nomem_cast_random", 0,
         "nomem_cast_perfect", 40,
         "nomem_cast_min", 45,
@@ -377,7 +377,6 @@ GetDefaultSettings() {
         "nomem_shake_mode", "UI Nav (Enter)",
         "nomem_bite_timeout_sec", 30,
         "nomem_max_failed_casts", 8,
-        "nomem_latency_ms", 45,
         "nomem_rod_mode", "Auto",
         "nomem_scan_overlay", 0
     )

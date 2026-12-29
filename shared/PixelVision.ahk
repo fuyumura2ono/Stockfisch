@@ -29,14 +29,15 @@ global g_PixelVision := {
     detectStreak: 0,
     castMeterX: -1,
     castMeterFound: false,
-    learnedAccel: 1.1,
     ; Session runtime (Benz macro.py loop state)
-    needRod: true,
+    needRod: false,
     proven: false,
     failedCasts: 0,
     restCount: 0,
     restUntil: 0,
     nextCastAt: 0,
+    castHoldStartedAt: 0,
+    castPeakPct: 0.0,
     speedPauseMs: 600,
     speedPauseMinMs: 180,
     speedEarlyStreak: 0,
@@ -139,12 +140,14 @@ PixelVisionResetCatch() {
     g_PixelVision.fallTracks := []
     g_PixelVision.fallGoalX := -1.0
     g_PixelVision.fallGoalUntil := 0
+    g_PixelVision.castHoldStartedAt := 0
+    g_PixelVision.castPeakPct := 0.0
 }
 
 PixelVisionResetSession() {
     global g_PixelVision
     PixelVisionResetCatch()
-    g_PixelVision.needRod := true
+    g_PixelVision.needRod := false
     g_PixelVision.proven := false
     g_PixelVision.failedCasts := 0
     g_PixelVision.restCount := 0
@@ -169,7 +172,6 @@ PixelVisionResetCalibration() {
     g_PixelVision.cy := 0.0
     g_PixelVision.castMeterX := -1
     g_PixelVision.castMeterFound := false
-    g_PixelVision.learnedAccel := 1.1
 }
 
 CleanupPixelVisionGdi() {
@@ -1173,8 +1175,7 @@ PixelPollBlackFairy(rect) {
             distToMid := midX - bestX
             if ((distToMid * vx) > 0) {
                 timeToMid := distToMid / vx
-                latSec := (GetNoMemPref("nomem_latency_ms", 45) + 0.0) / 1000.0
-                if (timeToMid <= latSec + 0.025) {
+                if (timeToMid <= 0.070) {
                     SendInput("{Space}")
                     g_PixelVision.bfLastSlashAt := now
                     g_PixelVision.bfPrevSlashX := -1.0
@@ -1439,7 +1440,7 @@ PickNoMemCastTarget() {
 
 NoMemEquipRodKey() {
     global g_PixelVision
-    rodKey := Trim(GetNoMemPref("nomem_rod_key", "1"))
+    rodKey := Trim(GetNoMemPref("nomem_rod_key", ""))
     g_PixelVision.needRod := false
     if (rodKey = "")
         return
@@ -1512,6 +1513,7 @@ UpdateNoMemTick() {
 UpdateNoMemCastingPhase(hwnd) {
     global Macro, MAIN, g_PixelVision
     static FALLBACK_FULL_HOLD_MS := 700
+    static MAX_CAST_HOLD_MS := 1350
 
     Macro.progressPercent := ""
 
@@ -1529,7 +1531,7 @@ UpdateNoMemCastingPhase(hwnd) {
     if (g_PixelVision.nextCastAt > A_TickCount)
         return
 
-    if (!Macro.castStartedAt) {
+    if (!g_PixelVision.castHoldStartedAt) {
         maxFailed := Max(1, GetNoMemPref("nomem_max_failed_casts", 8) + 0)
         if (g_PixelVision.failedCasts >= maxFailed) {
             if (g_PixelVision.proven) {
@@ -1541,7 +1543,7 @@ UpdateNoMemCastingPhase(hwnd) {
             }
             diag := (g_PixelVision.totalViews >= 10 && g_PixelVision.blackViews > g_PixelVision.totalViews * 0.5)
                 ? "Screen looks black (switch Roblox to Windowed/Borderless)."
-                : "No bites after " maxFailed " casts (check Rod Key '" GetNoMemPref("nomem_rod_key", "1") "')."
+                : "No bites after " maxFailed " casts (equip your rod and check Rod Key)."
             StopMacroWithReason(diag)
             return
         }
@@ -1551,18 +1553,25 @@ UpdateNoMemCastingPhase(hwnd) {
 
         g_PixelVision.castTargetPct := PickNoMemCastTarget()
         g_PixelVision.failedCasts += 1
-        Macro.castStartedAt := A_TickCount
+        g_PixelVision.castHoldStartedAt := A_TickCount
+        g_PixelVision.castPeakPct := 0.0
+        Macro.castStartedAt := g_PixelVision.castHoldStartedAt
         Macro.castBarSeen := false
     }
 
     HoldMouse()
-    elapsed := A_TickCount - Macro.castStartedAt
+    elapsed := A_TickCount - g_PixelVision.castHoldStartedAt
     pct := PixelReadCastPower(hwnd)
     if (pct != "") {
         Macro.castBarSeen := true
         Macro.powerPercent := Format("{:.1f}", pct)
-        if (pct >= g_PixelVision.castTargetPct) {
+        if (pct > g_PixelVision.castPeakPct)
+            g_PixelVision.castPeakPct := pct
+        hitTarget := (pct >= g_PixelVision.castTargetPct)
+        bouncedAtPeak := (g_PixelVision.castPeakPct >= 65.0 && pct <= (g_PixelVision.castPeakPct - 8.0))
+        if (hitTarget || bouncedAtPeak) {
             ReleaseMouse(true)
+            g_PixelVision.castHoldStartedAt := 0
             if (g_PixelVision.fastCast) {
                 g_PixelVision.speedEarlyStreak := 0
                 g_PixelVision.speedPauseMs := Max(g_PixelVision.speedPauseMinMs, g_PixelVision.speedPauseMs - 100)
@@ -1576,9 +1585,10 @@ UpdateNoMemCastingPhase(hwnd) {
     }
 
     fallbackMs := Max(260, Round(FALLBACK_FULL_HOLD_MS * (g_PixelVision.castTargetPct / 100.0)))
-    if (!Macro.castBarSeen && elapsed >= fallbackMs) {
+    if ((!Macro.castBarSeen && elapsed >= fallbackMs) || elapsed >= MAX_CAST_HOLD_MS) {
         ReleaseMouse(true)
-        if (g_PixelVision.fastCast) {
+        g_PixelVision.castHoldStartedAt := 0
+        if (!Macro.castBarSeen && g_PixelVision.fastCast) {
             g_PixelVision.speedEarlyStreak += 1
             g_PixelVision.speedPauseMs := Min(2400, g_PixelVision.speedPauseMs + 150 * g_PixelVision.speedEarlyStreak)
             g_PixelVision.speedPauseMinMs := g_PixelVision.speedPauseMs
@@ -1586,13 +1596,6 @@ UpdateNoMemCastingPhase(hwnd) {
         Macro.castReleasedAt := A_TickCount
         Macro.phase := "CASTED"
         return
-    }
-
-    if (elapsed >= Macro.castWaitTimeoutMs) {
-        Macro.castTimeoutCount += 1
-        ReleaseMouse(true)
-        g_PixelVision.needRod := true
-        MAIN["cast_on_timeout"] ? StartMacroCycle() : StopMacroCycle("OFF")
     }
 }
 
@@ -1785,7 +1788,7 @@ OpenNoMemSettingsDialog(*) {
     g.AddText("x248 y37 w160 h18 c" pal.text " +Background" pal.surface, "Speed Mode (Learn)").SetFont("s9")
 
     g.AddText("x26 y66 w92 h18 c" pal.subText " +Background" pal.surface, "Rod Hotbar Key").SetFont("s9")
-    rodKeyEdit := AddMaterialEdit(g, 122, 63, 52, 21, GetNoMemPref("nomem_rod_key", "1"), "", pal, pal.surface)
+    rodKeyEdit := AddMaterialEdit(g, 122, 63, 52, 21, GetNoMemPref("nomem_rod_key", ""), "", pal, pal.surface)
     g.AddText("x196 y66 w110 h18 c" pal.subText " +Background" pal.surface, "Cast Delay (ms)").SetFont("s9")
     castDelayEdit := AddMaterialEdit(g, 310, 63, 102, 21, GetNoMemPref("nomem_cast_delay_ms", 1200), "", pal, pal.surface)
 
@@ -1815,13 +1818,10 @@ OpenNoMemSettingsDialog(*) {
     maxFailEdit := AddMaterialEdit(g, 336, 225, 76, 21, GetNoMemPref("nomem_max_failed_casts", 8), "", pal, pal.surface)
     g.AddText("x26 y254 w388 h24 c" pal.subText " +Background" pal.surface, "After catching once, hits anti-AFK backoff (30s/60s/120s) instead of stopping.").SetFont("s8")
 
-    ; Card 3: Vision, Latency & Rods
+    ; Card 3: Vision & Rods
     MaterialCard(g, 12, 292, 416, 126, "Pixel Vision & Rods", pal)
-    g.AddText("x26 y319 w110 h18 c" pal.subText " +Background" pal.surface, "Input Latency (ms)").SetFont("s9")
-    latEdit := AddMaterialEdit(g, 140, 316, 68, 21, GetNoMemPref("nomem_latency_ms", 45), "", pal, pal.surface)
-
-    scanSw := MaterialSwitch(g, 226, 317, GetNoMemPref("nomem_scan_overlay", 0), pal.surface, pal)
-    g.AddText("x268 y318 w144 h18 c" pal.text " +Background" pal.surface, "Scan View Overlay").SetFont("s9")
+    scanSw := MaterialSwitch(g, 26, 317, GetNoMemPref("nomem_scan_overlay", 0), pal.surface, pal)
+    g.AddText("x68 y318 w260 h18 c" pal.text " +Background" pal.surface, "Scan View Overlay (Live Debug Boxes)").SetFont("s9")
 
     g.AddText("x26 y350 w84 h18 c" pal.subText " +Background" pal.surface, "Rod Mode").SetFont("s9")
     rodModeDdl := g.AddDDL("x114 y347 w298 h120", ["Auto", "Black Fairy", "Falling Targets"])
@@ -1829,7 +1829,7 @@ OpenNoMemSettingsDialog(*) {
     catch
         rodModeDdl.Choose(1)
 
-    g.AddText("x26 y378 w388 h32 c" pal.subText " +Background" pal.surface, "Auto reads white, red, and colorful bars. Falling Targets tracks Pinion/Halibut/Santa drops. Scan View draws live debug boxes over Roblox.").SetFont("s8")
+    g.AddText("x26 y378 w388 h32 c" pal.subText " +Background" pal.surface, "Auto reads white, red, and colorful bars. Falling Targets tracks Pinion/Halibut/Santa drops. Leave Rod Hotbar Key blank to keep current rod.").SetFont("s8")
 
     saveBtn := button(g, "Save", 232, 428, {w: 92, h: 28, bg: pal.accent, textColor: pal.accentText, parentBg: pal.bg, fontSize: 9})
     resetBtn := button(g, "Reset Cal", 12, 428, {w: 100, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.bg, fontSize: 9})
@@ -1850,7 +1850,6 @@ OpenNoMemSettingsDialog(*) {
         SetNoMemPref("nomem_shake_mode", shakeDdl.Text, false)
         SetNoMemPref("nomem_bite_timeout_sec", Max(5, Min(120, Integer(IsNumber(Trim(biteEdit.Value)) ? Trim(biteEdit.Value) : 30))), false)
         SetNoMemPref("nomem_max_failed_casts", Max(1, Min(50, Integer(IsNumber(Trim(maxFailEdit.Value)) ? Trim(maxFailEdit.Value) : 8))), false)
-        SetNoMemPref("nomem_latency_ms", Max(10, Min(200, Integer(IsNumber(Trim(latEdit.Value)) ? Trim(latEdit.Value) : 45))), false)
         SetNoMemPref("nomem_scan_overlay", scanSw.Value, false)
         SetNoMemPref("nomem_rod_mode", rodModeDdl.Text, false)
         SaveSettingsFile()
@@ -1861,7 +1860,7 @@ OpenNoMemSettingsDialog(*) {
     }
 
     saveBtn.OnEvent("Click", SaveAll)
-    resetBtn.OnEvent("Click", (*) => (PixelVisionResetCalibration(), MsgBox("Pixel vision calibration and learned bar pace reset.", "No-Memory Mode", "Iconi 0x40000")))
+    resetBtn.OnEvent("Click", (*) => (PixelVisionResetCalibration(), MsgBox("Pixel vision calibration reset.", "No-Memory Mode", "Iconi 0x40000")))
     closeBtn.OnEvent("Click", (*) => (g.Destroy(), NoMemSettingsGui := 0))
     g.OnEvent("Close", (*) => (g.Destroy(), NoMemSettingsGui := 0))
 
