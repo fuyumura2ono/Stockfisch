@@ -483,9 +483,13 @@ InstallSafeFocusGuard(guiObj) {
     static guarded := Map()
     static hooked := false
 
+    for oldHwnd in guarded.Clone() {
+        if (!WinExist("ahk_id " oldHwnd))
+            guarded.Delete(oldHwnd)
+    }
+
     sink := guiObj.AddText("x-200 y-200 w1 h1 +Tabstop")
     guarded[guiObj.Hwnd] := { gui: guiObj, sink: sink }
-    guiObj.OnEvent("Close", (*) => guarded.Has(guiObj.Hwnd) ? guarded.Delete(guiObj.Hwnd) : 0)
 
     if (!hooked) {
         hooked := true
