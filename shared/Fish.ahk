@@ -278,8 +278,8 @@ RunMacroTick() {
         case "TERMINUS":
             UpdateTerminusPhase()
         case "DONE":
-            if (HasPendingDiscordRemoteRod()) {
-                RunPendingDiscordRemoteRod()
+            if (HasPendingDiscordRemoteAction()) {
+                RunPendingDiscordRemoteAction()
                 return
             }
             if (Macro.cycleEnabled)
@@ -468,8 +468,8 @@ StartTerminusCycle() {
 StartMacroCycle() {
     global Macro, Controller, ROD, WebhookSession, Dreambreaker
 
-    if (Macro.phase != "OFF" && HasPendingDiscordRemoteRod()) {
-        RunPendingDiscordRemoteRod()
+    if (Macro.phase != "OFF" && HasPendingDiscordRemoteAction()) {
+        RunPendingDiscordRemoteAction()
         return
     }
 

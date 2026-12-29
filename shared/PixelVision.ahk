@@ -1500,6 +1500,10 @@ UpdateNoMemTick() {
         case "FISHING":
             UpdateNoMemFishingPhase(hwnd)
         case "DONE":
+            if (HasPendingDiscordRemoteAction()) {
+                RunPendingDiscordRemoteAction()
+                return
+            }
             if (Macro.cycleEnabled)
                 StartMacroCycle()
             else

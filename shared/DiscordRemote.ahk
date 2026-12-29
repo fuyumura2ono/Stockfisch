@@ -14,7 +14,10 @@ global g_DiscordRemote := {
     statusText: "Disabled",
     runningCmd: false,
     pendingRod: "",
-    pendingRodResume: false
+    pendingRodResume: false,
+    pendingNoMem: "",
+    pendingNoMemForce: false,
+    pendingNoMemResume: false
 }
 
 GetDiscordRemotePref(key, defVal := "") {
@@ -314,13 +317,12 @@ ExecuteDiscordRemoteCommand(rawText) {
             return "Started macro (" GetMacroDisplayStatus() ")."
 
         case "!stop":
-            hadQueued := (g_DiscordRemote.pendingRod != "")
-            g_DiscordRemote.pendingRod := ""
-            g_DiscordRemote.pendingRodResume := false
+            hadQueued := HasPendingDiscordRemoteAction()
+            ClearPendingDiscordRemoteActions()
             if (!Macro.cycleEnabled && Macro.phase = "OFF")
-                return hadQueued ? "Cancelled queued rod switch (macro already stopped)." : "Macro is already stopped."
+                return hadQueued ? "Cancelled queued action (macro already stopped)." : "Macro is already stopped."
             StopActiveMacroCycle()
-            return hadQueued ? "Stopped macro and cancelled queued rod switch." : "Stopped macro."
+            return hadQueued ? "Stopped macro and cancelled queued action." : "Stopped macro."
 
         case "!reload":
             SendDiscordRemoteReply("Reloading StockFisch...")
@@ -332,14 +334,14 @@ ExecuteDiscordRemoteCommand(rawText) {
                 return "Passive Mode is currently **" (IsPassiveModeEnabled() ? "ON" : "OFF") "**. Use ``!passive on`` or ``!passive off``."
             onVal := (StrLower(arg) = "on" || arg = "1" || StrLower(arg) = "true") ? 1 : 0
             SetPassiveModeEnabled(onVal)
+            if (IsSet(g_PassiveSwitch) && g_PassiveSwitch)
+                try g_PassiveSwitch.Value := onVal
             return "Passive Mode set to **" (onVal ? "ON" : "OFF") "**."
 
         case "!nomem":
             if (arg = "")
-                return "No-Memory Mode is currently **" (IsNoMemoryModeEnabled() ? "ON" : "OFF") "**. Use ``!nomem on`` or ``!nomem off``."
-            onVal := (StrLower(arg) = "on" || arg = "1" || StrLower(arg) = "true") ? 1 : 0
-            SetNoMemoryModeEnabled(onVal)
-            return "No-Memory Mode set to **" (onVal ? "ON" : "OFF") "**."
+                return "No-Memory Mode is currently **" (IsNoMemoryModeEnabled() ? "ON" : "OFF") "**. Use ``!nomem on`` (or ``!nomem on force``) / ``!nomem off``."
+            return QueueOrRunRemoteNoMemToggle(arg)
 
         case "!totem":
             if (arg = "")
@@ -416,9 +418,109 @@ IsMacroMidCatchForRemote() {
     return false
 }
 
-HasPendingDiscordRemoteRod() {
+HasPendingDiscordRemoteAction() {
     global g_DiscordRemote
-    return (IsSet(g_DiscordRemote) && g_DiscordRemote.pendingRod != "")
+    return (IsSet(g_DiscordRemote) && (g_DiscordRemote.pendingRod != "" || g_DiscordRemote.pendingNoMem != ""))
+}
+
+ClearPendingDiscordRemoteActions() {
+    global g_DiscordRemote
+    g_DiscordRemote.pendingRod := ""
+    g_DiscordRemote.pendingRodResume := false
+    g_DiscordRemote.pendingNoMem := ""
+    g_DiscordRemote.pendingNoMemForce := false
+    g_DiscordRemote.pendingNoMemResume := false
+}
+
+; Checks whether the currently equipped rod works in No-Memory Mode and picks the best No-Mem Rod Mode.
+CheckNoMemRodCompatibility(rodName) {
+    rod := Trim(rodName)
+    if (rod = "")
+        return { ok: true, mode: "Auto", reason: "" }
+    if (IsLullabyRodText(rod))
+        return { ok: false, mode: "Auto", reason: "uses a custom radial metronome minigame (requires memory reading)" }
+    if (IsTranquilityRodText(rod))
+        return { ok: false, mode: "Auto", reason: "uses a custom rhythm-lane minigame (requires memory reading)" }
+    if (IsBellonaRodText(rod))
+        return { ok: false, mode: "Auto", reason: "uses dual simultaneous reel bars (requires memory reading)" }
+    if (IsStellarwaveRodText(rod))
+        return { ok: false, mode: "Auto", reason: "uses a custom zodiac-wheel minigame (requires memory reading)" }
+    if (InStr(rod, "Black Fairy") || InStr(rod, "Masterline"))
+        return { ok: true, mode: "Black Fairy", reason: "" }
+    if (IsPinionRodText(rod) || IsHalibutRodText(rod) || IsWishkeeperRodText(rod))
+        return { ok: true, mode: "Falling Targets", reason: "" }
+    return { ok: true, mode: "Auto", reason: "" }
+}
+
+QueueOrRunRemoteNoMemToggle(rawArg) {
+    global g_DiscordRemote, Macro, ROD
+
+    low := StrLower(Trim(rawArg))
+    wantOn := (InStr(low, "on") = 1 || low = "1" || low = "true")
+    wantOff := (InStr(low, "off") = 1 || low = "0" || low = "false")
+    if (!wantOn && !wantOff)
+        return "Usage: ``!nomem on`` (or ``!nomem on force``) / ``!nomem off``."
+    forceOn := InStr(low, "force") ? true : false
+
+    curOn := IsNoMemoryModeEnabled()
+    if ((wantOn && curOn) || (wantOff && !curOn))
+        return "No-Memory Mode is already **" (curOn ? "ON" : "OFF") "**."
+
+    if (wantOn && !forceOn && IsMemoryReady() && IsInFischGame()) {
+        ReadHotbarRodNow()
+        compat := CheckNoMemRodCompatibility(ROD)
+        if (!compat.ok)
+            return "Blocked ``!nomem on``: **" ROD "** " compat.reason ". Switch to a compatible rod with ``!rod <name>`` first (or send ``!nomem on force``)."
+    }
+
+    if (IsMacroMidCatchForRemote()) {
+        g_DiscordRemote.pendingNoMem := wantOn ? "on" : "off"
+        g_DiscordRemote.pendingNoMemForce := forceOn
+        g_DiscordRemote.pendingNoMemResume := true
+        return "Queued **No-Memory Mode " (wantOn ? "ON" : "OFF") "** — finishing current catch first, then switching & restarting."
+    }
+
+    return ExecuteRemoteNoMemToggle(wantOn, forceOn, Macro.cycleEnabled)
+}
+
+ExecuteRemoteNoMemToggle(wantOn, forceOn := false, resumeAfter := false) {
+    global Macro, ROD, g_NoMemSwitch
+
+    rodBefore := ROD
+    rodModeNote := ""
+    if (wantOn) {
+        if (IsMemoryReady() && IsInFischGame())
+            ReadHotbarRodNow()
+        rodBefore := ROD
+        compat := CheckNoMemRodCompatibility(rodBefore)
+        if (!compat.ok && !forceOn) {
+            if (resumeAfter && !Macro.cycleEnabled)
+                StartMacro()
+            return "Blocked ``!nomem on`` after catch: **" rodBefore "** " compat.reason ". Kept memory mode" (resumeAfter ? " and restarted fishing." : ".")
+        }
+        SetNoMemPref("nomem_rod_mode", compat.mode, false)
+        rodModeNote := (rodBefore != "" ? ("Rod: **" rodBefore "**, ") : "") "No-Mem Mode: **" compat.mode "**"
+    }
+
+    SetNoMemoryModeEnabled(wantOn ? 1 : 0)
+    if (IsSet(g_NoMemSwitch) && g_NoMemSwitch)
+        try g_NoMemSwitch.Value := wantOn ? 1 : 0
+
+    if (!wantOn) {
+        Sleep(250)
+        if (EnsureRobloxReady(false, true) && IsInFischGame())
+            ReadHotbarRodNow()
+        rodModeNote := "re-attached memory" (ROD != "" ? (", Rod: **" ROD "**") : "")
+    }
+
+    if (resumeAfter) {
+        Sleep(250)
+        StartMacro()
+    }
+
+    return "No-Memory Mode set to **" (wantOn ? "ON" : "OFF") "**"
+        . (rodModeNote != "" ? (" (" rodModeNote ")") : "")
+        . (resumeAfter ? " — restarted macro." : ".")
 }
 
 QueueOrRunRemoteRodSwitch(rodQuery) {
@@ -444,19 +546,50 @@ QueueOrRunRemoteRodSwitch(rodQuery) {
     return RemoteSwitchRod(query, Macro.cycleEnabled)
 }
 
-RunPendingDiscordRemoteRod() {
+RunPendingDiscordRemoteAction() {
     global g_DiscordRemote
-    if (!HasPendingDiscordRemoteRod())
+    if (!HasPendingDiscordRemoteAction())
         return false
-    query := g_DiscordRemote.pendingRod
-    resumeAfter := g_DiscordRemote.pendingRodResume
-    g_DiscordRemote.pendingRod := ""
-    g_DiscordRemote.pendingRodResume := false
 
-    ; Stop immediately so MacroLoop cannot recast before the deferred switch runs.
-    StopActiveMacroCycle()
-    SetTimer(() => _ExecuteDeferredRemoteRod(query, resumeAfter), -550)
-    return true
+    if (g_DiscordRemote.pendingRod != "") {
+        query := g_DiscordRemote.pendingRod
+        resumeAfter := g_DiscordRemote.pendingRodResume
+        g_DiscordRemote.pendingRod := ""
+        g_DiscordRemote.pendingRodResume := false
+
+        ; Stop immediately so MacroLoop cannot recast before the deferred switch runs.
+        StopActiveMacroCycle()
+        SetTimer(() => _ExecuteDeferredRemoteRod(query, resumeAfter), -550)
+        return true
+    }
+
+    if (g_DiscordRemote.pendingNoMem != "") {
+        wantOn := (g_DiscordRemote.pendingNoMem = "on")
+        forceOn := g_DiscordRemote.pendingNoMemForce
+        resumeAfter := g_DiscordRemote.pendingNoMemResume
+        g_DiscordRemote.pendingNoMem := ""
+        g_DiscordRemote.pendingNoMemForce := false
+        g_DiscordRemote.pendingNoMemResume := false
+
+        StopActiveMacroCycle()
+        SetTimer(() => _ExecuteDeferredRemoteNoMem(wantOn, forceOn, resumeAfter), -450)
+        return true
+    }
+    return false
+}
+
+_ExecuteDeferredRemoteNoMem(wantOn, forceOn, resumeAfter) {
+    global g_DiscordRemote
+    g_DiscordRemote.runningCmd := true
+    try {
+        reply := ExecuteRemoteNoMemToggle(wantOn, forceOn, resumeAfter)
+        if (reply != "")
+            SendDiscordRemoteReply(reply)
+    } catch as err {
+        try SendDiscordRemoteReply("No-Mem toggle error: " err.Message)
+    } finally {
+        g_DiscordRemote.runningCmd := false
+    }
 }
 
 _ExecuteDeferredRemoteRod(query, resumeAfter) {

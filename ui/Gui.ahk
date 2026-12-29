@@ -376,12 +376,15 @@ BuildHomeTab(mg, pal, MainTab) {
     AdaptStatusText.SetFont("s8 bold")
     UpdateAdaptStatusUi()
 
+    global g_NoMemSwitch, g_PassiveSwitch
     MaterialCard(mg, 12, 488, 480, 60, "Quick Hotkeys", pal, -1, 140)
     noMemSw := MaterialSwitch(mg, 152, 491, IsNoMemoryModeEnabled(), pal.surface, pal)
+    g_NoMemSwitch := noMemSw
     noMemSw.OnEvent("Click", (ctrl, *) => SetNoMemoryModeEnabled(ctrl.Value))
     mg.AddText("x194 y492 w74 h18 c" pal.text " +Background" pal.surface, "No-Mem").SetFont("s9 bold")
     AddHelpBadge(mg, 270, 492, "No-Memory Mode", "Zero OpenProcess / zero memory reading. Uses pure screen pixel vision for Cast, Shake, and Reel (works with Physics or PD). Disables memory-only features like auto rod detection, Boss Dodge, Appraise, and Waypoints.", pal)
     passiveSw := MaterialSwitch(mg, 310, 491, IsPassiveModeEnabled(), pal.surface, pal)
+    g_PassiveSwitch := passiveSw
     passiveSw.OnEvent("Click", (ctrl, *) => SetPassiveModeEnabled(ctrl.Value))
     mg.AddText("x352 y492 w104 h18 c" pal.text " +Background" pal.surface, "Passive Mode").SetFont("s9 bold")
     AddHelpBadge(mg, 461, 492, "Passive Mode", "Waits quietly without casting or shaking. Cast manually, and StockFisch automatically takes over the reel/minigame once a fish bites.", pal)
