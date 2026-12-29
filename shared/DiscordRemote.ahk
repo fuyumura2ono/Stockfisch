@@ -67,7 +67,7 @@ StartDiscordRemotePoller() {
     }
     SetDiscordRemoteStatus("Connecting...")
     SetTimer(PollDiscordRemoteTick, GetDiscordRemotePollMs())
-    SetTimer(PollDiscordRemoteTick, -600)
+    PollDiscordRemoteTick()
 }
 
 StopDiscordRemotePoller() {
@@ -199,6 +199,12 @@ _CheckDiscordRemotePoll(wr, startedAt) {
                 continue
 
             content := msg.Has("content") ? Trim(String(msg["content"])) : ""
+            if (content = "") {
+                hasAtt := msg.Has("attachments") && msg["attachments"] is Array && msg["attachments"].Length > 0
+                if (!hasAtt)
+                    SetDiscordRemoteStatus("Saw empty msg — turn ON Message Content Intent in Dev Portal")
+                continue
+            }
             if (SubStr(content, 1, 1) = "!")
                 pending.Push(content)
         }
