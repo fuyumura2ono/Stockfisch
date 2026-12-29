@@ -522,15 +522,14 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
         }
     }
 
-    ; 2. Equipment Bag path: open Equipment Bag, search rod name, click tile (+ Equip button if shown), close bag.
-    eqSlot := FindHotbarSlotByText("equipment bag")
+    ; 2. Equipment Bag path: open via hotbar key (never leave cursor on hotbar), search, click rod, equip slot 1.
+    eqKey := GetHotbarItemSlotKey("Equipment Bag")
+    if (eqKey = "")
+        eqKey := "2"
     rodGui := FindEquipmentBagRodGui()
     openedBag := false
     if (!rodGui) {
-        if (eqSlot)
-            ClickGuiObject(eqSlot)
-        else
-            SendInput("2")
+        SelectHotbarSlot(eqKey)
         openedBag := true
         deadline := A_TickCount + 2400
         while (A_TickCount < deadline) {
@@ -540,7 +539,9 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
                 break
         }
         if (!rodGui) {
-            SendInput("2")
+            eqSlot := FindHotbarSlotByText("equipment bag")
+            if (eqSlot)
+                ClickGuiObject(eqSlot)
             deadline := A_TickCount + 1800
             while (A_TickCount < deadline) {
                 Sleep(120)
@@ -624,23 +625,25 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
             }
         }
     } finally {
-        if (openedBag && FindEquipmentBagRodGui()) {
-            ReleaseFocusedTextBox()
-            Sleep(80)
-            closeBtn := FindCloseButtonInGui(rodGui ? rodGui.root : 0)
-            if (closeBtn)
-                ClickGuiObject(closeBtn)
-            else if (eqSlot)
-                ClickGuiObject(eqSlot)
-            else
-                SendInput("2")
+        ReleaseFocusedTextBox()
+        Sleep(80)
+        if (openedBag) {
+            ; Equipping slot 1 switches off Equipment Bag (closing it) and puts the new rod in hand.
+            SelectHotbarSlot("1")
             Sleep(250)
-            MoveCursorToGameCentre()
+            if (FindEquipmentBagRodGui()) {
+                SelectHotbarSlot(eqKey)
+                Sleep(250)
+                SelectHotbarSlot("1")
+                Sleep(200)
+            }
         }
+        ParkCursorSafeForCast()
     }
 
     if (wasRunning) {
-        Sleep(250)
+        EnsureRodEquipped()
+        Sleep(200)
         StartMacro()
     }
 
@@ -649,6 +652,30 @@ RemoteSwitchRod(rodQuery, resumeAfter := false) {
     if (matchedName != "")
         return "Clicked **" matchedName "** in Equipment Bag, but hotbar rod still reads **" (ROD != "" ? ROD : "Unknown") "** (" diagInfo ")."
     return "Could not find a rod matching ``" query "`` in Equipment Bag (" diagInfo ")."
+}
+
+ParkCursorSafeForCast() {
+    global ROBLOX_INSTANCE
+    hwnd := WinExist("ahk_exe " ROBLOX_INSTANCE)
+    if (!hwnd)
+        return
+    WinGetClientPos(&cx, &cy, &cw, &ch, hwnd)
+    if (cw <= 0 || ch <= 0)
+        return
+    tx := cx + cw // 2
+    ty := cy + Round(ch * 0.35)
+    prevMode := A_CoordModeMouse
+    CoordMode("Mouse", "Screen")
+    try {
+        MouseMove(tx, ty, 0)
+        Sleep(35)
+        MouseMove(tx + 2, ty, 0)
+        Sleep(35)
+        MouseMove(tx, ty, 0)
+        Sleep(35)
+    } finally {
+        CoordMode("Mouse", prevMode)
+    }
 }
 
 FindHotbarSlotByText(needleLow) {
