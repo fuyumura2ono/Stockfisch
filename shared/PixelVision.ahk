@@ -572,7 +572,49 @@ PixelFindFishMarker(pBits, bw, bh, yMid, s, stepX, stripOk) {
             break
     }
 
-    return bestCenter
+    if (bestCenter >= 0)
+        return bestCenter
+
+    if (!stripOk)
+        return -1.0
+
+    ; Custom-colored fish marker fallback: the marker protrudes above & below the reel track.
+    ; Exclude the outer 3.5% border corners so the bar's left/right frame never false-triggers.
+    yTop := yMid - Round(33 * s)
+    yBot := yMid + Round(33 * s)
+    if (yTop < 0 || yBot >= bh)
+        return -1.0
+    dOff := Max(4, Round(12 * s))
+    edgePad := Max(dOff + 4, Round(0.035 * bw))
+    oTop := yTop * stride
+    oBot := yBot * stride
+    bestScore := 22.0
+    bestX := -1.0
+    x := edgePad
+    while (x < bw - edgePad) {
+        pt := pBits + oTop + x * 4
+        pb := pBits + oBot + x * 4
+        tb := NumGet(pt, 0, "UChar"), tg := NumGet(pt, 1, "UChar"), tr := NumGet(pt, 2, "UChar")
+        bb := NumGet(pb, 0, "UChar"), bg := NumGet(pb, 1, "UChar"), br := NumGet(pb, 2, "UChar")
+        tbDiff := Max(Abs(tb - bb), Abs(tg - bg), Abs(tr - br))
+        if (tbDiff < 24) {
+            ptL := pBits + oTop + (x - dOff) * 4, ptR := pBits + oTop + (x + dOff) * 4
+            pbL := pBits + oBot + (x - dOff) * 4, pbR := pBits + oBot + (x + dOff) * 4
+            sT := Min(Max(Abs(tb - NumGet(ptL, 0, "UChar")), Abs(tg - NumGet(ptL, 1, "UChar")), Abs(tr - NumGet(ptL, 2, "UChar")))
+                    , Max(Abs(tb - NumGet(ptR, 0, "UChar")), Abs(tg - NumGet(ptR, 1, "UChar")), Abs(tr - NumGet(ptR, 2, "UChar"))))
+            sB := Min(Max(Abs(bb - NumGet(pbL, 0, "UChar")), Abs(bg - NumGet(pbL, 1, "UChar")), Abs(br - NumGet(pbL, 2, "UChar")))
+                    , Max(Abs(bb - NumGet(pbR, 0, "UChar")), Abs(bg - NumGet(pbR, 1, "UChar")), Abs(br - NumGet(pbR, 2, "UChar"))))
+            sc := Min(sT, sB) - 0.6 * tbDiff
+            if (g_PixelVision.lastFishPx >= 0)
+                sc -= 50.0 * Min(Abs(x - g_PixelVision.lastFishPx) / bw, 0.3)
+            if (sc > bestScore) {
+                bestScore := sc
+                bestX := x + 0.0
+            }
+        }
+        x += stepX
+    }
+    return bestX
 }
 
 PixelFishStandsOut(pBits, bw, bh, yMid, s, cx) {
