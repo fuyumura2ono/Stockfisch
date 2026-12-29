@@ -63,6 +63,56 @@ BgGetWindowsEdition() {
         return "Windows"
 }
 
+BgGetNativeMonitorRes() {
+    pw := 0, ph := 0
+    try {
+        dm := Buffer(220, 0)
+        NumPut("UShort", 220, dm, 68)
+        if DllCall("user32\EnumDisplaySettingsW", "Ptr", 0, "Int", -1, "Ptr", dm.Ptr, "Int") {
+            pw := NumGet(dm, 172, "UInt")
+            ph := NumGet(dm, 176, "UInt")
+        }
+    }
+    if (pw < 640 || ph < 360) {
+        MonitorGet(MonitorGetPrimary(), &ml, &mt, &mr, &mb)
+        pw := mr - ml
+        ph := mb - mt
+    }
+    return { w: Max(640, Min(4096, pw)), h: Max(360, Min(2160, ph)) }
+}
+
+GetBgPref(key, defVal) {
+    global USERPREFS
+    if (IsSet(USERPREFS) && IsObject(USERPREFS) && USERPREFS.Has(key))
+        return USERPREFS[key]
+    return defVal
+}
+
+SetBgPref(key, val, save := true) {
+    global USERPREFS, SETTINGS
+    USERPREFS[key] := val
+    SETTINGS["user"][key] := val
+    if (save)
+        SaveSettingsFile()
+}
+
+BgWriteAutoLaunchFlag(serverUrl := "") {
+    global APPDATA_DIR
+    EnsureAppDataDirs()
+    flagPath := APPDATA_DIR "\bg_autolaunch.txt"
+    cleanUrl := Trim(serverUrl)
+    if (cleanUrl != "" && !RegExMatch(cleanUrl, "i)^(https://|roblox://)"))
+        cleanUrl := ""
+    try FileDelete(flagPath)
+    FileAppend(A_NowUTC "`n" A_ScriptDir "\Main.ahk`n" cleanUrl "`n", flagPath, "UTF-8-RAW")
+}
+
+BgClearAutoLaunchState() {
+    global APPDATA_DIR
+    try RegDelete("HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "StockFischBgLaunch")
+    try FileDelete(APPDATA_DIR "\bg_autolaunch.txt")
+}
+
 BgRunElevatedAdmin(verb) {
     host := A_ScriptDir "\shared\BackgroundHost.ahk"
     if !FileExist(host) {
@@ -112,6 +162,7 @@ OpenBackgroundMode(*) {
     g := Gui("+AlwaysOnTop", "StockFisch | Background Mode")
     g.BackColor := "0x" pal.bg
     ApplyMaterialWindowChrome(g, pal)
+    bgFocusSink := InstallSafeFocusGuard(g)
     g.SetFont("s9 c" pal.text, "Segoe UI")
 
     MaterialCard(g, 12, 10, 416, 134, "Windows Child Session Status", pal, -1, -1, true)
@@ -128,15 +179,42 @@ OpenBackgroundMode(*) {
     rstBtn := button(g, "Reset", 286, 182, {w: 128, h: 26, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     g.AddText("x26 y214 w388 h16 c" pal.subText " +Background" pal.surface, "Enable once. Click Allow RDP only if connect fails. Reset restores all.").SetFont("s8")
 
-    MaterialCard(g, 12, 246, 416, 136, "2. Background Desktop", pal)
-    g.AddText("x26 y278 w90 h18 c" pal.subText " +Background" pal.surface, "Resolution")
-    resDdl := g.AddDDL("x120 y274 w136 h120", ["1280x720", "1600x900", "1920x1080"])
-    resDdl.Choose(1)
-    openBtn := button(g, "Open Desktop", 268, 273, {w: 146, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    MaterialCard(g, 12, 246, 416, 200, "2. Background Desktop", pal)
+    nat := BgGetNativeMonitorRes()
+    nativeLabel := "Match Monitor (" nat.w "x" nat.h ")"
+    resChoices := [nativeLabel, "1920x1080", "1600x900", "1280x720"]
+    g.AddText("x26 y278 w74 h18 c" pal.subText " +Background" pal.surface, "Resolution")
+    resDdl := g.AddDDL("x102 y274 w174 h140", resChoices)
+    savedRes := GetBgPref("bg_resolution_choice", "Match Monitor")
+    if (savedRes = "Match Monitor" || savedRes = "")
+        resDdl.Choose(1)
+    else {
+        try ControlChooseString(savedRes, resDdl)
+        catch
+            resDdl.Choose(1)
+    }
+    openBtn := button(g, "Open Desktop", 286, 273, {w: 128, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
-    signOutBtn := button(g, "Sign Out Session", 26, 308, {w: 184, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    refreshBtn := button(g, "Refresh Status", 222, 308, {w: 192, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    g.AddText("x26 y342 w388 h34 c" pal.subText " +Background" pal.surface, "Open Roblox + StockFisch inside the background window and press F1 there. Your real mouse and keyboard stay completely free.").SetFont("s8")
+    autoLaunchSw := MaterialSwitch(g, 26, 309, GetBgPref("bg_auto_launch", 1), pal.surface, pal)
+    g.AddText("x68 y310 w346 h18 c" pal.text " +Background" pal.surface, "Auto-Launch StockFisch + Fisch on sign-in").SetFont("s9")
+
+    g.AddText("x26 y338 w84 h18 c" pal.subText " +Background" pal.surface, "Server URL").SetFont("s9")
+    serverUrlEdit := AddMaterialEdit(g, 112, 335, 302, 21, GetBgPref("bg_server_url", ""), "", pal, pal.surface)
+
+    signOutBtn := button(g, "Sign Out Session", 26, 366, {w: 184, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    refreshBtn := button(g, "Refresh Status", 222, 366, {w: 192, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    g.AddText("x26 y399 w388 h40 c" pal.subText " +Background" pal.surface, "Leave Server URL blank to join Fisch directly, or paste a private server link. Auto-Launch runs once right after child session sign-in.").SetFont("s8")
+
+    saveBgPrefs(*) {
+        resVal := InStr(resDdl.Text, "Match Monitor") ? "Match Monitor" : resDdl.Text
+        SetBgPref("bg_resolution_choice", resVal, false)
+        SetBgPref("bg_auto_launch", autoLaunchSw.Value ? 1 : 0, false)
+        SetBgPref("bg_server_url", Trim(serverUrlEdit.Value), false)
+        SaveSettingsFile()
+    }
+    resDdl.OnEvent("Change", saveBgPrefs)
+    autoLaunchSw.OnEvent("Click", saveBgPrefs)
+    serverUrlEdit.OnEvent("LoseFocus", saveBgPrefs)
 
     refreshStatus(*) {
         ed := BgGetWindowsEdition()
@@ -169,6 +247,7 @@ OpenBackgroundMode(*) {
 
     onReset(*) {
         BgSignOutChildSession()
+        BgClearAutoLaunchState()
         BgRestoreMinimizedDrawing()
         BgRunElevatedAdmin("disable")
         refreshStatus()
@@ -180,10 +259,21 @@ OpenBackgroundMode(*) {
             MsgBox("Click 'Enable' first to turn on Windows Child Sessions.", "Background Mode")
             return
         }
-        parts := StrSplit(resDdl.Text, "x")
-        w := Integer(parts[1]), h := Integer(parts[2])
+        saveBgPrefs()
+        if InStr(resDdl.Text, "Match Monitor") {
+            liveNat := BgGetNativeMonitorRes()
+            w := liveNat.w, h := liveNat.h
+        } else {
+            parts := StrSplit(resDdl.Text, "x")
+            w := Integer(parts[1]), h := Integer(parts[2])
+        }
+        autoOn := autoLaunchSw.Value ? 1 : 0
+        if (autoOn)
+            BgWriteAutoLaunchFlag(Trim(serverUrlEdit.Value))
+        else
+            BgClearAutoLaunchState()
         host := A_ScriptDir "\shared\BackgroundHost.ahk"
-        try Run('"' A_AhkPath '" "' host '" --viewer ' w ' ' h)
+        try Run('"' A_AhkPath '" "' host '" --viewer ' w ' ' h ' ' autoOn)
         catch as err
             MsgBox("Failed to launch viewer: " err.Message, "Background Mode")
         SetTimer(refreshStatus, -2500)
@@ -216,5 +306,6 @@ OpenBackgroundMode(*) {
     BgModePanel := {win: g}
     ApplyMaterialControlThemes(g, pal)
     refreshStatus()
-    g.Show("w440 h394")
+    g.Show("w440 h458")
+    ClearGuiInputFocus(g, bgFocusSink, true)
 }
