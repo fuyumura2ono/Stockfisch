@@ -598,8 +598,12 @@ BuildMoreFeaturesTab(mg, pal, MainTab) {
     RegisterMemOnlyControl(TerminusModeToggle, "Terminus Mode")
     RegisterMemOnlyControl(TerminusAutoSpamToggle, "Auto Terminus Runner")
     mg.AddText("x82 y178 w355 h18 +0x80 c" pal.text " +Background" pal.surface, "Auto Terminus Runner (Beta)").SetFont("s9")
-    AddHelpBadge(mg, 454, 178, "Auto Terminus Runner (Beta)", "Automatically equips and uses Terminus from hotbar or inventory, retries after each fail, and logs boss UI to rod-data\terminus_deep_ui.log. Results vary. A full 25-stage clear remains unverified.", pal)
-    mg.AddText("x26 y207 w450 h16 +0x80 c" pal.subText " +Background" pal.surface, "Quirks handles dodges & meters; Auto Terminus re-runs stages.").SetFont("s8")
+    AddHelpBadge(mg, 454, 178, "Auto Terminus Runner (Beta)", "Equips Terminus from your hotbar or inventory and retries after a loss. Enable boss quirks for dodges and meters. Run details are saved to rod-data\terminus_deep_ui.log.", pal)
+    mg.AddText("x26 y205 w286 h18 +0x80 c" pal.subText " +Background" pal.surface, "Try Halibut Harpoon for a full 25-stage clear.").SetFont("s9")
+    setupBtn := button(mg, "Recommended setup", 320, 202, {w: 156, h: 22, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 9})
+    setupBtn.OnEvent("Click", (*) => InfoPopup.Show("Recommended Terminus setup",
+        "Equip the Halibut Harpoon with the Piercing and Crested enchantments.`n`n"
+        . "Use Obsidian-Bone bait and Shell of Swiftness and Endurance. Start your run during Starfall."))
 
     MaterialCard(mg, 12, 237, 480, 84, "Altar Enchant", pal)
     mg.AddText("x148 y240 w44 h18 c" pal.subText " +Background" pal.surface, "Target").SetFont("s8")
