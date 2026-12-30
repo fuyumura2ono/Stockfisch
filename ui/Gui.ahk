@@ -117,7 +117,7 @@ SetGuiIcons(mg, pal := "") {
 
 FitMainTab(mg, tabs) {
     global g_ThemeBgPic
-    static heights := [640, 504, 791, 640, 676, 490, 512]
+    static heights := [640, 504, 791, 640, 704, 490, 512]
     if (DllCall("user32\IsIconic", "Ptr", mg.Hwnd, "Int"))
         return
     h := heights[tabs.Value]
@@ -986,7 +986,7 @@ BuildSettingsTab(mg, pal, MainTab) {
         BindHotkeyControl(hkCtrl, row.key)
     }
 
-    MaterialCard(mg, 12, 228, 480, 436, "Appearance & Material UI", pal)
+    MaterialCard(mg, 12, 228, 480, 464, "Appearance & Material UI", pal)
     builtInThemes := GetBuiltInThemes()
     themeNames := []
     for name, _ in builtInThemes
@@ -1083,6 +1083,11 @@ BuildSettingsTab(mg, pal, MainTab) {
     AddHelpBadge(mg, 402, 631, "Night Vision (Gamma)", "External Windows display gamma boost (zero Roblox memory writes). Brightens dark underwater/night areas and auto-restores normal gamma on toggle off or exit.", pal)
     nightVisionSw := MaterialSwitch(mg, 432, 630, 0, pal.surface, pal)
     nightVisionSw.OnEvent("Click", (ctrl, *) => SetNightVisionGamma(ctrl.Value, ctrl))
+
+    mg.AddText("x26 y660 w118 h18 c" pal.text " +Background" pal.surface, "Anonymous Stats").SetFont("s9")
+    AddHelpBadge(mg, 148, 660, "Anonymous Usage Stats", "Sends a random anonymous ID + app version every 5 min to count Total & Online users on GitHub. Never sends your IP, Roblox username, or personal data. Turn off anytime.", pal)
+    telemetrySw := MaterialSwitch(mg, 178, 659, IsTelemetryEnabled() ? 1 : 0, pal.surface, pal)
+    telemetrySw.OnEvent("Click", (ctrl, *) => SetTelemetryEnabled(ctrl.Value))
 
     ThemeDDL.OnEvent("Change", (*) => ApplyThemePreset(ThemeDDL, builtInThemes, appearanceFields, pal))
     OpacityDDL.OnEvent("Change", (ctrl, *) => ApplyLiveOpacity(mg, ctrl))

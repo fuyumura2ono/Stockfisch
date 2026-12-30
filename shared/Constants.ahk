@@ -32,6 +32,7 @@ OFFSETS_API_BASES   := [PRIMARY_API_ROOT "/offsets", PROXY_API_ROOT "/offsets"]
 ; IsApiPathReachable helpers and the async update download (telemetry reports it).
 g_LastApiBase       := ""
 GITHUB_RELEASES_REPO := "fuyumura2ono/Stockfisch"
+TELEMETRY_ENDPOINT   := "https://stockfisch-stats.stockfisch.workers.dev/ping"
 UPDATER_USER_AGENT  := "StockFisch-Updater"
 UPDATE_RELAUNCH_ARG := "--post-update"
 ROBLOX_INSTANCE := "RobloxPlayerBeta.exe"
@@ -380,7 +381,9 @@ GetDefaultSettings() {
         "nomem_bite_timeout_sec", 30,
         "nomem_max_failed_casts", 8,
         "nomem_rod_mode", "Auto",
-        "nomem_scan_overlay", 0
+        "nomem_scan_overlay", 0,
+        "telemetry_enabled", 1,
+        "telemetry_id", ""
     )
 
     defaults["last_config"] := ""

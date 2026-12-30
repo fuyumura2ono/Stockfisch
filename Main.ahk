@@ -62,6 +62,7 @@
 #Include shared\TerminusAuto.ahk
 #Include shared\Webhook.ahk
 #Include shared\DiscordRemote.ahk
+#Include shared\Telemetry.ahk
 #Include library\Discord\DiscordBuilder.ahk
 #Include ui\Dialogs\UpdateDialog.ahk
 #Include ui\Dialogs\UpdateProgressDialog.ahk
@@ -260,6 +261,7 @@ FinishStartup() {
         SetTimer(RobloxAttachWatcher, ATTACH_WATCHER_INTERVAL_MS)
         UpdateRobloxUiState()
         SetTimer(HandleStartupUpdate, -1)
+        StartTelemetry()
     }
 }
 

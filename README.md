@@ -12,6 +12,8 @@
 <p align="center">
   <a href="https://github.com/fuyumura2ono/Stockfisch/releases/latest"><img src="https://img.shields.io/github/v/release/fuyumura2ono/Stockfisch?style=for-the-badge&color=6CD494&label=release" alt="Latest Release" /></a>
   <a href="https://github.com/fuyumura2ono/Stockfisch/releases"><img src="https://img.shields.io/github/downloads/fuyumura2ono/Stockfisch/total?style=for-the-badge&color=4EA8DE" alt="Downloads" /></a>
+  <a href="https://stockfisch-stats.stockfisch.workers.dev/stats"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fstockfisch-stats.stockfisch.workers.dev%2Fbadge%2Ftotal&style=for-the-badge" alt="Total Users" /></a>
+  <a href="https://stockfisch-stats.stockfisch.workers.dev/stats"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fstockfisch-stats.stockfisch.workers.dev%2Fbadge%2Fonline&style=for-the-badge" alt="Online Now" /></a>
   <a href="https://www.autohotkey.com/"><img src="https://img.shields.io/badge/AutoHotkey-v2%20(64--bit)-2E7D5B?style=for-the-badge" alt="AutoHotkey v2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-7C6F9C?style=for-the-badge" alt="License" /></a>
   <a href="https://discord.gg/Ja5sH97tuK"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
@@ -161,6 +163,7 @@ StockFisch/
 ├── shared/               # Fishing engine, rod controllers, boss quirks,
 │                         # Auto Terminus, Harpoon, Hunt Tracker, memory & updater
 ├── ui/                   # Material 3 GUI, frosted-glass components & dialogs
+├── telemetry-worker/     # Open-source Cloudflare Worker + D1 anonymous user counter
 ├── library/              # Third-party AHK v2 libraries (JSON, HTTP, Discord)
 └── tests/                # Standalone test scripts
 ```
@@ -171,6 +174,7 @@ StockFisch/
 <summary><b>FAQ &amp; Troubleshooting</b></summary>
 
 - **How does auto-update work?** It checks the latest **GitHub Release** (cached for 5 minutes) and downloads the release `.zip`. Commits pushed to `main` are only delivered after a new release is published.
+- **What do the user badges collect?** StockFisch sends a locally generated random 32-hex ID and app version every 5 minutes to [`telemetry-worker/`](telemetry-worker/src/index.js) to count total and online users. It never collects IPs, Roblox usernames, HWIDs, or configs, and can be disabled anytime under **Settings → Anonymous Stats**.
 - **Why isn't my rod mode showing?** Check **Home → Status** — active rod controllers display live tags such as `Lullaby: <mode>`, `Nevermoor: Icicle`, `Wishkeeper: Gift`, or `Halibut: Target`.
 - **Where do I get help?** Join the **[StockFisch Discord](https://discord.gg/Ja5sH97tuK)**.
 
