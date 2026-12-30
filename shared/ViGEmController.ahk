@@ -56,8 +56,11 @@ SetViGEmModeEnabled(val) {
     USERPREFS["vigem_bg_mode"] := v
     SETTINGS["user"]["vigem_bg_mode"] := v
     SaveSettingsFile()
-    if (!v)
+    if (v) {
+        try ViGEmEnsureConnected()
+    } else {
         ViGEmDisconnect()
+    }
 }
 
 ; Locates the ViGEmBus device interface path via SetupAPI (instant driver check).
@@ -224,6 +227,21 @@ ViGEmSetRightTrigger(down) {
     return ViGEmSubmitReport()
 }
 
+; Fisch's reel minigame listens for ButtonA (XUSB_A) while Roblox Tool.Activate uses RT.
+; Hold both A + RT during reeling so any rod/minigame registers, while CASTING uses RT only
+; (so the avatar never jumps on A before the cast starts).
+ViGEmSetReelHold(down) {
+    global g_ViGEm, XUSB_A
+    if (!g_ViGEm.connected && !ViGEmEnsureConnected())
+        return false
+    g_ViGEm.rightTrigger := down ? 255 : 0
+    if (down)
+        g_ViGEm.buttons := g_ViGEm.buttons | XUSB_A
+    else
+        g_ViGEm.buttons := g_ViGEm.buttons & ~XUSB_A
+    return ViGEmSubmitReport()
+}
+
 ViGEmSetLeftTrigger(down) {
     global g_ViGEm
     if (!g_ViGEm.connected && !ViGEmEnsureConnected())
@@ -265,15 +283,9 @@ _ViGEmReleaseTappedButton(mask) {
 }
 
 ViGEmTapShake() {
-    global g_ViGEm, Macro, XUSB_A, XUSB_BACK
-    ; If Roblox didn't auto-focus gamepad UI selection after 1.6s of shaking,
-    ; toggle Xbox View/Back once per cast to enter UI selection mode.
-    if (Macro.castReleasedAt && (A_TickCount - Macro.castReleasedAt) >= 1600 && g_ViGEm.shakeNavSentForCast != Macro.castReleasedAt) {
-        g_ViGEm.shakeNavSentForCast := Macro.castReleasedAt
-        ViGEmTapButton(XUSB_BACK, 35)
-        return true
-    }
-    return ViGEmTapButton(XUSB_A, 30)
+    global XUSB_A
+    ; Do NOT toggle XUSB_BACK here (Back enables Roblox's virtual gamepad cursor which swallows reel input).
+    return ViGEmTapButton(XUSB_A, 35)
 }
 
 ViGEmLaneButtonMask(key) {
@@ -341,7 +353,13 @@ InstallViGEmBusDriver() {
     } finally {
         try FileDelete(instPath)
     }
-    Sleep(600)
+    ; Bootstrapper spawns an elevated MSI that may finish a few seconds after RunWait returns.
+    deadline := A_TickCount + 12000
+    while (A_TickCount < deadline) {
+        if (IsViGEmDriverInstalled())
+            return true
+        Sleep(500)
+    }
     return IsViGEmDriverInstalled()
 }
 

@@ -548,12 +548,8 @@ StopMacroCycle(nextPhase := "OFF") {
     ; and then the phase flips to OFF/DONE -- leaving the button down with no
     ; phase left that would ever release it.
     ReleaseAllFishingMouse(true)
-    if (IsViGEmModeEnabled()) {
-        if (nextPhase = "OFF")
-            ViGEmDisconnect()
-        else
-            ViGEmReleaseAll()
-    }
+    if (IsViGEmModeEnabled())
+        ViGEmReleaseAll()
     Controller.Reset()
     if (IsNoMemoryModeEnabled()) {
         PixelVisionResetCatch()
@@ -648,7 +644,8 @@ RetryMissedCastHold() {
         return false
 
     ReleaseMouse(true)
-    EnsureRodEquipped()
+    if (!IsViGEmModeEnabled())
+        EnsureRodEquipped()
     Macro.castRetryReleaseUntil := A_TickCount + CAST_RETRY_RELEASE_GAP_MS
     return true
 }
@@ -684,7 +681,8 @@ UpdateCastingPhase() {
         if ((A_TickCount - Macro.castStartedAt) >= Macro.castWaitTimeoutMs) {
             Macro.castTimeoutCount += 1
             if MAIN["cast_on_timeout"] {
-                EnsureRodEquipped()
+                if (!IsViGEmModeEnabled())
+                    EnsureRodEquipped()
                 StartMacroCycle()
             } else {
                 StopMacroCycle("OFF")
@@ -1237,8 +1235,10 @@ ApplyMouseButtonState(button, down, force := false) {
         if (IsViGEmModeEnabled()) {
             if (isRight)
                 ViGEmSetLeftTrigger(down)
-            else
+            else if (Macro.phase = "CASTING")
                 ViGEmSetRightTrigger(down)
+            else
+                ViGEmSetReelHold(down)
         } else {
             Send("{" button (down ? " down" : " up") "}")
         }
