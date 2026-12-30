@@ -340,6 +340,7 @@ GetDefaultSettings() {
         "webhook_alert_rarity", "None",
         "webhook_alert_no_catch", 1,
         "webhook_alert_hunt", 1,
+        "webhook_alert_terminus", 1,
         "hunt_alert_stop_fishing", 0,
         "hunt_alert_filter", "Any Hunt",
         "webhook_alert_fish_names", ""

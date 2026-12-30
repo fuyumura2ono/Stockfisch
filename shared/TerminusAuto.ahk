@@ -537,17 +537,70 @@ LogTerminusStageStart(activePhase) {
 LogTerminusStageEnd(outcome, finalProgress) {
     global g_TerminusAuto, g_RodRecCast, Macro
 
-    if (!IsTerminusAutoSpamEnabled() || g_TerminusAuto.stageIdx <= 0)
+    stage := g_TerminusAuto.stageIdx
+    if (stage <= 0)
+        return
+    SendTerminusStageWebhook(stage, outcome, Round(Macro.stagePeakProgress, 1), Max(1, g_TerminusAuto.runCount))
+
+    if (!IsTerminusAutoSpamEnabled())
         return
     g_TerminusAuto.lastStageLost := outcome = "lost"
     g_TerminusAuto.lateStage := 0
     minW := IsObject(g_RodRecCast) ? Round(g_RodRecCast.minBarWidth, 4) : 0.0
     progStr := (finalProgress = "" ? "n/a" : Round(finalProgress + 0.0, 1))
     stamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
-    line := "=== [" stamp "] RUN #" g_TerminusAuto.runCount " STAGE #" g_TerminusAuto.stageIdx
+    line := "=== [" stamp "] RUN #" g_TerminusAuto.runCount " STAGE #" stage
         . " END outcome=" outcome " prog=" progStr " peak=" Round(Macro.stagePeakProgress, 1)
         . " minBarW=" minW " ==="
     AppendTerminusDeepLog(line)
+}
+
+GetTerminusStageBossName(stage) {
+    static names := Map(
+        1, "Frostwyrm",
+        7, "Bloop Fish",
+        12, "Profane Leviathan",
+        14, "Ancient Kraken",
+        15, "Skeletal Leviathan",
+        16, "Ancestral Abaia",
+        17, "Veiled Charybdis",
+        18, "Photic Terrosunder",
+        19, "Tidecrasher Archon",
+        20, "Helios Sunray",
+        21, "Kerauno Wyrm",
+        22, "Legionnaire Lamprey",
+        23, "Styx Angler",
+        24, "Skolopendra",
+        25, "Olympian Devil"
+    )
+    return names.Has(stage) ? names[stage] : ""
+}
+
+SendTerminusStageWebhook(stage, outcome, peakProg, runNum) {
+    global WEBHOOK, ROD
+
+    if (!IsSet(WEBHOOK) || !(WEBHOOK is Map))
+        return
+    if (!WEBHOOK.Has("webhook_alert_terminus") || !WEBHOOK["webhook_alert_terminus"])
+        return
+
+    boss := GetTerminusStageBossName(stage)
+    stageLabel := "Stage " stage "/25" (boss != "" ? " (" boss ")" : "")
+    rodLabel := (ROD != "") ? ROD : "Unknown"
+
+    if (outcome = "lost") {
+        SendInstantAlert(
+            "Terminus Failed — " stageLabel,
+            "Run: **#" runNum "** | Peak Progress: **" peakProg "%** | Rod: **" rodLabel "**",
+            0xE74C3C
+        )
+    } else if (outcome = "caught" && stage = 25) {
+        SendInstantAlert(
+            "Terminus 25/25 CLEARED!",
+            "Defeated **Olympian Devil** on Run **#" runNum "** with **" rodLabel "**!",
+            0x6CD494
+        )
+    }
 }
 
 PollTerminusDeepUiLogger(ctx) {
@@ -582,7 +635,7 @@ PollTerminusDeepUiLogger(ctx) {
 ; Charybdis danger=1.0 death -> FrostWyrm) happened inside the same reel session
 ; without triggering a stage-end boundary.
 SyncTerminusStageFromUi(ctx, reelGui) {
-    global g_TerminusAuto
+    global g_TerminusAuto, Macro
 
     if (!IsObject(ctx))
         return
@@ -616,8 +669,10 @@ SyncTerminusStageFromUi(ctx, reelGui) {
     if (!detected || detected = g_TerminusAuto.stageIdx)
         return
     prev := g_TerminusAuto.stageIdx
-    if (detected = 1 && prev > 1)
+    if (detected = 1 && prev > 1) {
+        SendTerminusStageWebhook(prev, "lost", Round(Macro.stagePeakProgress, 1), Max(1, g_TerminusAuto.runCount))
         g_TerminusAuto.runCount += 1
+    }
     g_TerminusAuto.stageIdx := detected
     g_TerminusAuto.lateStage := (detected >= 22 && detected <= 25) ? detected : 0
     AppendTerminusDeepLog("=== RESYNC STAGE #" prev " -> #" detected " (RUN #" g_TerminusAuto.runCount ") ===", true)

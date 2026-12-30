@@ -117,7 +117,7 @@ SetGuiIcons(mg, pal := "") {
 
 FitMainTab(mg, tabs) {
     global g_ThemeBgPic
-    static heights := [640, 504, 791, 640, 704, 490, 512]
+    static heights := [640, 504, 791, 668, 704, 490, 512]
     if (DllCall("user32\IsIconic", "Ptr", mg.Hwnd, "Int"))
         return
     h := heights[tabs.Value]
@@ -772,7 +772,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     SummaryCastTimeoutsCb := MaterialSwitch(mg, 254, 306, WEBHOOK["webhook_summary_cast_timeouts"], pal.surface, pal)
     mg.AddText("x296 y307 w175 h19 c" pal.text " +Background" pal.surface, "Cast Timeouts").SetFont("s9")
 
-    MaterialCard(mg, 12, 350, 480, 274, "Alerts", pal)
+    MaterialCard(mg, 12, 350, 480, 302, "Alerts", pal)
     AlertTotemFailedCb := MaterialSwitch(mg, 26, 378, WEBHOOK["webhook_alert_totem_failed"], pal.surface, pal)
     mg.AddText("x68 y379 w174 h19 c" pal.text " +Background" pal.surface, "Totem Failed").SetFont("s9")
 
@@ -803,7 +803,10 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertDisconnectCb := MaterialSwitch(mg, 254, 490, WEBHOOK.Has("webhook_alert_disconnect") ? WEBHOOK["webhook_alert_disconnect"] : 1, pal.surface, pal)
     mg.AddText("x296 y491 w180 h19 c" pal.text " +Background" pal.surface, "Disconnect Alert").SetFont("s9")
 
-    mg.AddText("x26 y521 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
+    AlertTerminusCb := MaterialSwitch(mg, 26, 518, WEBHOOK.Has("webhook_alert_terminus") ? WEBHOOK["webhook_alert_terminus"] : 1, pal.surface, pal)
+    mg.AddText("x68 y519 w200 h19 c" pal.text " +Background" pal.surface, "Terminus Fail / Clear").SetFont("s9")
+
+    mg.AddText("x26 y549 w90 h18 c" pal.subText " +Background" pal.surface, "Target Hunt").SetFont("s9")
     huntItems := [
         "Any Hunt",
         "Abaia",
@@ -855,18 +858,18 @@ BuildWebhookTab(mg, pal, MainTab) {
         "Whale Shark",
         "Wyvern"
     ]
-    AlertHuntFilterDdl := mg.AddDDL("x118 y518 w358 h220", huntItems)
+    AlertHuntFilterDdl := mg.AddDDL("x118 y546 w358 h220", huntItems)
     savedHunt := WEBHOOK.Has("hunt_alert_filter") ? WEBHOOK["hunt_alert_filter"] : "Any Hunt"
     try ControlChooseString(savedHunt, AlertHuntFilterDdl)
     catch
         AlertHuntFilterDdl.Choose(1)
 
-    mg.AddText("x26 y551 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
-    AlertFishNamesEdit := AddMaterialEdit(mg, 118, 548, 358, 21, "", "", pal, pal.surface)
-    mg.AddText("x26 y572 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
+    mg.AddText("x26 y579 w90 h18 c" pal.subText " +Background" pal.surface, "Fish Alert").SetFont("s9")
+    AlertFishNamesEdit := AddMaterialEdit(mg, 118, 576, 358, 21, "", "", pal, pal.surface)
+    mg.AddText("x26 y600 w450 h15 +0x80 c" pal.subText " +Background" pal.surface, "Comma-separated fish names (e.g. Megalodon, Scylla, Bloop Fish).").SetFont("s8")
 
-    mg.AddText("x26 y595 w90 h18 c" pal.subText " +Background" pal.surface, "Rarity Alert").SetFont("s9")
-    AlertRarityDdl := mg.AddDDL("x118 y592 w358 h140", ["None", "Mythical+", "Exotic+", "Secret+", "Limited/Event"])
+    mg.AddText("x26 y623 w90 h18 c" pal.subText " +Background" pal.surface, "Rarity Alert").SetFont("s9")
+    AlertRarityDdl := mg.AddDDL("x118 y620 w358 h140", ["None", "Mythical+", "Exotic+", "Secret+", "Limited/Event"])
     savedRarity := WEBHOOK.Has("webhook_alert_rarity") ? WEBHOOK["webhook_alert_rarity"] : "None"
     try ControlChooseString(savedRarity, AlertRarityDdl)
     catch
@@ -949,6 +952,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     AlertOxygenCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_oxygen", ctrl.Value))
     ReportOnStopCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_report_on_stop", ctrl.Value))
     AlertDisconnectCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_disconnect", ctrl.Value))
+    AlertTerminusCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_terminus", ctrl.Value))
     AlertRarityDdl.OnEvent("Change", (ctrl, *) => (IsNoMemoryModeEnabled() ? (ShowMemoryRequiredPopup("Rarity Alert"), ControlChooseString(WEBHOOK.Has("webhook_alert_rarity") ? WEBHOOK["webhook_alert_rarity"] : "None", ctrl)) : PersistWebhookFlag("webhook_alert_rarity", ctrl.Text)))
     AlertNoCatchCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_no_catch", ctrl.Value))
     AlertHuntCb.OnEvent("Click", (ctrl, *) => PersistWebhookFlag("webhook_alert_hunt", ctrl.Value))
@@ -963,6 +967,7 @@ BuildWebhookTab(mg, pal, MainTab) {
     RegisterMemOnlyControl(AlertAppraiseGoalCb, "Appraise Goal Alert")
     RegisterMemOnlyControl(AlertQuestDoneCb, "Quest Completed Alert")
     RegisterMemOnlyControl(AlertQuestProgCb, "Quest Progress Alert")
+    RegisterMemOnlyControl(AlertTerminusCb, "Terminus Alert")
     RegisterMemOnlyControl(AlertOxygenCb, "Low Oxygen Alert")
     RegisterMemOnlyControl(AlertHuntCb, "Hunt Detected Alert")
     RegisterMemOnlyControl(HuntStopFishCb, "Pause on Hunt")
