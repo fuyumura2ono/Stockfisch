@@ -53,11 +53,13 @@ IsViGEmModeEnabled() {
 }
 
 SetViGEmModeEnabled(val) {
-    global USERPREFS, SETTINGS
+    global USERPREFS, SETTINGS, g_BgModeSwitch
     v := val ? 1 : 0
     USERPREFS["vigem_bg_mode"] := v
     SETTINGS["user"]["vigem_bg_mode"] := v
     SaveSettingsFile()
+    if (IsSet(g_BgModeSwitch) && g_BgModeSwitch)
+        try g_BgModeSwitch.Value := v
     if (!v)
         ViGEmDisconnect()
 }

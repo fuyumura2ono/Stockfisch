@@ -39,7 +39,7 @@ class InfoPopup {
         dlg := Gui("AlwaysOnTop")
         dlg.Title := title
         dlg.BackColor := "0x" pal.bg
-        dlg.SetFont(, "Segoe UI")
+        dlg.SetFont(, UI_FONT)
         ApplyMaterialWindowChrome(dlg, pal)
 
         MaterialCard(dlg, 12, 12, 376, 158, title, pal)

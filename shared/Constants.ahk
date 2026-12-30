@@ -23,7 +23,7 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.5.1"
+FULL_VER        := "v0.6.0"
 ; Roblox offset API bases (tried in order; Cloudflare Worker fallback for ISP blocks).
 PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
 PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
@@ -537,6 +537,13 @@ GetBuiltInThemes() {
         "bg_color", "0c1511",
         "text_color", "eef6f1",
         "border_color", "213b2e"
+    )
+
+    themes["Liquid Glass"] := Map(
+        "accent_color", "7cc4ff",
+        "bg_color", "101826",
+        "text_color", "f7faff",
+        "border_color", "7e9cc0"
     )
 
     themes["Default"] := Map(
