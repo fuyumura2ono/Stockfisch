@@ -29,13 +29,12 @@ property of their respective authors, licensed under their own terms. The
 copyright and license notices above apply ONLY to the original OpenMacro
 XTernal source (Main.ahk, shared/, ui/) and NOT to those third-party files.
 
-Background Mode (shared/BackgroundMode.ahk, shared/BackgroundHost.ahk),
-No-Memory Pixel Vision Mode (shared/PixelVision.ahk), and Streamproof display
+No-Memory Pixel Vision Mode (shared/PixelVision.ahk) and Streamproof display
 affinity adapt concepts from Benz-Fisch-Macro
 (https://github.com/benza505/Benz-Fisch-Macro) and MMacro 1.4.2 by Manas,
 licensed under GNU GPL-3.0.
 
-Virtual Xbox 360 Controller Background Mode (shared/ViGEmController.ahk) uses
-the ViGEmBus kernel IOCTL protocol defined by Nefarius Software Solutions e.U.
-(https://github.com/nefarius/ViGEmClient, https://github.com/nefarius/ViGEmBus),
-licensed under the MIT License.
+Background Mode via Virtual Xbox 360 Controller (shared/ViGEmController.ahk,
+shared/BackgroundMode.ahk) uses the ViGEmBus kernel IOCTL protocol defined by
+Nefarius Software Solutions e.U. (https://github.com/nefarius/ViGEmClient,
+https://github.com/nefarius/ViGEmBus), licensed under the MIT License.

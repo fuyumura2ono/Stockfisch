@@ -33,7 +33,7 @@
 
 | Category | What it does |
 | :--- | :--- |
-| **Background Mode** | Runs Roblox + StockFisch inside a hidden Windows Child Session at **Match Monitor** resolution with optional auto-launch so your real mouse and keyboard stay completely free. |
+| **Background Mode (Virtual Controller)** | Fishes behind Chrome/Discord on **Windows Home & Pro** via a zero-DLL ViGEmBus virtual Xbox 360 controller — auto-plugs on `F1` start, auto-unplugs on stop, and keeps your real mouse and keyboard 100% free (just don't minimize Roblox). |
 | **No-Memory Mode (Toggleable)** | 1-click **No-Mem** switch closes all Roblox handles and fishes via pure GDI screen vision + Benz Smith-Predictor controller (`10ms` tick, ultrawide-safe, slash-proof) with **Random Cast**, **Speed Mode**, **Scan View** overlay, and memory-feature lockout. |
 | **Discord Bot Remote Control** | Control StockFisch from your phone via a private Discord channel (`!status`, `!ss` live screenshot, `!rod <name>`, `!nomem on\|off`, `!passive on\|off`, `!totem`, `!inv`, `!start`/`!stop`/`!reload`), locked to your Discord User ID. |
 | **Modes & QOL** | **Passive Mode** (manual cast, auto-reel), **Compact Mode**, **Streamproof** (hide from OBS/Discord/screenshots), **Night Vision** (external gamma boost), **Boat-Driving Focus Return** (edit settings without stopping WASD), and **Inventory Exporter** (`Downloads\StockFisch_Inventory.txt`). |
@@ -182,6 +182,6 @@ StockFisch/
 
 **StockFisch** is a modified fork of **[OpenMacro XTernal](https://github.com/termx3/OpenMacro-XTernal)** by [@anorexc](https://github.com/anorexc) and [@Invermatic1](https://github.com/Invermatic1).
 
-Background Mode (Windows Child Sessions), No-Memory Pixel Vision, and Streamproof concepts are adapted from **[Benz-Fisch-Macro](https://github.com/benza505/Benz-Fisch-Macro)** (GPL-3.0).
+No-Memory Pixel Vision and Streamproof concepts are adapted from **[Benz-Fisch-Macro](https://github.com/benza505/Benz-Fisch-Macro)** (GPL-3.0). Background Mode uses the **[ViGEmBus](https://github.com/nefarius/ViGEmBus)** kernel IOCTL protocol by Nefarius Software Solutions e.U. (MIT).
 
 Licensed under **AGPL-3.0-only** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).

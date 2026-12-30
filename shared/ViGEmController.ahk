@@ -58,11 +58,8 @@ SetViGEmModeEnabled(val) {
     USERPREFS["vigem_bg_mode"] := v
     SETTINGS["user"]["vigem_bg_mode"] := v
     SaveSettingsFile()
-    if (v) {
-        try ViGEmEnsureConnected()
-    } else {
+    if (!v)
         ViGEmDisconnect()
-    }
 }
 
 ; Locates the ViGEmBus device interface path via SetupAPI (instant driver check).

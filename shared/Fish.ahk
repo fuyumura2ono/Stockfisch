@@ -551,8 +551,12 @@ StopMacroCycle(nextPhase := "OFF") {
     ; and then the phase flips to OFF/DONE -- leaving the button down with no
     ; phase left that would ever release it.
     ReleaseAllFishingMouse(true)
-    if (IsViGEmModeEnabled())
-        ViGEmReleaseAll()
+    if (IsViGEmModeEnabled()) {
+        if (nextPhase = "OFF")
+            ViGEmDisconnect()
+        else
+            ViGEmReleaseAll()
+    }
     Controller.Reset()
     if (IsNoMemoryModeEnabled()) {
         PixelVisionResetCatch()
