@@ -2583,7 +2583,7 @@ ApplyFishingPwmControl(controller, error, fishVel, barVel, playerbarPos, ap, bra
 
 RecoverKrakenFlingHold(controller, ctx) {
     global Macro, g_TerminusAuto
-    if (Macro.phase = "TERMINUS" && g_TerminusAuto.stageIdx = 14)
+    if (Macro.phase = "TERMINUS" && (g_TerminusAuto.stageIdx = 14 || g_TerminusAuto.stageIdx = 25))
         return false
     if (controller.button != "LButton" || controller.IsInverted() || !ctx || !ctx.playerbar)
         return false
@@ -2606,10 +2606,11 @@ RecoverKrakenFlingHold(controller, ctx) {
     return false
 }
 
-; Stage 14: use the fish itself, before arrow targeting or generic watchdogs.
+; Stage 14 & 25 (Olympian Devil also uses KrakenTentacleCue): recover on the
+; fish itself before arrow targeting or generic watchdogs.
 RecoverStage14Kraken(controller, ctx, barX, fishX) {
     global Macro, g_TerminusAuto
-    if (Macro.phase != "TERMINUS" || g_TerminusAuto.stageIdx != 14
+    if (Macro.phase != "TERMINUS" || (g_TerminusAuto.stageIdx != 14 && g_TerminusAuto.stageIdx != 25)
         || controller.button != "LButton" || controller.IsInverted()
         || barX = "" || fishX = "" || !IsReasonableGuiScale(barX) || !IsReasonableGuiScale(fishX))
         return false

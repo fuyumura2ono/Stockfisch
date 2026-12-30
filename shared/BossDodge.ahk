@@ -546,7 +546,7 @@ IsDistantLampreyProjectile(projectile, bar) {
     global g_TerminusAuto, Macro
     stage := g_TerminusAuto.lateStage
     ; Olympian Devil combines Lamprey projectiles with the other Olympus hazards.
-    if (!(Macro.phase = "TERMINUS" && g_TerminusAuto.stageIdx = 22)
+    if (!(Macro.phase = "TERMINUS" && (g_TerminusAuto.stageIdx = 22 || g_TerminusAuto.stageIdx = 25))
         && ((stage != 22 && stage != 25) || !IsTerminusAutoSpamEnabled()))
         return false
     image := ReadGuiBounds(projectile)
