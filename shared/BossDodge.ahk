@@ -517,9 +517,8 @@ LampreyAttackSpan(track, id, x, hw, image, lane, now) {
             vy := (y-old.y) / dt
         }
     }
-    ; Allow up to 550 ms to start steering before a vertical impact (wide bars
-    ; like 0.425 need >300 ms to clear center-lane swords). Discard departing
-    ; sprites once their trailing edge clears the lane.
+    ; Allow up to 300 ms to start steering before a vertical impact.
+    ; Discard departing sprites once their trailing edge clears the lane.
     eta := 0
     if (bottom < 0 || top > 1) {
         gap := bottom < 0 ? -bottom : top-1
@@ -530,12 +529,12 @@ LampreyAttackSpan(track, id, x, hw, image, lane, now) {
             eta := gap / approach
         else if (gap > 1)
             return ""
-        if (eta > 550 && gap > 1)
+        if (eta > 300 && gap > 1)
             return ""
     }
     ; Cover the near future as well as the current footprint, so a moving
     ; sword cannot immediately sweep back over the selected bar edge.
-    lead := Max(-0.15, Min(0.15, vx * Max(140, Min(350, eta))))
+    lead := Max(-0.15, Min(0.15, vx * Max(140, Min(300, eta))))
     left := x + Min(0, lead) - hw
     right := x + Max(0, lead) + hw
     if (right < 0 || left > 1)
@@ -648,6 +647,13 @@ ResolveLampreyDodge(hazards, fishX, halfW, barPos, goal, now) {
     goal.phase := "attack"
     goal.commit := prev && prev.committed && now - prev.since < COMMIT_MS && now - prev.seen < CLEAR_MS
     goal.fish := fishX
+    hzDesc := ""
+    for h in hazards {
+        tag := (h.Length >= 3) ? SubStr(h[3], 1, 4) : "Hz"
+        etaStr := (h.Length >= 6) ? ("@" Round(h[6])) : ""
+        hzDesc .= (hzDesc != "" ? ";" : "") tag "[" Round(h[1], 2) "," Round(h[2], 2) etaStr "]"
+    }
+    goal.hz := hzDesc
     target := PickSafeBossTargetX(hazards, fishX, halfW, barPos, goal)
     since := (goal.commit && goal.kept) ? prev.since : now
     track.dodge := {x: target, since: since, seen: now, committed: goal.phase = "attack"}
@@ -663,10 +669,9 @@ LampreyTravel(v, accel, steps) {
 }
 
 LampreyReach(hazards, ref, halfW, goal) {
-    ; A stationary warning (e.g. reel/bar/Frame) telegraphs ~600-800 ms before
-    ; striking; use 650 ms so wide bars (0.425) can reach a safe gap, and
-    ; shorten it for a measured incoming attack.
-    window := 650
+    ; A stationary warning carries no impact timestamp. Use a short planning
+    ; horizon in that case, and shorten it for a measured incoming attack.
+    window := 400
     for h in hazards {
         if (h.Length < 7)
             continue
@@ -690,8 +695,8 @@ LampreyReach(hazards, ref, halfW, goal) {
 
 ; Keep a small margin around the fish. Stay in the same safe gap when
 ; already clear, and score feasible destinations by fish offset and travel.
-LampreyGapTarget(gaps, goal, ref, halfW, extraMargin := 0.0) {
-    margin := (extraMargin > 0.0) ? (halfW + extraMargin) : (halfW * 0.92)
+LampreyGapTarget(gaps, goal, ref, halfW) {
+    margin := halfW * 0.92
     lo := Max(goal.lo, goal.fish - margin)
     hi := Min(goal.hi, goal.fish + margin)
     current := FindSegmentContaining(gaps, ref)
@@ -716,7 +721,6 @@ LampreyGapTarget(gaps, goal, ref, halfW, extraMargin := 0.0) {
 }
 
 PickStage22Dodge(hazards, gaps, goal, halfW, barPos) {
-    global Macro
     goal.kept := false
     if (barPos = "" || !IsReasonableGuiScale(barPos)) {
         goal.phase := "track"
@@ -747,19 +751,8 @@ PickStage22Dodge(hazards, gaps, goal, halfW, barPos) {
     if (target != "")
         return target
 
-    ; Wide bars (e.g. 0.425) cannot dodge a center-fish -16% hit while staying
-    ; strictly on the fish. When progress is safe (>= 18%), allow a brief step
-    ; slightly off the fish rather than face-tanking repeated -16%..-19% hits.
-    if (IsSet(Macro) && Macro && Macro.progressPercent >= 18.0) {
-        target := LampreyGapTarget(unpadded, goal, ref, halfW, 0.16)
-        if (target = "" && hasProjectile && hasOther)
-            target := LampreyGapTarget(projectileGaps, goal, ref, halfW, 0.16)
-        if (target != "")
-            return target
-    }
-
-    ; No feasible escape. Keep tracking fish, suppress arrows and recheck on
-    ; the next tick without arming a dodge hold.
+    ; No feasible escape that covers the fish. Keep tracking it, suppress
+    ; arrows and recheck on the next tick without arming a dodge hold.
     goal.phase := "track"
     return goal.fish
 }

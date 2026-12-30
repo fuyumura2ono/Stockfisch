@@ -2400,7 +2400,7 @@ ResolveLampreyControl(controller, ctx, fishX, barX) {
     }
     accel := controller.HasOwnProp("estBarAccel") ? controller.estBarAccel : 0.00095
     goal := {stage: 22, track: controller.lampreyTrack, phase: "clear", fish: fishX,
-        velocity: velocity, accel: accel, windowMs: 0, lo: 0, hi: 0}
+        velocity: velocity, accel: accel, windowMs: 0, lo: 0, hi: 0, hz: ""}
     target := ResolveBossHazardTarget(ctx, fishX, barX, goal)
     dodging := goal.phase = "attack" || goal.phase = "hold"
     arrow := ""
@@ -2417,7 +2417,8 @@ ResolveLampreyControl(controller, ctx, fishX, barX) {
         AppendTerminusDeepLog("t=" (A_TickCount - Macro.fishingStartedAt) " lamprey bar=" Round(barX, 3)
             " fish=" Round(fishX, 3) " arrow=" (goal.phase = "clear" ? arrow : "ignored")
             " target=" Round(target, 3) " phase=" goal.phase " dodge=" dodging " prog=" Macro.progressPercent
-            " windowMs=" Round(goal.windowMs) " reach=" Round(goal.lo,3) "," Round(goal.hi,3), true)
+            " windowMs=" Round(goal.windowMs) " reach=" Round(goal.lo,3) "," Round(goal.hi,3)
+            (goal.hz != "" ? " hz=" goal.hz : ""), true)
     }
     return {pos: target, mode: mode, isDodging: dodging, ignoreFishVelocity: dodging}
 }
