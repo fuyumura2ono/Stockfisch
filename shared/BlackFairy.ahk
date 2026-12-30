@@ -97,7 +97,7 @@ PollBlackFairyMemory() {
             SetBlackFairyPollRate(false)
         return
     }
-    if (Macro.phase = "OFF" || Macro.phase = "APPRAISE" || Macro.phase = "ALTAR_ENCHANT" || !WinActive("ahk_exe " ROBLOX_INSTANCE) || !IsMemoryReady()) {
+    if (Macro.phase = "OFF" || Macro.phase = "APPRAISE" || Macro.phase = "ALTAR_ENCHANT" || (!IsViGEmModeEnabled() && !WinActive("ahk_exe " ROBLOX_INSTANCE)) || !IsMemoryReady()) {
         if (g_BfFastMode)
             SetBlackFairyPollRate(false)
         return
@@ -146,16 +146,24 @@ BlackFairyParts(skillcheck) {
         return parts
 
     parts := {owner: skillcheck, tail: tail, burst: 0, target: 0, indicator: 0}
+    fallbackTarget := 0
     for child in ReadChildren(skillcheck) {
-        switch ReadInstanceName(child) {
-            case "Burst": parts.burst := child
-            case "PC_Shift": parts.target := child
-            case "Indicator":
-                ; The first Indicator moves. Later siblings are stationary trail copies.
-                if (!parts.indicator)
-                    parts.indicator := child
+        nm := ReadInstanceName(child)
+        if (nm = "Burst") {
+            parts.burst := child
+        } else if (nm = "Indicator") {
+            ; The first Indicator moves. Later siblings are stationary trail copies.
+            if (!parts.indicator)
+                parts.indicator := child
+        } else if (nm = "PC_Shift" || InStr(nm, "Shift") || InStr(nm, "Xbox") || InStr(nm, "Console") || InStr(nm, "Gamepad") || InStr(nm, "Controller") || InStr(nm, "Button") || nm = "X") {
+            if (ReadGuiObjectVisible(child))
+                parts.target := child
+            else if (!fallbackTarget || nm = "PC_Shift")
+                fallbackTarget := child
         }
     }
+    if (!parts.target && fallbackTarget)
+        parts.target := fallbackTarget
     g_BfParts := parts
     return parts
 }
@@ -176,7 +184,11 @@ ProcessBlackFairySkillcheck(skillcheck) {
     indicator := parts.indicator
     if (!target || !indicator)
         return
-    if (!ReadGuiObjectVisible(target) || !ReadGuiObjectVisible(indicator)) {
+    if (!ReadGuiObjectVisible(indicator)) {
+        g_BfHandledAddr := 0
+        return
+    }
+    if (!ReadGuiObjectVisible(target) && ReadInstanceName(target) != "PC_Shift") {
         g_BfHandledAddr := 0
         return
     }
@@ -252,19 +264,29 @@ IsBlackFairyBarInWhirlpool() {
 }
 
 SendBlackFairyShift() {
-    global BF_SHIFT_HOLD_MS, g_BfShiftDown
+    global BF_SHIFT_HOLD_MS, g_BfShiftDown, XUSB_X
 
     g_BfShiftDown := true
+    if (IsViGEmModeEnabled()) {
+        ViGEmKeepRobloxAwake()
+        ViGEmSetButton(XUSB_X, true)
+        SetTimer(ReleaseBlackFairyShift, -Max(35, BF_SHIFT_HOLD_MS))
+        return
+    }
     SendInput("{LShift down}")
     SetTimer(ReleaseBlackFairyShift, -BF_SHIFT_HOLD_MS)
 }
 
 ReleaseBlackFairyShift() {
-    global g_BfShiftDown
+    global g_BfShiftDown, XUSB_X
 
     if (!g_BfShiftDown)
         return
     g_BfShiftDown := false
+    if (IsViGEmModeEnabled()) {
+        ViGEmSetButton(XUSB_X, false)
+        return
+    }
     SendInput("{LShift up}")
 }
 
