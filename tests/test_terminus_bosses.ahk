@@ -286,7 +286,35 @@ Loop 5000 {
     olympianPassed++
 }
 
-FileAppend("Terminus sims passed: total=" totalCases " (kraken=" krakenPassed " charybdis=" charybdisPassed " helios=" heliosPassed " lamprey=" lampreyPassed " olympian=" olympianPassed ")`n", "*")
+; ── 6. Stage 25 ScorchMark vs lethal Beam/Laser priority (5,000 cases) ─────
+scorchPrioPassed := 0
+Loop 5000 {
+    totalCases++
+    halfW := 0.2125
+    minC := halfW, maxC := 1.0 - halfW
+    fishX := 0.10 + Rand01() * 0.80
+    barX := Max(minC, Min(maxC, fishX + (Rand01() - 0.5) * 0.20))
+    ; Place one lethal Laser/SunRay + two ScorchMarks that close all safe gaps together.
+    lethalX := 0.25 + Rand01() * 0.50
+    sc1 := Max(0.08, lethalX - 0.30)
+    sc2 := Min(0.92, lethalX + 0.30)
+    hz := [
+        [lethalX - 0.075, lethalX + 0.075, "SunRay"],
+        [sc1 - 0.10, sc1 + 0.10, "ScorchMark"],
+        [sc2 - 0.10, sc2 + 0.10, "ScorchMark"]
+    ]
+    tx := PickSafeBossTargetX(hz, fishX, halfW, barX)
+    Assert(tx >= 0.0 && tx <= 1.0, "S25 scorch-prio OOB tx=" tx)
+    ; If a gap clear of the lethal SunRay exists, clamped bar center MUST avoid the lethal SunRay.
+    barCenter := Max(minC, Min(maxC, tx))
+    lethalDist := Abs(barCenter - lethalX) - 0.075
+    canClearLethal := (lethalX - 0.075 - halfW - BOSS_DODGE_PAD >= minC) || (lethalX + 0.075 + halfW + BOSS_DODGE_PAD <= maxC)
+    if (canClearLethal)
+        Assert(lethalDist >= halfW - 0.002, "S25 failed to dodge lethal SunRay over ScorchMark! lethalX=" lethalX " tx=" tx " dist=" lethalDist)
+    scorchPrioPassed++
+}
+
+FileAppend("Terminus sims passed: total=" totalCases " (kraken=" krakenPassed " charybdis=" charybdisPassed " helios=" heliosPassed " lamprey=" lampreyPassed " olympian=" olympianPassed " s25_scorch=" scorchPrioPassed ")`n", "*")
 ExitApp(0)
 )' . "`n" . bossSlice . "`n" . charybdisFn . "`n" . krakenFn
 
