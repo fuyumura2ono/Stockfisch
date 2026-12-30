@@ -1193,12 +1193,11 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Added Two-Way Discord Bot Remote Control (!status, !ss screenshot, !rod, !nomem, !passive, !totem, !inv, !start/stop/reload) with User ID lock.",
-        "Rebuilt No-Memory Mode with Benz Smith-Predictor controller (10ms tick), full ultrawide scale support, brown/maroon bar tracking, and slash-proof fish cap detection.",
-        "Upgraded Background Mode with Match Monitor resolution, one-shot auto-launch for StockFisch + Fisch, and session-isolated Roblox attachment.",
-        "Added Night Vision (external gamma boost with auto-restore), Export Inventory to Downloads, and Mutated Relics toggle for Altar & Sovereign.",
-        "Added boat-driving focus return (clicking StockFisch tabs/switches returns focus + WASD to Roblox) and safe GUI focus guard (stops typing into boxes/hotkeys).",
-        "Fixed Passive Mode stray inventory clicks, single-instance focus targeting, and queued !rod / !nomem switches mid-catch."
+        "Verified Full Terminus 25/25 Clear (Halibut Harpoon & Auto-Terminus): bidirectional Stage 14/25 Kraken recovery, Stage 17 Charybdis safe dip, Stage 19/20 arrow-preserving dodges, Stage 22 Lamprey projectile ETA + reachability physics (by @prokiy), and Stage 25 Olympian Devil multi-hit reduction, early lightning detection, ScorchMark de-prioritization, and UI stage auto-resync.",
+        "Replaced Windows Child Sessions with ViGEmBus Virtual Xbox 360 Controller Background Mode (Windows Home & Pro): fishes behind Chrome/Discord with zero DLLs, auto-plugs on F1 start, auto-unplugs on stop, 1-click official driver installer, and 250ms unfocused Roblox wake-up.",
+        "Added opt-out Anonymous Usage Stats (Settings -> Anonymous Stats) powering the live Total Users / Online Now tracker card on GitHub (random ID + version only, zero IP/Roblox data).",
+        "Fixed enchanted rod hotbar equip detection (never wraps to Magic Mirror/Whistles), hard non-rod cast safety gate, and minimized StockFisch staying minimized across casts.",
+        "Added 42,441-case offline Terminus boss simulation suite (tests/test_terminus_bosses.ahk) covering Stages 14, 17, 19, 20, 22, 24, and 25."
     ]
 
     y := 126

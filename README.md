@@ -41,11 +41,11 @@
 | **Background Mode (Virtual Controller)** | Fishes behind Chrome/Discord on **Windows Home & Pro** via a zero-DLL ViGEmBus virtual Xbox 360 controller — auto-plugs on `F1` start, auto-unplugs on stop, and keeps your real mouse and keyboard 100% free (just don't minimize Roblox). |
 | **No-Memory Mode (Toggleable)** | 1-click **No-Mem** switch closes all Roblox handles and fishes via pure GDI screen vision + Benz Smith-Predictor controller (`10ms` tick, ultrawide-safe, slash-proof) with **Random Cast**, **Speed Mode**, **Scan View** overlay, and memory-feature lockout. |
 | **Discord Bot Remote Control** | Control StockFisch from your phone via a private Discord channel (`!status`, `!ss` live screenshot, `!rod <name>`, `!nomem on\|off`, `!passive on\|off`, `!totem`, `!inv`, `!start`/`!stop`/`!reload`), locked to your Discord User ID. |
-| **Modes & QOL** | **Passive Mode** (manual cast, auto-reel), **Compact Mode**, **Streamproof** (hide from OBS/Discord/screenshots), **Night Vision** (external gamma boost), **Boat-Driving Focus Return** (edit settings without stopping WASD), and **Inventory Exporter** (`Downloads\StockFisch_Inventory.txt`). |
+| **Modes & QOL** | **Passive Mode** (manual cast, auto-reel), **Compact Mode**, **Streamproof** (hide from OBS/Discord/screenshots), **Night Vision** (external gamma boost), **Anonymous Usage Stats** (opt-out), and **Inventory Exporter** (`Downloads\StockFisch_Inventory.txt`). |
 | **Auto Egg Opener** | Batch-opens Kraken, Megalodon, Orca, and Whale eggs automatically and tallies every reward (`Truffle Worm x45`, etc.) live and to `egg_rewards.log`. |
 | **Hunt Tracker & Treasure Maps** | Live **Hunts** popup sorted nearest-first with **Track** (pin) & **Auto** modes, custom **Waypoints**, and automatic cyan **Treasure Map** chest arrows that stay pinned until within `10m`. |
 | **Boss & Hunt Quirks** | Automatic hazard dodging and special meter handling for hunt fish and Terminus bosses (Bloop, Wyvern, Charybdis, Tidecrasher Archon, Helios, Skolopendra, and more) while ignoring friendly boosts like Masterline's Heaven's Ray. |
-| **Auto Terminus (Beta)** | Equips Terminus and retries failed runs automatically across both standard reel and Tranquility rhythm stages. |
+| **Auto Terminus (25/25 Verified)** | Full 25-stage Terminus clear verified live (including Stage 22 Legionnaire Lamprey & Stage 25 Olympian Devil) with automatic retries, UI stage auto-resync, and Tranquility rhythm support. |
 | **Auto Harpoon (MK2)** | Roaming fish auto-aim, shoot, and pull with name & rarity filter, HUD click-guard, crosshair red-pixel gate, and optional **AFK Swim (W/Q/E)**. |
 | **Altar Enchant & Multi-Totem** | Auto-enchants at Keepers Altar (with Clean vs. Mutated Relics toggle) and rotates up to 2 hotbar totems automatically. |
 | **Discord Webhooks** | Session summaries, **Report on Stop**, **Disconnect Alert**, **Rare Catch Filter** (`Mythical+` / `Exotic+` / `Secret+` / `Limited/Event`), **Low Oxygen (`<25%`)** phone notification alerts, and **Quest Progress** checklists. |
@@ -189,6 +189,6 @@ StockFisch/
 
 **StockFisch** is a modified fork of **[OpenMacro XTernal](https://github.com/termx3/OpenMacro-XTernal)** by [@anorexc](https://github.com/anorexc) and [@Invermatic1](https://github.com/Invermatic1).
 
-No-Memory Pixel Vision and Streamproof concepts are adapted from **[Benz-Fisch-Macro](https://github.com/benza505/Benz-Fisch-Macro)** (GPL-3.0). Background Mode uses the **[ViGEmBus](https://github.com/nefarius/ViGEmBus)** kernel IOCTL protocol by Nefarius Software Solutions e.U. (MIT).
+No-Memory Pixel Vision and Streamproof concepts are adapted from **[Benz-Fisch-Macro](https://github.com/benza505/Benz-Fisch-Macro)** (GPL-3.0). Background Mode uses the **[ViGEmBus](https://github.com/nefarius/ViGEmBus)** kernel IOCTL protocol by Nefarius Software Solutions e.U. (MIT). Terminus Kraken & Lamprey dodge improvements contributed by **[@prokiy](https://github.com/prokiy)** (PR #3).
 
-Licensed under **AGPL-3.0-only** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+Licensed under **AGPL-3.0-only** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). If StockFisch helped you, drop a ⭐ on GitHub!
