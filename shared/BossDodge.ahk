@@ -268,7 +268,23 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "", goal := "") {
         }
         if (isStage22)
             return ResolveLampreyDodge(hazards, fishX, barHalfW, barPos, goal, now)
-        return PickSafeBossTargetX(hazards, fishX, barHalfW, barPos, goal)
+        target := PickSafeBossTargetX(hazards, fishX, barHalfW, barPos, goal)
+        if (isStage25 && IsTerminusAutoSpamEnabled()) {
+            static lastS25Log := 0
+            if (now - lastS25Log >= 100) {
+                lastS25Log := now
+                hzDesc := ""
+                for h in hazards {
+                    tag := (h.Length >= 3) ? SubStr(h[3], 1, 4) : "Hz"
+                    etaStr := (h.Length >= 6) ? ("@" Round(h[6])) : ""
+                    hzDesc .= (hzDesc != "" ? ";" : "") tag "[" Round(h[1], 2) "," Round(h[2], 2) etaStr "]"
+                }
+                AppendTerminusDeepLog("t=" (now - Macro.fishingStartedAt) " s25 bar=" (barPos != "" ? Round(barPos, 3) : "?")
+                    " fish=" Round(fishX, 3) " target=" Round(target, 3) " barW=" Round(barHalfW * 2.0, 3)
+                    " prog=" Round(prog != "" ? prog + 0.0 : 0.0, 1) " hz=" hzDesc, true)
+            }
+        }
+        return target
     } catch {
         return fishX
     }
@@ -330,8 +346,8 @@ CollectBarAndLaserHazards(ctx, hazards) {
         }
         if (nm = "Frame" && IsTerminusModeRuntimeEnabled() && ReadGuiObjectVisible(ch)) {
             p := ReadFramePosition(ch), s := ReadFrameSize(ch)
-            if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && p.X > 0.02 && p.X < 0.98 && s.X > 0.02 && s.X < 0.25)
-                hazards.Push([p.X - Max(0.09, s.X / 2.0 + 0.03), p.X + Max(0.09, s.X / 2.0 + 0.03)])
+            if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && p.X > 0.02 && p.X < 0.98 && s.X > 0.003 && s.X < 0.25)
+                hazards.Push([p.X - Max(0.09, s.X / 2.0 + 0.03), p.X + Max(0.09, s.X / 2.0 + 0.03), "Frame"])
             continue
         }
         if (IsStandardBarChildName(nm) || !ReadGuiObjectVisible(ch))
@@ -610,6 +626,28 @@ PickSafeBossTargetX(hazards, fishX, barHalfW, barPos := "", goal := "") {
     if (IsObject(goal))
         return PickTerminusCatchTarget(safeIntervals, goal, fishX, barHalfW, barPos)
 
+    if (safeIntervals.Length = 0) {
+        ; If ScorchMarks closed every safe gap alongside live beams/lasers/projectiles,
+        ; drop ScorchMarks first so we always dodge lethal attacks over scorch ticks.
+        hasScorch := false, hasLethal := false
+        for h in hazards {
+            if (h.Length >= 3 && h[3] = "ScorchMark")
+                hasScorch := true
+            else
+                hasLethal := true
+        }
+        if (hasScorch && hasLethal) {
+            lethalSafe := [[minC, maxC]]
+            for h in hazards {
+                if (h.Length >= 3 && h[3] = "ScorchMark")
+                    continue
+                lethalSafe := SubtractForbiddenInterval(lethalSafe, h[1] - pad, h[2] + pad)
+            }
+            if (lethalSafe.Length > 0)
+                safeIntervals := lethalSafe
+        }
+    }
+
     if (safeIntervals.Length = 0)
         return BestFallbackPointOutsideHazards(hazards, minC, maxC, clampedFish, barHalfW, barPos)
 
@@ -869,7 +907,7 @@ BestFallbackPointOutsideHazards(hazards, minC, maxC, fishX, barHalfW := 0.15, ba
             if (dist < minClearance)
                 minClearance := dist
             if (dist < barHalfW)
-                hitCount += 1
+                hitCount += (h.Length >= 3 && h[3] = "ScorchMark") ? 0.25 : 1.0
         }
         barPen := hasBar ? (Abs(c - barPos) * 0.20) : 0.0
         score := -(hitCount * 1.0) + minClearance - (Abs(c - fishX) * BOSS_FALLBACK_FISH_TIEBREAK) - barPen
