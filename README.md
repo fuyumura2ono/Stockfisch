@@ -45,7 +45,7 @@
 | **Auto Egg Opener** | Batch-opens Kraken, Megalodon, Orca, and Whale eggs automatically and tallies every reward (`Truffle Worm x45`, etc.) live and to `egg_rewards.log`. |
 | **Hunt Tracker & Treasure Maps** | Live **Hunts** popup sorted nearest-first with **Track** (pin) & **Auto** modes, custom **Waypoints**, and automatic cyan **Treasure Map** chest arrows that stay pinned until within `10m`. |
 | **Boss & Hunt Quirks** | Automatic hazard dodging and special meter handling for hunt fish and Terminus bosses (Bloop, Wyvern, Charybdis, Tidecrasher Archon, Helios, Skolopendra, and more) while ignoring friendly boosts like Masterline's Heaven's Ray. |
-| **Auto Terminus (25/25 Verified)** | Full 25-stage Terminus clear verified live (including Stage 22 Legionnaire Lamprey & Stage 25 Olympian Devil) with automatic retries, UI stage auto-resync, and Tranquility rhythm support. |
+| **Auto Terminus (25/25 Verified)** | Full 25-stage Terminus clear verified live on both Halibut Harpoon and **Black Fairy (`5m 24s` first-try in Background Mode)** with automatic retries, UI stage auto-resync, Recommended Setup popup, and Terminus Fail/Clear Discord alerts. |
 | **Auto Harpoon (MK2)** | Roaming fish auto-aim, shoot, and pull with name & rarity filter, HUD click-guard, crosshair red-pixel gate, and optional **AFK Swim (W/Q/E)**. |
 | **Altar Enchant & Multi-Totem** | Auto-enchants at Keepers Altar (with Clean vs. Mutated Relics toggle) and rotates up to 2 hotbar totems automatically. |
 | **Discord Webhooks** | Session summaries, **Report on Stop**, **Disconnect Alert**, **Rare Catch Filter** (`Mythical+` / `Exotic+` / `Secret+` / `Limited/Event`), **Low Oxygen (`<25%`)** phone notification alerts, and **Quest Progress** checklists. |
@@ -67,7 +67,7 @@ Specialized controllers run automatically based on your equipped rod — no manu
 | **Rod of the Nevermoor** | Catches falling icicles and prioritizes massive icicles. |
 | **Santa's Wishkeeper** | Catches falling gift drops (`juiceDrop`) during the reel minigame. |
 | **Halibut Harpoon** | Tracks falling targets during reeling, plus fast Harpoon Auto-Pull (Standard & Crystal Crasher) and Spear Auto-Stab. |
-| **Black Fairy** | Automatic Shift timing across all skins (plus pixel soul-bar mode in No-Memory Mode). |
+| **Black Fairy** | Automatic Shift / Xbox **`X`** timing across all skins in both Normal and ViGEm Background Mode (plus pixel soul-bar mode in No-Memory Mode). |
 | **Splitbranch Twig** | Fish name priority list in **More** (falls back to random if neither matches). |
 
 ---

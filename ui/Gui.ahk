@@ -1202,11 +1202,11 @@ BuildChangelogTab(mg, pal, MainTab) {
     MaterialCard(mg, 12, 94, 480, 384, "Version " FULL_VER "  |  Dec 2026", pal)
 
     changelog := [
-        "Verified Full Terminus 25/25 Clear (Halibut Harpoon & Auto-Terminus): bidirectional Stage 14/25 Kraken recovery, Stage 17 Charybdis safe dip, Stage 19/20 arrow-preserving dodges, Stage 22 Lamprey projectile ETA + reachability physics (by @prokiy), and Stage 25 Olympian Devil multi-hit reduction, early lightning detection, ScorchMark de-prioritization, and UI stage auto-resync.",
-        "Replaced Windows Child Sessions with ViGEmBus Virtual Xbox 360 Controller Background Mode (Windows Home & Pro): fishes behind Chrome/Discord with zero DLLs, auto-plugs on F1 start, auto-unplugs on stop, 1-click official driver installer, and 250ms unfocused Roblox wake-up.",
-        "Added opt-out Anonymous Usage Stats (Settings -> Anonymous Stats) powering the live Total Users / Online Now tracker card on GitHub (random ID + version only, zero IP/Roblox data).",
-        "Fixed enchanted rod hotbar equip detection (never wraps to Magic Mirror/Whistles), hard non-rod cast safety gate, and minimized StockFisch staying minimized across casts.",
-        "Added 42,441-case offline Terminus boss simulation suite (tests/test_terminus_bosses.ahk) covering Stages 14, 17, 19, 20, 22, 24, and 25."
+        "Added Black Fairy ViGEm Background Mode support (polls unfocused Roblox, recognizes console skillcheck prompts, and hits Xbox X) — verified 5m 24s first-try Terminus 25/25 clear in Background Mode!",
+        "Added Terminus Fail / Clear Discord webhook alerts (Webhook -> Alerts) reporting exact stage, boss name, run #, peak progress %, and rod on fail or 25/25 clear.",
+        "Added Recommended Terminus Setup button under More -> Boss & Terminus Modes (by @prokiy, PR #5).",
+        "Added 950ms blinking-laser warning latch for Stage 23/25 (dropped laser hit rate from 100% to 5.66% across 200k sims) and filtered bogus off-screen Whirlpool bounds.",
+        "Updated StockFisch Discord server invite link in README and Credits tab (Fixes #4)."
     ]
 
     y := 126
