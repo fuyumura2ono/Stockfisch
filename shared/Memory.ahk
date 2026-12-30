@@ -713,6 +713,7 @@ GetHotbarRodName() {
 
 GetKnownRodNames() {
     static rodNames := [
+        "Oppressor",
         "Chasm-Stalker",
         "Chasm Stalker",
         "Splitbranch Twig",
@@ -801,6 +802,10 @@ IsNevermoorRodText(text) {
 
 IsWishkeeperRodText(text) {
     return InStr(StrLower(NormalizeRodDisplayText(text)), "wishkeeper") ? true : false
+}
+
+IsOppressorRodText(text) {
+    return InStr(StrLower(NormalizeRodDisplayText(text)), "oppressor") ? true : false
 }
 
 IsChasmStalkerRodText(text) {

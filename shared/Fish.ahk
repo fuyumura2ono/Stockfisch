@@ -451,6 +451,8 @@ CreateControllerForRod(rodName) {
         return NevermoorController()
     if (IsWishkeeperRodText(rodName))
         return WishkeeperController()
+    if (IsOppressorRodText(rodName))
+        return OppressorController()
     return FishingController()
 }
 
@@ -2227,6 +2229,7 @@ class FishingController {
         switch targetInfo.mode {
             case "NEVERMOOR":  g_LiveModeNote := "Nevermoor: Icicle"
             case "WISHKEEPER": g_LiveModeNote := "Wishkeeper: Gift"
+            case "OPPRESSOR":  g_LiveModeNote := "Oppressor: Parry"
             case "HALIBUT":    g_LiveModeNote := "Halibut: Target"
             case "DODGE":      g_LiveModeNote := "Dodge"
             case "BLOOP":      g_LiveModeNote := "Bloop"
@@ -2303,6 +2306,8 @@ class FishingController {
             dropX := GetWishkeeperDropX(ctx)
             halTarget := ResolveHalibutTargetX(rawFishPos, dropX, ctx, this)
             mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "WISHKEEPER" : "NORM"
+        } else if (this.__Class = "OppressorController") {
+            return this.ResolveOppressorStep(ctx, rawFishPos, playerbarPos)
         } else if (this.__Class = "FishingController") {
             halTarget := ResolveHalibutFallbackTarget(this, ctx, rawFishPos)
             mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "HALIBUT" : "NORM"
@@ -3467,6 +3472,271 @@ class WishkeeperController extends FishingController {
 
         dropX := GetWishkeeperDropX(ctx)
         return ResolveHalibutTargetX(fishX, dropX, ctx, this)
+    }
+}
+
+CreateOppressorState() {
+    return {
+        targetAddr: 0,
+        targetKind: "",
+        targetX: "",
+        targetLostAt: 0,
+        minProjCY: "",
+        prevProjCY: "",
+        prevAt: 0,
+        vy: 0.0,
+        parriedAddr: 0,
+        lastParryAt: 0
+    }
+}
+
+ResetOppressorTrackingState(st, clearParried := true) {
+    st.targetAddr := 0
+    st.targetKind := ""
+    st.targetX := ""
+    st.targetLostAt := 0
+    st.minProjCY := ""
+    st.prevProjCY := ""
+    st.prevAt := 0
+    st.vy := 0.0
+    if (clearParried)
+        st.parriedAddr := 0
+}
+
+ReadOppressorObservation(ctx, cache := 0) {
+    if (!ctx || !ctx.bar)
+        return 0
+
+    frame := 0
+    if (IsObject(cache) && cache.bar = ctx.bar && IsCachedAddrValid(cache.frame, "Frame")) {
+        frame := cache.frame
+    } else {
+        frame := FindChildByName(ctx.bar, "Frame")
+        if (IsObject(cache)) {
+            cache.bar := ctx.bar
+            cache.frame := frame
+        }
+    }
+    if (!frame || !ReadGuiObjectVisible(frame))
+        return 0
+
+    proj := 0, marker := 0, landing := 0, landingRim := 0, hasMiss := false
+    for ch in ReadChildren(frame) {
+        nm := ReadInstanceName(ch)
+        if (nm = "Projectile") {
+            if (!proj && ReadGuiObjectVisible(ch))
+                proj := ch
+        } else if (nm = "Marker") {
+            if (!marker && ReadGuiObjectVisible(ch))
+                marker := ch
+        } else if (nm = "LandingShadow") {
+            if (!landing && ReadGuiObjectVisible(ch))
+                landing := ch
+        } else if (nm = "LandingRim") {
+            if (!landingRim && ReadGuiObjectVisible(ch))
+                landingRim := ch
+        } else if (nm = "MissText" || nm = "Crack") {
+            if (ReadGuiObjectVisible(ch))
+                hasMiss := true
+        }
+    }
+    if (!proj)
+        return 0
+    if (!landing)
+        landing := landingRim
+
+    projB := ReadGuiBounds(proj)
+    barB := ReadGuiBounds(ctx.bar)
+    if (!projB || !barB || barB.h <= 2)
+        return 0
+
+    projH := (projB.h > 10) ? projB.h : (barB.h * 6.5)
+    markerX := "", markerW := ""
+    if (marker) {
+        mp := ReadFramePosition(marker)
+        ms := ReadFrameSize(marker)
+        if (IsReasonableGuiScale(mp.X))
+            markerX := mp.X
+        if (IsReasonableGuiScale(ms.X))
+            markerW := ms.X
+    }
+    landingX := ""
+    if (landing) {
+        lp := ReadFramePosition(landing)
+        if (IsReasonableGuiScale(lp.X))
+            landingX := lp.X
+    }
+
+    return {
+        projAddr: proj,
+        projCY: projB.y + (projB.h * 0.5),
+        projH: projH,
+        barCY: barB.y + (barB.h * 0.5),
+        markerAddr: marker,
+        markerX: markerX,
+        markerW: markerW,
+        landingAddr: landing,
+        landingX: landingX,
+        hasMiss: hasMiss
+    }
+}
+
+; Pure Oppressor parry state machine (hit 1 Marker + bounce LandingShadow/LandingRim).
+; Steers playerbar onto landing X while preserving fish coverage when possible, and
+; triggers Shift (PC) / Xbox X (ViGEm) once the falling projectile enters the parry window.
+EvaluateOppressorParry(st, obs, fishX, barX, barW, now) {
+    static TARGET_GRACE_MS := 300
+    static PARRY_COOLDOWN_MS := 250
+    static EARLY_MARKER_W := 0.135
+    static PARRY_REL_Y := 0.95
+    static PARRY_ETA_MS := 105.0
+    static PARRY_ETA_MAX_REL_Y := 1.35
+    static PARRY_MIN_REL_Y := -0.35
+
+    if (!IsObject(obs) || !obs.projAddr || obs.hasMiss) {
+        ResetOppressorTrackingState(st, !(IsObject(obs) && obs.hasMiss))
+        return { targetX: fishX, mode: "NORM", shouldParry: false, isDodging: false }
+    }
+
+    curAddr := 0, curKind := "", curX := "", seenLive := false
+    if (obs.markerAddr && obs.markerX != "" && IsReasonableGuiScale(obs.markerX)) {
+        curAddr := obs.markerAddr
+        curKind := "MARKER"
+        curX := obs.markerX
+        seenLive := true
+    } else if (obs.landingAddr && obs.landingX != "" && IsReasonableGuiScale(obs.landingX)) {
+        curAddr := obs.landingAddr
+        curKind := "LANDING"
+        curX := obs.landingX
+        seenLive := true
+    } else if (st.targetAddr && st.targetAddr != st.parriedAddr
+        && st.targetX != "" && (now - st.targetLostAt) <= TARGET_GRACE_MS) {
+        curAddr := st.targetAddr
+        curKind := st.targetKind
+        curX := st.targetX
+    } else {
+        return { targetX: fishX, mode: "NORM", shouldParry: false, isDodging: false }
+    }
+
+    if (seenLive) {
+        st.targetLostAt := now
+        if (curAddr != st.targetAddr) {
+            st.targetAddr := curAddr
+            st.targetKind := curKind
+            st.targetX := curX
+            st.minProjCY := obs.projCY
+            st.prevProjCY := obs.projCY
+            st.prevAt := now
+            st.vy := 0.0
+        } else {
+            st.targetX := curX
+        }
+    }
+
+    if (curAddr = st.parriedAddr)
+        return { targetX: fishX, mode: "NORM", shouldParry: false, isDodging: false }
+
+    projH := (obs.projH > 10) ? obs.projH : 269.0
+    relY := (obs.barCY - obs.projCY) / projH
+
+    if (st.minProjCY = "" || obs.projCY < st.minProjCY)
+        st.minProjCY := obs.projCY
+
+    dt := now - st.prevAt
+    if (st.prevProjCY != "" && dt >= 8 && dt <= 250) {
+        dy := obs.projCY - st.prevProjCY
+        if (Abs(dy) >= 1.5) {
+            instVy := dy / dt
+            st.vy := (st.vy = 0.0) ? instVy : (0.65 * instVy + 0.35 * st.vy)
+            st.prevProjCY := obs.projCY
+            st.prevAt := now
+        }
+    } else if (dt > 250) {
+        st.prevProjCY := obs.projCY
+        st.prevAt := now
+        st.vy := 0.0
+    }
+
+    dropFromApex := obs.projCY - st.minProjCY
+    isDescending := (st.vy > 0.15) && (dropFromApex >= Max(28.0, projH * 0.12))
+
+    halfW := (barW != "" && IsReasonableGuiScale(barW) && barW > 0.04 && barW < 0.90) ? (barW / 2.0) : 0.15
+    steerX := fishX
+    mode := "NORM"
+    isDodging := false
+
+    earlyWindup := (curKind = "MARKER" && obs.markerW != "" && obs.markerW > EARLY_MARKER_W && !isDescending && relY > 1.7)
+    if (earlyWindup) {
+        ; Still early in hover: keep fish covered; only slide over if both fish and marker fit.
+        dualMargin := Max(0.0, halfW - Max(0.035, halfW * 0.25))
+        if (fishX != "" && Abs(curX - fishX) <= dualMargin * 2.0) {
+            lo := Max(halfW, curX - dualMargin)
+            hi := Min(1.0 - halfW, curX + dualMargin)
+            if (lo <= hi) {
+                steerX := Max(lo, Min(hi, fishX))
+                mode := (Abs(steerX - fishX) > 0.001) ? "OPPRESSOR" : "NORM"
+                isDodging := (mode = "OPPRESSOR")
+            }
+        }
+    } else {
+        ; Commit to landing X (tighten centering as projectile dives into the bar).
+        tight := (isDescending && relY <= 1.5)
+        slack := tight ? Max(0.0, halfW - Max(0.045, halfW * 0.55)) : Max(0.0, halfW - Max(0.035, halfW * 0.28))
+        lo := Max(halfW, curX - slack)
+        hi := Min(1.0 - halfW, curX + slack)
+        if (lo > hi) {
+            steerX := Max(halfW, Min(1.0 - halfW, curX))
+        } else if (fishX != "" && IsReasonableGuiScale(fishX)) {
+            steerX := Max(lo, Min(hi, fishX))
+        } else {
+            steerX := (lo + hi) * 0.5
+        }
+        mode := "OPPRESSOR"
+        isDodging := true
+    }
+
+    shouldParry := false
+    canFire := (now - st.lastParryAt) >= PARRY_COOLDOWN_MS
+    if (canFire && isDescending && relY >= PARRY_MIN_REL_Y) {
+        etaMs := (st.vy > 0.15) ? ((obs.barCY - obs.projCY) / st.vy) : 9999.0
+        inWindow := (relY <= PARRY_REL_Y) || (etaMs <= PARRY_ETA_MS && relY <= PARRY_ETA_MAX_REL_Y)
+        if (inWindow) {
+            coverTol := (relY <= 0.45) ? (halfW + 0.04) : (halfW + 0.015)
+            if (barX != "" && IsReasonableGuiScale(barX) && Abs(barX - curX) <= coverTol) {
+                st.parriedAddr := curAddr
+                st.lastParryAt := now
+                shouldParry := true
+            }
+        }
+    }
+
+    return { targetX: steerX, mode: mode, shouldParry: shouldParry, isDodging: isDodging }
+}
+
+; Oppressor spawns falling projectiles under reel > bar > Frame with Marker (hit 1)
+; and LandingShadow/LandingRim (bounce). Move bar over landing X and tap Shift / Xbox X.
+class OppressorController extends FishingController {
+    __New(button := "LButton") {
+        super.__New(button)
+        this.oppressorState := CreateOppressorState()
+        this.oppressorCache := { bar: 0, frame: 0 }
+    }
+
+    Reset() {
+        super.Reset()
+        this.oppressorState := CreateOppressorState()
+        this.oppressorCache := { bar: 0, frame: 0 }
+    }
+
+    ResolveOppressorStep(ctx, rawFishPos, playerbarPos) {
+        obs := ReadOppressorObservation(ctx, this.oppressorCache)
+        barW := (ctx && ctx.HasOwnProp("playerSize") && IsObject(ctx.playerSize)) ? ctx.playerSize.X : 0.30
+        res := EvaluateOppressorParry(this.oppressorState, obs, rawFishPos, playerbarPos, barW, A_TickCount)
+        if (res.shouldParry)
+            SendBlackFairyShift()
+        if (res.isDodging)
+            return { pos: res.targetX, mode: res.mode, isDodging: true, ignoreFishVelocity: true }
+        return { pos: res.targetX, mode: res.mode, isDodging: false }
     }
 }
 
