@@ -1,0 +1,264 @@
+#Requires AutoHotkey v2.0
+#Warn All, Off
+OnError((err, mode) => (FileAppend("ERROR: " err.Message " @ line " err.Line "`n", "*"), ExitApp(1)))
+
+; Offline Terminus boss simulation harness (Stages 14, 17, 20, 22, 25).
+; Extracts and exercises real production functions from shared/BossDodge.ahk
+; and shared/Fish.ahk across 15,000+ randomized and edge-case lane scenarios.
+
+bossSrc := FileRead(A_ScriptDir "\..\shared\BossDodge.ahk", "UTF-8")
+fishSrc := FileRead(A_ScriptDir "\..\shared\Fish.ahk", "UTF-8")
+
+ExtractFunc(src, sig) {
+    start := InStr(src, sig)
+    if (!start)
+        throw Error("Function not found: " sig)
+    brace := InStr(src, "{", , start)
+    depth := 0
+    pos := brace
+    len := StrLen(src)
+    while (pos <= len) {
+        ch := SubStr(src, pos, 1)
+        if (ch = "{")
+            depth++
+        else if (ch = "}") {
+            depth--
+            if (depth = 0)
+                return SubStr(src, start, pos - start + 1)
+        }
+        pos++
+    }
+    throw Error("Unclosed function: " sig)
+}
+
+bossPickStart := InStr(bossSrc, "LampreyAttackSpan(track, id,")
+if (!bossPickStart)
+    throw Error("LampreyAttackSpan not found")
+bossSlice := SubStr(bossSrc, bossPickStart)
+bossSlice := StrReplace(bossSlice, "A_TickCount", "simTick")
+
+charybdisFn := ExtractFunc(fishSrc, "PickCharybdisDipTargetX(controller, ctx,")
+krakenFn := StrReplace(ExtractFunc(fishSrc, "RecoverStage14Kraken(controller, ctx,"), "A_TickCount", "simTick")
+
+harness := '
+(`
+#Requires AutoHotkey v2.0
+#Warn All, Off
+OnError((err, mode) => (FileAppend("SIM FAIL: " err.Message " @ line " err.Line "`n", "*"), ExitApp(1)))
+
+global BOSS_DODGE_PAD := 0.015
+global BOSS_ESCAPE_OVERSHOOT := 0.12
+global Macro := { phase: "TERMINUS", fishingStartedAt: 0, progressPercent: 50.0, isHolding: false }
+global g_TerminusAuto := { stageIdx: 14, lateStage: 0 }
+global simTick := 1000, simCueVis := false, simHoldCount := 0, simRelCount := 0
+global simHoldState := false, simWp := 0, simLogs := 0
+
+IsReasonableGuiScale(v) => (v != "" && IsNumber(v) && v >= -10 && v <= 10)
+IsTerminusAutoSpamEnabled() => true
+ReadGuiBounds(x) => x
+ReelChild(ctx, a, b) => (b = "KrakenTentacleCue" && simCueVis) ? 1 : 0
+ReadGuiObjectVisible(x) => simCueVis
+GetActiveWhirlpoolBounds(ctx) => simWp
+AppendTerminusDeepLog(msg, force := false) {
+    global simLogs
+    simLogs++
+}
+HoldMouse() {
+    global simHoldCount, simHoldState, Macro
+    simHoldCount++
+    simHoldState := true
+    Macro.isHolding := true
+}
+ReleaseMouse(force := false) {
+    global simRelCount, simHoldState, Macro
+    simRelCount++
+    simHoldState := false
+    Macro.isHolding := false
+}
+
+Assert(cond, msg) {
+    if (!cond) {
+        FileAppend("ASSERT FAILED: " msg "`n", "*")
+        ExitApp(1)
+    }
+}
+
+; Deterministic LCG for reproducible sweeps.
+global rngState := 133742069
+Rand01() {
+    global rngState
+    rngState := Mod(rngState * 1664525 + 1013904223, 4294967296)
+    return rngState / 4294967296.0
+}
+
+totalCases := 0
+
+; ── 1. Stage 14 & Stage 25 Kraken bidirectional fling recovery (240 traces) ──
+krakenPassed := 0
+for stageNum in [14, 25] {
+    g_TerminusAuto.stageIdx := stageNum
+    for dir in [-1, 1] {
+        for lockMs in [0, 700, 950, 1400, 1900] {
+            for barW in [0.25, 0.35, 0.425] {
+                for startFish in [0.20, 0.45, 0.55, 0.80] {
+                    totalCases++
+                    halfW := barW / 2.0
+                    fishX := (dir = 1) ? Min(0.45, startFish) : Max(0.55, startFish)
+                    barX := (dir = 1) ? (1.0 - halfW) : halfW
+                    prevBarX := barX - dir * 0.03
+                    ctrl := { button: "LButton", IsInverted: (*) => false, lastMotionAt: 969, lastPlayerbarPos: prevBarX }
+                    ctx := { playerSize: { X: barW } }
+                    simTick := 1000
+                    simCueVis := true
+                    simHoldState := false
+                    unlockedAt := 1000 + lockMs
+                    vel := 0.0
+                    recovered := false
+                    sawPulse := false
+                    Loop 140 {
+                        simTick += 31
+                        if (simTick > 1000 + 820)
+                            simCueVis := false
+                        active := RecoverStage14Kraken(ctrl, ctx, barX, fishX)
+                        ctrl.lastPlayerbarPos := barX
+                        ctrl.lastMotionAt := simTick
+                        if (ctrl.HasOwnProp("krakenRecovery") && IsObject(ctrl.krakenRecovery) && ctrl.krakenRecovery.pulseEnd)
+                            sawPulse := true
+                        if (!active) {
+                            recovered := true
+                            break
+                        }
+                        if (simTick >= unlockedAt) {
+                            acc := simHoldState ? 0.0011 : -0.0011
+                            vel := Max(-0.020, Min(0.020, vel + acc))
+                            barX := Max(halfW, Min(1.0 - halfW, barX + vel))
+                            if (barX = halfW || barX = 1.0 - halfW)
+                                vel := 0.0
+                        }
+                    }
+                    Assert(recovered, "Kraken stage=" stageNum " dir=" dir " lockMs=" lockMs " barW=" barW " failed to recover; bar=" barX " fish=" fishX)
+                    if (lockMs >= 950)
+                        Assert(sawPulse, "Kraken stage=" stageNum " dir=" dir " lockMs=" lockMs " never pulsed unstick")
+                    krakenPassed++
+                }
+            }
+        }
+    }
+}
+
+; ── 2. Stage 17 Veiled Charybdis dip target (2,700 combos) ───────────────────
+charybdisPassed := 0
+for barW in [0.10, 0.21, 0.30, 0.425] {
+    halfW := barW / 2.0
+    minC := halfW, maxC := 1.0 - halfW
+    ctx := { bar: 1, playerbar: 1, playerSize: { X: barW } }
+    Loop 25 {
+        fishX := 0.05 + (A_Index - 1) * 0.0375
+        Loop 27 {
+            wpX := 0.05 + (A_Index - 1) * 0.0346
+            totalCases++
+            simWp := { left: wpX - 0.075, right: wpX + 0.075, center: wpX, half: 0.075 }
+            ctrl := { charybdisDipSide: 0 }
+            tx := PickCharybdisDipTargetX(ctrl, ctx, fishX)
+            Assert(tx != "" && tx >= 0.0 && tx <= 1.0, "Charybdis OOB tx=" tx)
+            leftHitsFish := Abs(minC - fishX) <= (halfW + 0.02)
+            rightHitsFish := Abs(maxC - fishX) <= (halfW + 0.02)
+            if (leftHitsFish && !rightHitsFish)
+                Assert(tx > 0.5, "Charybdis parked on fish-left! barW=" barW " fish=" fishX " wp=" wpX " tx=" tx)
+            if (rightHitsFish && !leftHitsFish)
+                Assert(tx < 0.5, "Charybdis parked on fish-right! barW=" barW " fish=" fishX " wp=" wpX " tx=" tx)
+            charybdisPassed++
+        }
+    }
+}
+
+; ── 3. Stage 20 Helios Sunray beam vs scorch priority (2,500 combos) ────────
+heliosPassed := 0
+g_TerminusAuto.stageIdx := 20
+Loop 2500 {
+    totalCases++
+    barW := (Mod(A_Index, 3) = 0) ? 0.425 : ((Mod(A_Index, 3) = 1) ? 0.30 : 0.24)
+    halfW := barW / 2.0
+    fishX := 0.08 + Rand01() * 0.84
+    barX := Max(halfW, Min(1.0 - halfW, fishX + (Rand01() - 0.5) * 0.25))
+    beamX := 0.12 + Rand01() * 0.76
+    scorch1 := 0.10 + Rand01() * 0.80
+    scorch2 := 0.10 + Rand01() * 0.80
+    hazards := [
+        [beamX - 0.075, beamX + 0.075, "Spotlight"],
+        [scorch1 - 0.09, scorch1 + 0.09, "ScorchMark"],
+        [scorch2 - 0.09, scorch2 + 0.09, "ScorchMark"]
+    ]
+    goal := { fish: fishX, arrow: "", stage: 20 }
+    tx := PickSafeBossTargetX(hazards, fishX, halfW, barX, goal)
+    Assert(tx != "" && tx >= 0.0 && tx <= 1.0, "Helios OOB tx=" tx)
+    heliosPassed++
+}
+
+; ── 4. Stage 22 Legionnaire Lamprey physics & dodge sweep (10,000 cases) ────
+lampreyPassed := 0
+g_TerminusAuto.stageIdx := 22
+lane := { x: 500, y: 900, w: 1000, h: 40 }
+
+; Verify departing projectiles are discarded cleanly.
+trackDep := { previous: Map(), current: Map(), bar: 1, dodge: 0 }
+simTick := 1000
+sp1 := LampreyAttackSpan(trackDep, 99, 0.50, 0.04, { x: 960, y: 960, w: 80, h: 20 }, lane, simTick)
+trackDep.previous := trackDep.current, trackDep.current := Map()
+simTick := 1031
+sp2 := LampreyAttackSpan(trackDep, 99, 0.50, 0.04, { x: 960, y: 1040, w: 80, h: 20 }, lane, simTick)
+Assert(sp2 = "", "Departing downward projectile was not discarded")
+totalCases++
+
+Loop 10000 {
+    totalCases++
+    barW := (Mod(A_Index, 3) = 0) ? 0.425 : ((Mod(A_Index, 3) = 1) ? 0.30 : 0.25)
+    halfW := barW / 2.0
+    fishX := 0.05 + Rand01() * 0.90
+    barX := Max(halfW, Min(1.0 - halfW, fishX + (Rand01() - 0.5) * 0.20))
+    vel := (Rand01() - 0.5) * 0.032
+    accel := 0.0004 + Rand01() * 0.0008
+    track := { previous: Map(), current: Map(), bar: 1, dodge: 0 }
+    simTick := 5000 + A_Index * 31
+
+    hazards := []
+    nHz := (Mod(A_Index, 5) = 0) ? 2 : 1
+    Loop nHz {
+        hx := 0.08 + Rand01() * 0.84
+        hw := 0.035 + Rand01() * 0.045
+        if (Mod(A_Index + nHz, 2) = 0) {
+            eta := 60 + Rand01() * 240
+            vx := (Rand01() - 0.5) * 0.0008
+            lead := Max(-0.15, Min(0.15, vx * Max(140, Min(300, eta))))
+            hazards.Push([hx + Min(0, lead) - hw, hx + Max(0, lead) + hw, "Projectile", hx - hw, hx + hw, eta, vx])
+        } else {
+            hazards.Push([hx - hw, hx + hw, "Frame"])
+        }
+    }
+
+    goal := { stage: 22, track: track, phase: "clear", fish: fishX, velocity: vel, accel: accel, windowMs: 0, lo: 0, hi: 0, hz: "" }
+    tx := ResolveLampreyDodge(hazards, fishX, halfW, barX, goal, simTick)
+    Assert(tx != "" && tx >= 0.0 && tx <= 1.0, "Lamprey OOB tx=" tx " case=" A_Index)
+    if (goal.phase = "attack") {
+        Assert(tx >= goal.lo - 0.001 && tx <= goal.hi + 0.001, "Lamprey picked unreachable tx=" tx " reach=[" goal.lo "," goal.hi "]")
+        Assert(Abs(tx - fishX) <= halfW * 0.92 + 0.001, "Lamprey left fish during attack tx=" tx " fish=" fishX)
+    }
+    lampreyPassed++
+}
+
+FileAppend("Terminus sims passed: total=" totalCases " (kraken=" krakenPassed " charybdis=" charybdisPassed " helios=" heliosPassed " lamprey=" lampreyPassed ")`n", "*")
+ExitApp(0)
+)' . "`n" . bossSlice . "`n" . charybdisFn . "`n" . krakenFn
+
+tmpPath := A_Temp "\terminus_sim_" A_TickCount ".ahk"
+outPath := A_Temp "\terminus_sim_" A_TickCount ".out"
+FileOpen(tmpPath, "w", "UTF-8-RAW").Write(harness)
+try {
+    code := RunWait('cmd.exe /c ""' A_AhkPath '" /ErrorStdOut "' tmpPath '" > "' outPath '" 2>&1"', , "Hide")
+    if FileExist(outPath)
+        FileAppend(FileRead(outPath, "UTF-8"), "*")
+} finally {
+    try FileDelete(tmpPath)
+    try FileDelete(outPath)
+}
+ExitApp(code)
