@@ -42,6 +42,8 @@ global g_ViGEm := {
     leftTrigger: 0,
     rightTrigger: 0,
     shakeNavSentForCast: 0,
+    lastWakeAt: 0,
+    wasFocused: true,
     tapTimers: Map()
 }
 
@@ -286,6 +288,38 @@ ViGEmTapShake() {
     global XUSB_A
     ; Do NOT toggle XUSB_BACK here (Back enables Roblox's virtual gamepad cursor which swallows reel input).
     return ViGEmTapButton(XUSB_A, 35)
+}
+
+; When the user Alt+Tabs away from Roblox (covering it without minimizing), Windows sends
+; WM_ACTIVATE(WA_INACTIVE)/WM_KILLFOCUS and Roblox pauses XInput polling. Posting activation
+; messages to Roblox's queue re-arms its internal windowFocused flag without stealing real
+; OS foreground focus, mouse, or keyboard from Chrome/Discord.
+ViGEmKeepRobloxAwake() {
+    global g_ViGEm, ROBLOX_INSTANCE
+    hwnd := WinExist("ahk_exe " ROBLOX_INSTANCE)
+    if (!hwnd)
+        return false
+    if (DllCall("user32\IsIconic", "Ptr", hwnd, "Int"))
+        return false
+
+    isFg := (DllCall("user32\GetForegroundWindow", "Ptr") = hwnd)
+    if (isFg) {
+        g_ViGEm.wasFocused := true
+        return true
+    }
+
+    now := A_TickCount
+    lostJustNow := g_ViGEm.wasFocused
+    g_ViGEm.wasFocused := false
+    if (!lostJustNow && (now - g_ViGEm.lastWakeAt) < 1200)
+        return true
+
+    g_ViGEm.lastWakeAt := now
+    ; WM_ACTIVATEAPP (0x1C, TRUE), WM_ACTIVATE (0x06, WA_ACTIVE=1), WM_SETFOCUS (0x07)
+    try DllCall("user32\PostMessageW", "Ptr", hwnd, "UInt", 0x001C, "UPtr", 1, "Ptr", 0)
+    try DllCall("user32\PostMessageW", "Ptr", hwnd, "UInt", 0x0006, "UPtr", 1, "Ptr", 0)
+    try DllCall("user32\PostMessageW", "Ptr", hwnd, "UInt", 0x0007, "UPtr", 0, "Ptr", 0)
+    return true
 }
 
 ViGEmLaneButtonMask(key) {

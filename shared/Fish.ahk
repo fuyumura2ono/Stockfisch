@@ -251,6 +251,9 @@ RunMacroTick() {
         return
     }
 
+    if (IsViGEmModeEnabled() && Macro.phase != "OFF")
+        ViGEmKeepRobloxAwake()
+
     if ((Macro.phase = "CASTED" || Macro.phase = "SHAKE") && HandleSplitbranchChoice())
         return
 
