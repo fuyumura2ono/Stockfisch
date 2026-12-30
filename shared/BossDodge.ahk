@@ -227,18 +227,21 @@ SetHuntBossQuirksEnabled(enabled) {
 }
 
 ResolveBossHazardTarget(ctx, fishX, barPos := "", goal := "") {
-    global BOSS_FALLBACK_BAR_HALF_W
+    global BOSS_FALLBACK_BAR_HALF_W, Macro, g_TerminusAuto
     static lastBar := 0, lastScanAt := 0, cachedHazards := []
+    static stage25Track := { previous: Map(), current: Map(), bar: 0, dodge: 0 }
 
     if (!IsBossDodgeEnabled() || fishX = "" || !IsObject(ctx) || !ctx.bar)
         return fishX
+    isStage22 := (IsObject(goal) && goal.stage = 22)
+    isStage25 := (IsSet(Macro) && Macro && Macro.phase = "TERMINUS" && IsSet(g_TerminusAuto) && g_TerminusAuto.stageIdx = 25)
     prog := GetFishingCompletionPercent()
-    if (prog != "" && (prog + 0.0) <= 8.0 && !(IsObject(goal) && goal.stage = 22))
+    if (prog != "" && (prog + 0.0) <= 8.0 && !isStage22 && !isStage25)
         return fishX
 
     try {
         now := A_TickCount
-        track := (IsObject(goal) && goal.stage = 22) ? goal.track : 0
+        track := isStage22 ? goal.track : (isStage25 ? stage25Track : 0)
         if (!track && ctx.bar = lastBar && (now - lastScanAt) < 50) {
             hazards := cachedHazards
         } else if (track) {
@@ -254,7 +257,7 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "", goal := "") {
             lastScanAt := now
             cachedHazards := hazards
         }
-        if (!track && hazards.Length = 0)
+        if (!isStage22 && hazards.Length = 0)
             return fishX
 
         barHalfW := BOSS_FALLBACK_BAR_HALF_W
@@ -263,7 +266,7 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "", goal := "") {
             if (IsReasonableGuiScale(pSize.X) && pSize.X > 0.02 && pSize.X < 0.90)
                 barHalfW := pSize.X / 2.0
         }
-        if (track)
+        if (isStage22)
             return ResolveLampreyDodge(hazards, fishX, barHalfW, barPos, goal, now)
         return PickSafeBossTargetX(hazards, fishX, barHalfW, barPos, goal)
     } catch {
@@ -608,7 +611,7 @@ PickSafeBossTargetX(hazards, fishX, barHalfW, barPos := "", goal := "") {
         return PickTerminusCatchTarget(safeIntervals, goal, fishX, barHalfW, barPos)
 
     if (safeIntervals.Length = 0)
-        return BestFallbackPointOutsideHazards(hazards, minC, maxC, clampedFish, barHalfW)
+        return BestFallbackPointOutsideHazards(hazards, minC, maxC, clampedFish, barHalfW, barPos)
 
     if (barPos != "" && IsReasonableGuiScale(barPos)) {
         refBar := Max(minC, Min(maxC, barPos))
@@ -849,9 +852,10 @@ PickEscapePointInIntervals(intervals, refBar) {
     return bestCand
 }
 
-BestFallbackPointOutsideHazards(hazards, minC, maxC, fishX, barHalfW := 0.15) {
+BestFallbackPointOutsideHazards(hazards, minC, maxC, fishX, barHalfW := 0.15, barPos := "") {
     global BOSS_FALLBACK_GRID_STEPS, BOSS_FALLBACK_FISH_TIEBREAK
 
+    hasBar := (barPos != "" && IsReasonableGuiScale(barPos))
     bestX := fishX
     bestScore := -999.0
     step := (maxC - minC) / BOSS_FALLBACK_GRID_STEPS
@@ -867,7 +871,8 @@ BestFallbackPointOutsideHazards(hazards, minC, maxC, fishX, barHalfW := 0.15) {
             if (dist < barHalfW)
                 hitCount += 1
         }
-        score := -(hitCount * 1.0) + minClearance - (Abs(c - fishX) * BOSS_FALLBACK_FISH_TIEBREAK)
+        barPen := hasBar ? (Abs(c - barPos) * 0.20) : 0.0
+        score := -(hitCount * 1.0) + minClearance - (Abs(c - fishX) * BOSS_FALLBACK_FISH_TIEBREAK) - barPen
         if (score > bestScore) {
             bestScore := score
             bestX := c
