@@ -93,6 +93,7 @@ GetGui() {
     ClearInputFocus(mg)
 
     mg.OnEvent("Close", (*) => ExitApp())
+    mg.OnEvent("Size", OnMainGuiSize)
 }
 
 ClearInputFocus(guiObj) {
@@ -117,6 +118,8 @@ SetGuiIcons(mg, pal := "") {
 FitMainTab(mg, tabs) {
     global g_ThemeBgPic
     static heights := [640, 504, 791, 640, 676, 490, 512]
+    if (DllCall("user32\IsIconic", "Ptr", mg.Hwnd, "Int"))
+        return
     h := heights[tabs.Value]
     if (IsSet(g_ThemeBgPic) && g_ThemeBgPic)
         try g_ThemeBgPic.Move(0, 0, 504, h)
@@ -124,11 +127,36 @@ FitMainTab(mg, tabs) {
     ClearInputFocus(mg)
 }
 
+OnMainGuiSize(gObj, minMax, w, h) {
+    static wasMinimized := false
+    if (minMax = -1) {
+        wasMinimized := true
+        return
+    }
+    if (minMax = 0 && wasMinimized) {
+        wasMinimized := false
+        SetTimer(SyncMainGuiSizeAfterRestore, -30)
+    }
+}
+
+SyncMainGuiSizeAfterRestore() {
+    global Macro, APPEARANCE, g_MainGui, g_MainTab
+    if (!IsSet(g_MainGui) || !g_MainGui || !IsSet(g_MainTab) || !g_MainTab)
+        return
+    isRunning := (IsSet(Macro) && Macro && Macro.cycleEnabled && Macro.phase != "OFF")
+    if (APPEARANCE.Has("compact_while_running") && APPEARANCE["compact_while_running"] && isRunning)
+        ApplyCompactMode(true)
+    else
+        FitMainTab(g_MainGui, g_MainTab)
+}
+
 ApplyCompactMode(running) {
     global g_MainGui, g_MainTab, APPEARANCE, g_ThemeBgPic
     if (!IsSet(g_MainGui) || !g_MainGui || !IsSet(g_MainTab) || !g_MainTab)
         return
     if (!APPEARANCE.Has("compact_while_running") || !APPEARANCE["compact_while_running"])
+        return
+    if (DllCall("user32\IsIconic", "Ptr", g_MainGui.Hwnd, "Int"))
         return
     if (running) {
         try g_MainTab.Choose(1, false)
