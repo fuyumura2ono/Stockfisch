@@ -354,7 +354,7 @@ ViGEmKeepRobloxAwake() {
     now := A_TickCount
     lostJustNow := g_ViGEm.wasFocused
     g_ViGEm.wasFocused := false
-    if (!lostJustNow && (now - g_ViGEm.lastWakeAt) < 1200)
+    if (!lostJustNow && (now - g_ViGEm.lastWakeAt) < 250)
         return true
 
     g_ViGEm.lastWakeAt := now
