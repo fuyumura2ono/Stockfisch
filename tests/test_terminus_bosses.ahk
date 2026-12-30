@@ -314,7 +314,70 @@ Loop 5000 {
     scorchPrioPassed++
 }
 
-FileAppend("Terminus sims passed: total=" totalCases " (kraken=" krakenPassed " charybdis=" charybdisPassed " helios=" heliosPassed " lamprey=" lampreyPassed " olympian=" olympianPassed " s25_scorch=" scorchPrioPassed ")`n", "*")
+; ── 7. Stage 19 Tidecrasher Archon fish + Halibut arrow preservation (5,000) ─
+archonPassed := 0
+g_TerminusAuto.stageIdx := 19
+Loop 5000 {
+    totalCases++
+    halfW := (Mod(A_Index, 2) = 0) ? 0.2125 : 0.15
+    minC := halfW, maxC := 1.0 - halfW
+    fishX := 0.10 + Rand01() * 0.80
+    barX := Max(minC, Min(maxC, fishX + (Rand01() - 0.5) * 0.20))
+    arrowX := (Mod(A_Index, 3) = 0) ? "" : (0.10 + Rand01() * 0.80)
+    hx := 0.10 + Rand01() * 0.80
+    hz := [[hx - 0.06, hx + 0.06, "Projectile"]]
+    goal := { fish: fishX, arrow: arrowX, stage: 19 }
+    tx := PickSafeBossTargetX(hz, fishX, halfW, barX, goal)
+    Assert(tx != "" && tx >= 0.0 && tx <= 1.0, "Stage 19 OOB tx=" tx)
+    archonPassed++
+}
+
+; ── 8. Stage 24 Skolopendra half-screen warnleft / warnright (2,000 cases) ──
+skoloPassed := 0
+g_TerminusAuto.stageIdx := 24
+Loop 2000 {
+    totalCases++
+    halfW := (Mod(A_Index, 2) = 0) ? 0.2125 : 0.15
+    minC := halfW, maxC := 1.0 - halfW
+    fishX := 0.05 + Rand01() * 0.90
+    barX := Max(minC, Min(maxC, 0.05 + Rand01() * 0.90))
+    warnLeft := (Mod(A_Index, 2) = 0)
+    hz := warnLeft ? [[0.0, 0.5, "warnleft"]] : [[0.5, 1.0, "warnright"]]
+    tx := PickSafeBossTargetX(hz, fishX, halfW, barX)
+    Assert(tx >= 0.0 && tx <= 1.0, "Skolopendra OOB tx=" tx)
+    barC := Max(minC, Min(maxC, tx))
+    ; On a 0.425 bar, barC + halfW <= 0.50 (warnright) or barC - halfW >= 0.50 (warnleft) is always reachable!
+    if (warnLeft)
+        Assert(barC - halfW >= 0.495, "Skolopendra failed to escape warnleft! barC=" barC " halfW=" halfW)
+    else
+        Assert(barC + halfW <= 0.505, "Skolopendra failed to escape warnright! barC=" barC " halfW=" halfW)
+    skoloPassed++
+}
+
+; ── 9. Stage 25 Olympian Devil shrunk-bar 4-hazard chaos (10,000 cases) ────
+s25ChaosPassed := 0
+g_TerminusAuto.stageIdx := 25
+Loop 10000 {
+    totalCases++
+    barW := (Mod(A_Index, 4) = 0) ? 0.10 : ((Mod(A_Index, 4) = 1) ? 0.21 : ((Mod(A_Index, 4) = 2) ? 0.30 : 0.425))
+    halfW := barW / 2.0
+    minC := halfW, maxC := 1.0 - halfW
+    fishX := 0.05 + Rand01() * 0.90
+    barX := Max(minC, Min(maxC, 0.05 + Rand01() * 0.90))
+    hz := [
+        [0.08 + Rand01() * 0.72, 0, "Laser"],
+        [0.08 + Rand01() * 0.72, 0, "Frame"],
+        [0.08 + Rand01() * 0.72, 0, "Projectile"],
+        [0.08 + Rand01() * 0.72, 0, "ScorchMark"]
+    ]
+    for h in hz
+        h[2] := h[1] + 0.08 + Rand01() * 0.07
+    tx := PickSafeBossTargetX(hz, fishX, halfW, barX)
+    Assert(tx != "" && tx >= 0.0 && tx <= 1.0, "S25 chaos OOB tx=" tx " barW=" barW)
+    s25ChaosPassed++
+}
+
+FileAppend("Terminus sims passed: total=" totalCases " (kraken=" krakenPassed " charybdis=" charybdisPassed " archon=" archonPassed " helios=" heliosPassed " lamprey=" lampreyPassed " skolo=" skoloPassed " olympian=" olympianPassed " s25_scorch=" scorchPrioPassed " s25_chaos=" s25ChaosPassed ")`n", "*")
 ExitApp(0)
 )' . "`n" . bossSlice . "`n" . charybdisFn . "`n" . krakenFn
 
