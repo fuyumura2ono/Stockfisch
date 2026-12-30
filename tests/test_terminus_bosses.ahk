@@ -48,6 +48,8 @@ OnError((err, mode) => (FileAppend("SIM FAIL: " err.Message " @ line " err.Line 
 
 global BOSS_DODGE_PAD := 0.015
 global BOSS_ESCAPE_OVERSHOOT := 0.12
+global BOSS_FALLBACK_GRID_STEPS := 24
+global BOSS_FALLBACK_FISH_TIEBREAK := 0.25
 global Macro := { phase: "TERMINUS", fishingStartedAt: 0, progressPercent: 50.0, isHolding: false }
 global g_TerminusAuto := { stageIdx: 14, lateStage: 0 }
 global simTick := 1000, simCueVis := false, simHoldCount := 0, simRelCount := 0
@@ -246,7 +248,45 @@ Loop 10000 {
     lampreyPassed++
 }
 
-FileAppend("Terminus sims passed: total=" totalCases " (kraken=" krakenPassed " charybdis=" charybdisPassed " helios=" heliosPassed " lamprey=" lampreyPassed ")`n", "*")
+; ── 5. Stage 25 Olympian Devil multi-hazard min-hit fallback (5,000 cases) ──
+olympianPassed := 0
+g_TerminusAuto.stageIdx := 25
+Loop 5000 {
+    totalCases++
+    halfW := 0.2125
+    minC := halfW, maxC := 1.0 - halfW
+    fishX := 0.08 + Rand01() * 0.84
+    hz := []
+    nHz := 2 + Mod(A_Index, 3)
+    Loop nHz {
+        cx := 0.10 + Rand01() * 0.80
+        hw := 0.04 + Rand01() * 0.06
+        hz.Push([cx - hw, cx + hw])
+    }
+    tx := BestFallbackPointOutsideHazards(hz, minC, maxC, fishX, halfW)
+    Assert(tx >= minC - 0.001 && tx <= maxC + 0.001, "Olympian fallback OOB tx=" tx)
+    ; Verify chosen point achieves the minimum grid hit count.
+    chosenHits := 0
+    for h in hz {
+        if (Abs(tx - (h[1] + h[2]) / 2.0) - (h[2] - h[1]) / 2.0 < halfW)
+            chosenHits++
+    }
+    minPossible := 99
+    Loop 25 {
+        c := minC + ((A_Index - 1) * (maxC - minC) / 24)
+        hc := 0
+        for h in hz {
+            if (Abs(c - (h[1] + h[2]) / 2.0) - (h[2] - h[1]) / 2.0 < halfW)
+                hc++
+        }
+        if (hc < minPossible)
+            minPossible := hc
+    }
+    Assert(chosenHits = minPossible, "Olympian fallback took " chosenHits " hits when " minPossible " was possible")
+    olympianPassed++
+}
+
+FileAppend("Terminus sims passed: total=" totalCases " (kraken=" krakenPassed " charybdis=" charybdisPassed " helios=" heliosPassed " lamprey=" lampreyPassed " olympian=" olympianPassed ")`n", "*")
 ExitApp(0)
 )' . "`n" . bossSlice . "`n" . charybdisFn . "`n" . krakenFn
 

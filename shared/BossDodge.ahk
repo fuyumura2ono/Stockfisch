@@ -608,7 +608,7 @@ PickSafeBossTargetX(hazards, fishX, barHalfW, barPos := "", goal := "") {
         return PickTerminusCatchTarget(safeIntervals, goal, fishX, barHalfW, barPos)
 
     if (safeIntervals.Length = 0)
-        return BestFallbackPointOutsideHazards(hazards, minC, maxC, clampedFish)
+        return BestFallbackPointOutsideHazards(hazards, minC, maxC, clampedFish, barHalfW)
 
     if (barPos != "" && IsReasonableGuiScale(barPos)) {
         refBar := Max(minC, Min(maxC, barPos))
@@ -849,7 +849,7 @@ PickEscapePointInIntervals(intervals, refBar) {
     return bestCand
 }
 
-BestFallbackPointOutsideHazards(hazards, minC, maxC, fishX) {
+BestFallbackPointOutsideHazards(hazards, minC, maxC, fishX, barHalfW := 0.15) {
     global BOSS_FALLBACK_GRID_STEPS, BOSS_FALLBACK_FISH_TIEBREAK
 
     bestX := fishX
@@ -858,13 +858,16 @@ BestFallbackPointOutsideHazards(hazards, minC, maxC, fishX) {
     Loop (BOSS_FALLBACK_GRID_STEPS + 1) {
         c := minC + ((A_Index - 1) * step)
         minClearance := 999.0
+        hitCount := 0
         for h in hazards {
             center := (h[1] + h[2]) / 2.0
             dist := Abs(c - center) - ((h[2] - h[1]) / 2.0)
             if (dist < minClearance)
                 minClearance := dist
+            if (dist < barHalfW)
+                hitCount += 1
         }
-        score := minClearance - (Abs(c - fishX) * BOSS_FALLBACK_FISH_TIEBREAK)
+        score := -(hitCount * 1.0) + minClearance - (Abs(c - fishX) * BOSS_FALLBACK_FISH_TIEBREAK)
         if (score > bestScore) {
             bestScore := score
             bestX := c
