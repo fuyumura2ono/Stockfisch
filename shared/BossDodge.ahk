@@ -226,27 +226,35 @@ SetHuntBossQuirksEnabled(enabled) {
     SaveSettingsFile()
 }
 
-ResolveBossHazardTarget(ctx, fishX, barPos := "") {
+ResolveBossHazardTarget(ctx, fishX, barPos := "", goal := "") {
     global BOSS_FALLBACK_BAR_HALF_W
     static lastBar := 0, lastScanAt := 0, cachedHazards := []
 
     if (!IsBossDodgeEnabled() || fishX = "" || !IsObject(ctx) || !ctx.bar)
         return fishX
     prog := GetFishingCompletionPercent()
-    if (prog != "" && (prog + 0.0) <= 8.0)
+    if (prog != "" && (prog + 0.0) <= 8.0 && !(IsObject(goal) && goal.stage = 22))
         return fishX
 
     try {
         now := A_TickCount
-        if (ctx.bar = lastBar && (now - lastScanAt) < 50) {
+        track := (IsObject(goal) && goal.stage = 22) ? goal.track : 0
+        if (!track && ctx.bar = lastBar && (now - lastScanAt) < 50) {
             hazards := cachedHazards
+        } else if (track) {
+            ; Moving attacks need a new position every control tick.
+            if (track.bar != ctx.bar)
+                track.bar := ctx.bar, track.previous := Map(), track.dodge := 0
+            track.current := Map()
+            hazards := CollectActiveBossHazards(ctx, track)
+            track.previous := track.current
         } else {
             hazards := CollectActiveBossHazards(ctx)
             lastBar := ctx.bar
             lastScanAt := now
             cachedHazards := hazards
         }
-        if (hazards.Length = 0)
+        if (!track && hazards.Length = 0)
             return fishX
 
         barHalfW := BOSS_FALLBACK_BAR_HALF_W
@@ -255,13 +263,15 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "") {
             if (IsReasonableGuiScale(pSize.X) && pSize.X > 0.02 && pSize.X < 0.90)
                 barHalfW := pSize.X / 2.0
         }
-        return PickSafeBossTargetX(hazards, fishX, barHalfW, barPos)
+        if (track)
+            return ResolveLampreyDodge(hazards, fishX, barHalfW, barPos, goal, now)
+        return PickSafeBossTargetX(hazards, fishX, barHalfW, barPos, goal)
     } catch {
         return fishX
     }
 }
 
-CollectActiveBossHazards(ctx) {
+CollectActiveBossHazards(ctx, track := 0) {
     global Macro, g_TerminusAuto
 
     hazards := []
@@ -269,7 +279,7 @@ CollectActiveBossHazards(ctx) {
 
     reelGui := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
     if (reelGui)
-        CollectScreenSpaceHazards(reelGui, ctx.bar, hazards)
+        CollectScreenSpaceHazards(reelGui, ctx.bar, hazards, track)
     if (reelGui && (IsTerminusModeRuntimeEnabled() || (g_TerminusAuto.lateStage = 24 && IsTerminusAutoSpamEnabled())))
         CollectSkolopendraWarnings(reelGui, hazards)
     return hazards
@@ -386,7 +396,7 @@ CollectNamedBarHazard(ch, nm, hazards) {
             return
         p := ReadFramePosition(ch), s := ReadFrameSize(ch)
         if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && s.X >= BOSS_SCORCH_MIN_WIDTH)
-            hazards.Push([p.X - (s.X / 2.0), p.X + (s.X / 2.0)])
+            hazards.Push([p.X - (s.X / 2.0), p.X + (s.X / 2.0), "ScorchMark"])
     } else if (nm = "SwordDrop") {
         if (InStr(ROD, "Black Fairy"))
             return
@@ -423,7 +433,7 @@ CollectBangLabelHazard(ch, hazards) {
         hazards.Push([p.X - BOSS_BANG_HALF_W, p.X + BOSS_BANG_HALF_W])
 }
 
-CollectScreenSpaceHazards(reelGui, barInst, hazards) {
+CollectScreenSpaceHazards(reelGui, barInst, hazards, track := 0) {
     global BOSS_SUNRAY_MIN_HALF_W, BOSS_SPOTLIGHT_SCALE, BOSS_SPOTLIGHT_MIN_HALF_W
     static PROJ_MIN_W := 0.005
     static PROJ_MAX_W := 0.20
@@ -465,15 +475,21 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards) {
         else if (nm = "Spotlight")
             hw := Min(0.18, Max(BOSS_SPOTLIGHT_MIN_HALF_W, rawHw * 2.0 * BOSS_SPOTLIGHT_SCALE))
         else if (isProj) {
-            if (rawHw <= 0.0025 || rawHw >= 0.25 || bx < -0.05 || bx > 1.05)
+            if (rawHw <= 0.0025 || rawHw >= 0.25)
                 continue
             ; Ignore wide screen-covering overlays (e.g. Photic Terrosunder sandstorm),
             ; while still dodging narrow tall projectiles (e.g. Stage 19 falling Trident).
             if (barB && barB.h > 5 && IsSet(cb) && cb && cb.w > barB.w * 0.5 && cb.h > barB.h * 3.0)
                 continue
-            if (IsDistantLampreyProjectile(ch, barInst))
-                continue
             hw := Min(PROJ_MAX_HALF_W, Max(PROJ_MIN_HALF_W, rawHw * 2.0 * PROJ_WIDTH_SCALE))
+            if (track && barB && barB.w > 10 && barB.h > 0 && IsSet(cb) && cb) {
+                span := LampreyAttackSpan(track, ch, bx, hw, cb, barB, A_TickCount)
+                if (IsObject(span))
+                    hazards.Push(span)
+                continue
+            }
+            if (bx < -0.05 || bx > 1.05 || IsDistantLampreyProjectile(ch, barInst))
+                continue
         } else if (InStr(nm, "Vortex") || InStr(nm, "Whirlpool")) {
             global ROD
             if (InStr(nm, "Whirlpool") && IsChasmStalkerRodText(ROD))
@@ -481,15 +497,57 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards) {
             hw := Max(0.03, rawHw)
         } else
             continue
-        hazards.Push([bx - hw, bx + hw])
+        hazards.Push([bx - hw, bx + hw, isProj ? "Projectile" : nm])
     }
 }
 
+; Track each visible projectile separately in coordinates relative to the
+; reel. Predict only across consecutive frames, never across a respawn.
+LampreyAttackSpan(track, id, x, hw, image, lane, now) {
+    top := (image.y - lane.y) / lane.h
+    bottom := top + image.h / lane.h
+    y := (top + bottom) / 2
+    track.current[id] := {x: x, y: y, at: now}
+    vx := 0.0, vy := 0.0
+    if (track.previous.Has(id)) {
+        old := track.previous[id]
+        dt := now - old.at
+        if (dt >= 8 && dt <= 125 && Abs(x-old.x) < 0.30 && Abs(y-old.y) < 5) {
+            vx := (x-old.x) / dt
+            vy := (y-old.y) / dt
+        }
+    }
+    ; Allow up to 300 ms to start steering before a vertical impact.
+    ; Discard departing sprites once their trailing edge clears the lane.
+    eta := 0
+    if (bottom < 0 || top > 1) {
+        gap := bottom < 0 ? -bottom : top-1
+        approach := bottom < 0 ? vy : -vy
+        if (approach < -0.0005)
+            return ""
+        if (approach > 0.0005)
+            eta := gap / approach
+        else if (gap > 1)
+            return ""
+        if (eta > 300 && gap > 1)
+            return ""
+    }
+    ; Cover the near future as well as the current footprint, so a moving
+    ; sword cannot immediately sweep back over the selected bar edge.
+    lead := Max(-0.15, Min(0.15, vx * Max(140, Min(300, eta))))
+    left := x + Min(0, lead) - hw
+    right := x + Max(0, lead) + hw
+    if (right < 0 || left > 1)
+        return ""
+    return [left, right, "Projectile", x-hw, x+hw, eta, vx]
+}
+
 IsDistantLampreyProjectile(projectile, bar) {
-    global g_TerminusAuto
+    global g_TerminusAuto, Macro
     stage := g_TerminusAuto.lateStage
     ; Olympian Devil combines Lamprey projectiles with the other Olympus hazards.
-    if ((stage != 22 && stage != 25) || !IsTerminusAutoSpamEnabled())
+    if (!(Macro.phase = "TERMINUS" && g_TerminusAuto.stageIdx = 22)
+        && ((stage != 22 && stage != 25) || !IsTerminusAutoSpamEnabled()))
         return false
     image := ReadGuiBounds(projectile)
     lane := ReadGuiBounds(bar)
@@ -513,7 +571,7 @@ IsStandardBarChildName(nm) {
     return std.Has(nm)
 }
 
-PickSafeBossTargetX(hazards, fishX, barHalfW, barPos := "") {
+PickSafeBossTargetX(hazards, fishX, barHalfW, barPos := "", goal := "") {
     global BOSS_DODGE_PAD
 
     minC := Min(0.45, barHalfW)
@@ -529,6 +587,26 @@ PickSafeBossTargetX(hazards, fishX, barHalfW, barPos := "") {
     for f in forbidden
         safeIntervals := SubtractForbiddenInterval(safeIntervals, f[1], f[2])
 
+    if (IsObject(goal) && goal.stage = 22)
+        return PickStage22Dodge(hazards, safeIntervals, goal, minC, barPos)
+
+    ; On stage 20, try a catch-preserving gap clear of every hazard first.
+    ; If scorch marks close it, keep avoiding the live beam where possible.
+    if (IsObject(goal) && goal.stage = 20) {
+        target := PickTerminusCatchTarget(safeIntervals, goal, fishX, barHalfW, barPos, true)
+        if (target != "")
+            return target
+        beamSafe := [[minC, maxC]]
+        for h in hazards {
+            if (h.Length >= 3 && h[3] = "ScorchMark")
+                continue
+            beamSafe := SubtractForbiddenInterval(beamSafe, h[1] - pad, h[2] + pad)
+        }
+        return PickTerminusCatchTarget(beamSafe, goal, fishX, barHalfW, barPos)
+    }
+    if (IsObject(goal))
+        return PickTerminusCatchTarget(safeIntervals, goal, fishX, barHalfW, barPos)
+
     if (safeIntervals.Length = 0)
         return BestFallbackPointOutsideHazards(hazards, minC, maxC, clampedFish)
 
@@ -542,6 +620,163 @@ PickSafeBossTargetX(hazards, fishX, barHalfW, barPos := "") {
         return Max(seg[1], Min(seg[2], clampedFish))
     }
     return ClosestPointInIntervals(safeIntervals, clampedFish)
+}
+
+; Bridge brief breaks in a volley. Resume fish tracking before allowing
+; another arrow to influence the target.
+ResolveLampreyDodge(hazards, fishX, halfW, barPos, goal, now) {
+    static COMMIT_MS := 550, GAP_HOLD_MS := 180, CLEAR_MS := 550
+    track := goal.track
+    prev := track.HasOwnProp("dodge") ? track.dodge : 0
+    goal.phase := "clear"
+    if (!hazards.Length) {
+        if (prev && prev.committed && now - prev.seen < GAP_HOLD_MS
+            && Abs(prev.x - fishX) <= halfW * 0.92 && barPos != "") {
+            LampreyReach(hazards, barPos, halfW, goal)
+            if (prev.x >= goal.lo && prev.x <= goal.hi) {
+                goal.phase := "hold"
+                return prev.x
+            }
+        }
+        if (prev && now - prev.seen < CLEAR_MS)
+            goal.phase := "recover"
+        else
+            track.dodge := 0
+        return fishX
+    }
+    goal.phase := "attack"
+    goal.commit := prev && prev.committed && now - prev.since < COMMIT_MS && now - prev.seen < CLEAR_MS
+    goal.fish := fishX
+    target := PickSafeBossTargetX(hazards, fishX, halfW, barPos, goal)
+    since := (goal.commit && goal.kept) ? prev.since : now
+    track.dodge := {x: target, since: since, seen: now, committed: goal.phase = "attack"}
+    return target
+}
+
+; Bounds on displacement at impact with one control tick of input delay.
+; Integrate toward either speed limit, including time lost reversing direction.
+LampreyTravel(v, accel, steps) {
+    static SPEED_LIMIT := 0.020
+    ramp := Min(steps, (SPEED_LIMIT - v) / accel)
+    return v * ramp + 0.5 * accel * ramp * ramp + SPEED_LIMIT * (steps - ramp)
+}
+
+LampreyReach(hazards, ref, halfW, goal) {
+    ; A stationary warning carries no impact timestamp. Use a short planning
+    ; horizon in that case, and shorten it for a measured incoming attack.
+    window := 400
+    for h in hazards {
+        if (h.Length < 7)
+            continue
+        if (h[6] > 0) {
+            window := Min(window, h[6])
+        } else if (h[7] > 0 && h[5] < ref-halfW) {
+            window := Min(window, (ref-halfW-h[5]) / h[7])
+        } else if (h[7] < 0 && h[4] > ref+halfW) {
+            window := Min(window, (h[4]-ref-halfW) / -h[7])
+        }
+    }
+    v := Max(-0.020, Min(0.020, goal.velocity))
+    a := Max(0.00014, Min(0.0014, goal.accel))
+    ticks := window / 31.0
+    coast := ref + v * Min(1.0, ticks)
+    steps := Max(0.0, ticks - 1.0)
+    goal.windowMs := window
+    goal.lo := Max(halfW, Min(1-halfW, coast - LampreyTravel(-v, a, steps)))
+    goal.hi := Max(halfW, Min(1-halfW, coast + LampreyTravel( v, a, steps)))
+}
+
+; Keep a small margin around the fish. Stay in the same safe gap when
+; already clear, and score feasible destinations by fish offset and travel.
+LampreyGapTarget(gaps, goal, ref, halfW) {
+    margin := halfW * 0.92
+    lo := Max(goal.lo, goal.fish - margin)
+    hi := Min(goal.hi, goal.fish + margin)
+    current := FindSegmentContaining(gaps, ref)
+    best := "", cost := 100.0
+    for gap in (IsObject(current) ? [current] : gaps) {
+        left := Max(gap[1], lo), right := Min(gap[2], hi)
+        if (left > right)
+            continue
+        candidate := Max(left, Min(right, goal.fish))
+        score := Abs(candidate-goal.fish) + 0.25 * Abs(candidate-ref)
+        ; Preserve a safe dodge direction, but slide toward the fish within
+        ; that gap. Never keep a destination that has become unreachable.
+        keep := goal.commit && goal.track.dodge.x >= left && goal.track.dodge.x <= right
+        if (keep)
+            score -= 0.04
+        if (score < cost) {
+            best := candidate, cost := score
+            goal.kept := keep
+        }
+    }
+    return best
+}
+
+PickStage22Dodge(hazards, gaps, goal, halfW, barPos) {
+    goal.kept := false
+    if (barPos = "" || !IsReasonableGuiScale(barPos)) {
+        goal.phase := "track"
+        return goal.fish
+    }
+    ref := Max(halfW, Min(1-halfW, barPos))
+    LampreyReach(hazards, ref, halfW, goal)
+    target := LampreyGapTarget(gaps, goal, ref, halfW)
+    if (target != "")
+        return target
+
+    ; Relax the extra safety pad before giving up. Avoid the entire projected
+    ; sweep, then prioritize projectiles over other warnings if necessary.
+    unpadded := [[halfW, 1-halfW]], projectileGaps := [[halfW, 1-halfW]]
+    hasProjectile := false, hasOther := false
+    for h in hazards {
+        unpadded := SubtractForbiddenInterval(unpadded, h[1]-halfW, h[2]+halfW)
+        if (h.Length >= 3 && h[3] = "Projectile") {
+            hasProjectile := true
+            projectileGaps := SubtractForbiddenInterval(projectileGaps, h[1]-halfW, h[2]+halfW)
+        } else {
+            hasOther := true
+        }
+    }
+    target := LampreyGapTarget(unpadded, goal, ref, halfW)
+    if (target = "" && hasProjectile && hasOther)
+        target := LampreyGapTarget(projectileGaps, goal, ref, halfW)
+    if (target != "")
+        return target
+
+    ; No feasible escape that covers the fish. Keep tracking it, suppress
+    ; arrows and recheck on the next tick without arming a dodge hold.
+    goal.phase := "track"
+    return goal.fish
+}
+
+; Only move to a nearby safe spot that preserves the catch.
+PickTerminusCatchTarget(intervals, goal, preferred, halfW, barPos, requireGap := false) {
+    if (!intervals.Length || barPos = "" || !IsReasonableGuiScale(barPos))
+        return requireGap ? "" : preferred
+    reach := halfW - Min(0.030, halfW * 0.30)
+    lo := Max(halfW, goal.fish - reach)
+    hi := Min(1 - halfW, goal.fish + reach)
+    if (goal.arrow != "") {
+        radius := halfW - Min(0.035, halfW * 0.15)
+        if (goal.arrow + radius >= lo && goal.arrow - radius <= hi) {
+            lo := Max(lo, goal.arrow - radius)
+            hi := Min(hi, goal.arrow + radius)
+        }
+    }
+    current := FindSegmentContaining(intervals, barPos)
+    if (IsObject(current) && preferred >= current[1] && preferred <= current[2])
+        return preferred
+    candidates := []
+    for seg in (IsObject(current) ? [current] : intervals) {
+        left := Max(lo, seg[1], barPos - halfW)
+        right := Min(hi, seg[2], barPos + halfW)
+        if (left <= right)
+            candidates.Push([left, right])
+    }
+    if (!candidates.Length && requireGap)
+        return ""
+    return ClosestPointInIntervals(candidates, preferred)
 }
 
 FindSegmentContaining(intervals, pos) {

@@ -505,8 +505,11 @@ ReadTerminusBannerStage(text) {
 LogTerminusStageStart(activePhase) {
     global g_TerminusAuto, ROD
 
-    if (!IsTerminusAutoSpamEnabled())
+    if (!IsTerminusAutoSpamEnabled()) {
+        ; Manual Terminus has no automatic run counter.
+        g_TerminusAuto.stageIdx := ReadTerminusBannerStage(ReadTerminusBannerText())
         return
+    }
     if (g_TerminusAuto.runCount = 0)
         g_TerminusAuto.runCount := 1
     g_TerminusAuto.stageSeenPaths := Map()

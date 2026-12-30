@@ -2173,6 +2173,7 @@ class FishingController {
         for _, propName in [
             "lastPlayerbarPos", "lastFishPos", "lastRawFishPos", "lastBarVel",
             "prevPlayerbarPos", "prevMotionAt", "krakenFlingSeen", "stuckRelUseTap",
+            "krakenRecovery", "lampreyTrack", "lastLampreyLog",
             "lastTargetMode", "halibutReachActive", "pwmAccumulator",
             "halibutSeen", "lastHalibutProbeAt", "lastUpwardAt",
             "lastReleaseClearAt", "lastMotionAt", "adaptLastTickAt",
@@ -2213,8 +2214,16 @@ class FishingController {
                 this.Release()
             return
         }
-        targetInfo := this.ResolveControlTarget(ctx, rawFishPos, playerbarPos)
         global g_LiveModeNote
+        if (RecoverStage14Kraken(this, ctx, playerbarPos, rawFishPos)) {
+            g_LiveModeNote := "Kraken: Recover"
+            this.lastTargetMode := "KRAKEN"
+            this.halibutReachActive := false
+            ComputeScaledControllerMotion(this, playerbarPos, rawFishPos, rawFishPos)
+            RecorderSampleTick(ctx, rawFishPos, playerbarPos, Macro.progressPercent, Macro.isHolding)
+            return
+        }
+        targetInfo := this.ResolveControlTarget(ctx, rawFishPos, playerbarPos)
         switch targetInfo.mode {
             case "NEVERMOOR":  g_LiveModeNote := "Nevermoor: Icicle"
             case "WISHKEEPER": g_LiveModeNote := "Wishkeeper: Gift"
@@ -2233,7 +2242,7 @@ class FishingController {
         motion := ComputeScaledControllerMotion(this, playerbarPos, rawFishPos, fishPos)
         modeSwitched := this.HasOwnProp("lastTargetMode") && (this.lastTargetMode != targetInfo.mode)
         this.lastTargetMode := targetInfo.mode
-        pidFishVel := (modeSwitched && targetInfo.isDodging) ? 0.0 : motion.fishVel
+        pidFishVel := (targetInfo.isDodging && (modeSwitched || targetInfo.HasOwnProp("ignoreFishVelocity"))) ? 0.0 : motion.fishVel
 
         RecorderSampleTick(ctx, fishPos, playerbarPos, Macro.progressPercent, Macro.isHolding || Macro.isHoldingRight)
         if (RecoverKrakenFlingHold(this, ctx))
@@ -2250,6 +2259,7 @@ class FishingController {
     }
 
     ResolveControlTarget(ctx, rawFishPos, playerbarPos) {
+        global Macro, g_TerminusAuto
         if (rawFishPos = "" || !IsReasonableGuiScale(rawFishPos))
             return { pos: rawFishPos, mode: "NORM", isDodging: false }
 
@@ -2260,6 +2270,22 @@ class FishingController {
         charybdisDip := ResolveCharybdisDangerTarget(this, ctx, rawFishPos)
         if (charybdisDip != "")
             return { pos: charybdisDip, mode: "CHARYBDIS", isDodging: true }
+
+        if (Macro.phase = "TERMINUS"
+            && (g_TerminusAuto.stageIdx = 19 || g_TerminusAuto.stageIdx = 20 || g_TerminusAuto.stageIdx = 22)
+            && (this.__Class = "HalibutController" || this.__Class = "FishingController")
+            && ctx && ctx.bar && ctx.playerbar) {
+            if (g_TerminusAuto.stageIdx = 22)
+                return ResolveLampreyControl(this, ctx, rawFishPos, playerbarPos)
+            arrow := GetHalibutHazardX(ctx)
+            preferred := ResolveHalibutTargetX(rawFishPos, arrow, ctx, this)
+            goal := { fish: rawFishPos, arrow: arrow, stage: g_TerminusAuto.stageIdx }
+            target := ResolveBossHazardTarget(ctx, preferred, playerbarPos, goal)
+            if (Abs(target - preferred) > 0.001)
+                return { pos: target, mode: "DODGE", isDodging: true }
+            mode := Abs(preferred - rawFishPos) > 0.001 ? "HALIBUT" : "NORM"
+            return { pos: preferred, mode: mode, isDodging: false }
+        }
 
         bossTarget := (this.__Class = "LullabyController") ? rawFishPos : ResolveBossHazardTarget(ctx, rawFishPos, playerbarPos)
         if (bossTarget != "" && Abs(bossTarget - rawFishPos) > 0.001)
@@ -2358,6 +2384,42 @@ class FishingController {
 		else
 			ReleaseMouse()
     }
+}
+
+ResolveLampreyControl(controller, ctx, fishX, barX) {
+    global Macro
+    if (!controller.HasOwnProp("lampreyTrack") || controller.lampreyTrack.bar != ctx.bar
+        || controller.lampreyTrack.cast != Macro.fishingStartedAt)
+        controller.lampreyTrack := {previous: Map(), bar: ctx.bar, cast: Macro.fishingStartedAt}
+    ; Match the controller's velocity and acceleration units (31 ms steps).
+    velocity := 0.0
+    if (barX != "" && controller.HasOwnProp("lastMotionAt") && controller.HasOwnProp("lastPlayerbarPos")) {
+        dt := A_TickCount - controller.lastMotionAt
+        if (dt >= 8 && dt <= 125)
+            velocity := (barX - controller.lastPlayerbarPos) * 31 / dt
+    }
+    accel := controller.HasOwnProp("estBarAccel") ? controller.estBarAccel : 0.00095
+    goal := {stage: 22, track: controller.lampreyTrack, phase: "clear", fish: fishX,
+        velocity: velocity, accel: accel, windowMs: 0, lo: 0, hi: 0}
+    target := ResolveBossHazardTarget(ctx, fishX, barX, goal)
+    dodging := goal.phase = "attack" || goal.phase = "hold"
+    arrow := ""
+    if (goal.phase = "clear") {
+        arrow := GetHalibutHazardX(ctx)
+        target := ResolveHalibutTargetX(fishX, arrow, ctx, controller)
+    } else {
+        controller.halibutReachActive := false
+    }
+    mode := dodging ? "DODGE" : (Abs(target - fishX) > 0.001 ? "HALIBUT" : "NORM")
+    if (barX != "" && IsTerminusAutoSpamEnabled()
+        && (!controller.HasOwnProp("lastLampreyLog") || A_TickCount - controller.lastLampreyLog >= 100)) {
+        controller.lastLampreyLog := A_TickCount
+        AppendTerminusDeepLog("t=" (A_TickCount - Macro.fishingStartedAt) " lamprey bar=" Round(barX, 3)
+            " fish=" Round(fishX, 3) " arrow=" (goal.phase = "clear" ? arrow : "ignored")
+            " target=" Round(target, 3) " phase=" goal.phase " dodge=" dodging " prog=" Macro.progressPercent
+            " windowMs=" Round(goal.windowMs) " reach=" Round(goal.lo,3) "," Round(goal.hi,3), true)
+    }
+    return {pos: target, mode: mode, isDodging: dodging, ignoreFishVelocity: dodging}
 }
 
 ComputeSmoothedBrakeVel(controller, playerbarPos, barVel, now) {
@@ -2519,7 +2581,9 @@ ApplyFishingPwmControl(controller, error, fishVel, barVel, playerbarPos, ap, bra
 }
 
 RecoverKrakenFlingHold(controller, ctx) {
-    global Macro
+    global Macro, g_TerminusAuto
+    if (Macro.phase = "TERMINUS" && g_TerminusAuto.stageIdx = 14)
+        return false
     if (controller.button != "LButton" || controller.IsInverted() || !ctx || !ctx.playerbar)
         return false
 
@@ -2539,6 +2603,89 @@ RecoverKrakenFlingHold(controller, ctx) {
         return true
     }
     return false
+}
+
+; Stage 14: use the fish itself, before arrow targeting or generic watchdogs.
+RecoverStage14Kraken(controller, ctx, barX, fishX) {
+    global Macro, g_TerminusAuto
+    if (Macro.phase != "TERMINUS" || g_TerminusAuto.stageIdx != 14
+        || controller.button != "LButton" || controller.IsInverted()
+        || barX = "" || fishX = "" || !IsReasonableGuiScale(barX) || !IsReasonableGuiScale(fishX))
+        return false
+    now := A_TickCount
+    cue := ReelChild(ctx, "playerbar", "KrakenTentacleCue")
+    active := cue && ReadGuiObjectVisible(cue)
+    vel := 0.0
+    if (controller.HasOwnProp("lastMotionAt") && controller.HasOwnProp("lastPlayerbarPos"))
+        vel := (barX - controller.lastPlayerbarPos) * 31 / Max(16, now - controller.lastMotionAt)
+    halfW := (ctx.playerSize.X > 0.04 && ctx.playerSize.X < 0.9) ? ctx.playerSize.X / 2 : 0.15
+    err := fishX - barX
+    side := err > 0 ? 1 : -1
+    toward := side * vel
+    state := controller.HasOwnProp("krakenRecovery") ? controller.krakenRecovery : 0
+    ; End a reset early on a real return, a side change, or a recenter.
+    centered := Abs(err) <= 0.04 || (toward > 0.002 && Abs(err) <= halfW * 0.5)
+    if (state && state.pulseEnd && (now >= state.pulseEnd || centered || state.side != side || toward > 0.002)) {
+        state.pulseEnd := 0
+        if (side > 0)
+            HoldMouse()
+        else
+            ReleaseMouse(true)
+    }
+    if (centered) {
+        controller.krakenRecovery := 0
+        return false
+    }
+    if (state && state.side != side)
+        state := 0
+    if (!state && (active || toward <= -0.010)) {
+        state := {side: side, start: now, retryAt: now + 875, stalledAt: 0, retries: 0,
+            pulseEnd: 0, hitWall: false, cue: active}
+    }
+    controller.krakenRecovery := state
+    if (!state)
+        return false
+    ; Start a reset near the end of the forced movement. The cue can
+    ; disappear before the game accepts steering again.
+    elapsed := now - state.start
+    if (state.cue && !active && !state.retries && elapsed >= 800)
+        state.retryAt := now
+    state.cue := active
+    if (elapsed >= 3600 && !state.pulseEnd) {
+        controller.krakenRecovery := 0
+        return false
+    }
+    controller.lastUpwardAt := now
+    controller.lastReleaseClearAt := now
+    controller.stuckRelUseTap := false
+    controller.pwmAccumulator := 0.0
+    hold := side > 0
+    edgeDist := (hold ? barX : 1 - barX) - halfW
+    if (edgeDist <= 0.035)
+        state.hitWall := true
+    ; A weak bounce can reverse before arriving back over the fish.
+    pinned := state.hitWall && edgeDist <= 0.10
+    if (!pinned || toward > 0.0005 || state.pulseEnd)
+        state.stalledAt := 0
+    else if (!state.stalledAt)
+        state.stalledAt := now
+    else if (now >= state.retryAt && now - state.stalledAt >= 60 && state.retries < 5) {
+        state.stalledAt := 0
+        state.retries += 1
+        state.pulseEnd := now + 90
+        state.retryAt := now + 380
+        if (IsTerminusAutoSpamEnabled())
+            AppendTerminusDeepLog("t=" (now - Macro.fishingStartedAt) " kraken retry=" state.retries
+                " elapsed=" elapsed " cue=" active " bar=" Round(barX,3) " fish=" Round(fishX,3), true)
+    }
+    if (state.pulseEnd)
+        hold := !hold
+    if (hold)
+        HoldMouse()
+    else
+        ReleaseMouse(!state.HasOwnProp("sent"))
+    state.sent := true
+    return true
 }
 
 RecoverDroppedFishingHold(controller, playerbarPos, barVel, barAccel := 0.0) {
