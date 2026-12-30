@@ -395,20 +395,26 @@ ToggleBgModeInline(ctrl, *) {
     SetViGEmModeEnabled(wantOn)
 }
 
+GetActiveSpecialModeLabel() {
+    global MAIN
+    if (!IsSet(MAIN) || !IsObject(MAIN))
+        return ""
+    if (MAIN.Has("terminus_mode_enabled") && MAIN["terminus_mode_enabled"])
+        return "Mode: Terminus"
+    if (MAIN.Has("auto_appraise_enabled") && MAIN["auto_appraise_enabled"])
+        return "Mode: Appraise"
+    if (MAIN.Has("altar_enchant_enabled") && MAIN["altar_enchant_enabled"])
+        return "Mode: Enchant"
+    if (MAIN.Has("auto_harpoon_enabled") && MAIN["auto_harpoon_enabled"])
+        return "Mode: Harpoon"
+    return ""
+}
+
 UpdateActiveModeBanner() {
-    global MAIN, HeaderBar
+    global HeaderBar
     if (!IsSet(HeaderBar) || !HeaderBar)
         return
-    modeLabel := ""
-    if (MAIN.Has("terminus_mode_enabled") && MAIN["terminus_mode_enabled"])
-        modeLabel := "Mode: Terminus"
-    else if (MAIN.Has("auto_appraise_enabled") && MAIN["auto_appraise_enabled"])
-        modeLabel := "Mode: Appraise"
-    else if (MAIN.Has("altar_enchant_enabled") && MAIN["altar_enchant_enabled"])
-        modeLabel := "Mode: Enchant"
-    else if (MAIN.Has("auto_harpoon_enabled") && MAIN["auto_harpoon_enabled"])
-        modeLabel := "Mode: Harpoon"
-    HeaderBar.SetActiveMode(modeLabel)
+    HeaderBar.SetActiveMode(GetActiveSpecialModeLabel())
 }
 
 ResetActiveMasterMode(*) {
@@ -1285,6 +1291,87 @@ BuildSettingsTab(mg, pal, MainTab) {
 
     devToolsBtn := button(mg, "Dev Tools", cx + 138, 508, {w: 114, h: 26, variant: "outlined", bg: pal.surface, textColor: pal.subText, parentBg: pal.surface, fontSize: 9})
     devToolsBtn.OnEvent("Click", OpenDevToolsDialog)
+
+    copyDebugBtn := button(mg, "Copy Debug Info", cx + 262, 508, {w: 138, h: 26, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 9})
+    copyDebugBtn.OnEvent("Click", (*) => CopyDebugInfoToClipboard(copyDebugBtn))
+}
+
+BuildDebugInfoText() {
+    global FULL_VER, ROD, OFFSETS, Macro, g_AttachFailReason, g_BuildUnsupported, g_LastApiBase, MAIN
+
+    dpiPct := Round((A_ScreenDPI / 96.0) * 100)
+    arch := (A_PtrSize = 8) ? "64-bit" : "32-bit"
+    attachTxt := GetAttachStatusText()
+    failReason := (IsSet(g_AttachFailReason) && g_AttachFailReason != "") ? g_AttachFailReason : "none"
+    buildUnsup := (IsSet(g_BuildUnsupported) && g_BuildUnsupported) ? "yes" : "no"
+    offsetsCnt := (IsSet(OFFSETS) && IsObject(OFFSETS)) ? OFFSETS.Count : 0
+    apiBase := (IsSet(g_LastApiBase) && g_LastApiBase != "") ? g_LastApiBase : "none"
+
+    rodTxt := (IsSet(ROD) && ROD != "") ? ROD : "none"
+    rodTag := (rodTxt != "none") ? GetRodControllerTag(rodTxt) : ""
+    rodLine := (rodTag != "") ? (rodTxt " [" rodTag "]") : rodTxt
+
+    bgOn := IsViGEmModeEnabled() ? "ON" : "OFF"
+    vigemDrv := IsViGEmDriverInstalled() ? "installed" : "missing"
+    noMemOn := IsNoMemoryModeEnabled() ? "ON" : "OFF"
+    adaptOn := IsAutoAdaptEnabled() ? "ON" : "OFF"
+    passiveOn := IsPassiveModeEnabled() ? "ON" : "OFF"
+    activeMode := GetActiveSpecialModeLabel()
+    if (activeMode = "")
+        activeMode := "Normal Fishing"
+
+    phase := "OFF"
+    running := "no"
+    caught := 0
+    lost := 0
+    lastFault := "none"
+    if (IsSet(Macro) && IsObject(Macro)) {
+        try phase := Macro.phase
+        try running := (Macro.cycleEnabled && Macro.phase != "OFF") ? "yes" : "no"
+        try caught := Macro.fishCaughtCount
+        try lost := Macro.fishLostCount
+        try {
+            if (Macro.HasOwnProp("lastFaultMessage") && Macro.lastFaultMessage != "")
+                lastFault := StrReplace(StrReplace(Macro.lastFaultMessage, "`r", " "), "`n", " ")
+        }
+    }
+
+    bt := Chr(96) . Chr(96) . Chr(96)
+    lines := [
+        bt "text",
+        "StockFisch: " FULL_VER " | AHK: " A_AhkVersion " (" arch ") | OS: " A_OSVersion " | Admin: " (A_IsAdmin ? "yes" : "no"),
+        "Display:    " A_ScreenWidth "x" A_ScreenHeight " @ " dpiPct "% DPI",
+        "Attach:     " attachTxt " | Offsets: " offsetsCnt " | FailReason: " failReason " | BuildUnsup: " buildUnsup,
+        "API Base:   " apiBase,
+        "Rod:        " rodLine,
+        "Modes:      BG=" bgOn " (ViGEm=" vigemDrv ") | NoMem=" noMemOn " | AutoAdapt=" adaptOn " | Passive=" passiveOn,
+        "Active:     " activeMode " | Running=" running " | Phase=" phase " | Caught=" caught " | Lost=" lost,
+        "Flags:      AutoUpdate=" (IsUpdateAutoEnabled() ? "ON" : "OFF") " | Beta=" (IsUpdateBetaEnabled() ? "ON" : "OFF") " | Streamproof=" (IsStreamproofEnabled() ? "ON" : "OFF"),
+        "LastFault:  " lastFault,
+        bt
+    ]
+    out := ""
+    for i, line in lines
+        out .= (i > 1 ? "`n" : "") line
+    return out
+}
+
+CopyDebugInfoToClipboard(btn := "") {
+    A_Clipboard := BuildDebugInfoText()
+    if (IsObject(btn) && btn.HasOwnProp("ctrl")) {
+        try {
+            btn.ctrl.Value := "Copied!"
+            btn.ctrl.Redraw()
+            SetTimer(() => _ResetCopyDebugLabel(btn), -1500)
+        }
+    }
+}
+
+_ResetCopyDebugLabel(btn) {
+    try {
+        btn.ctrl.Value := "Copy Debug Info"
+        btn.ctrl.Redraw()
+    }
 }
 
 ; ============================================================================
