@@ -1235,7 +1235,7 @@ BuildCreditsTab(mg, pal, MainTab) {
         link.SetFont("s9 underline")
     licLink.OnEvent("Click", (*) => Run(A_ScriptDir "\LICENSE"))
     ghLink.OnEvent("Click", (*) => Run("https://github.com/fuyumura2ono/Stockfisch"))
-    dcLink.OnEvent("Click", (*) => Run("https://discord.gg/Ja5sH97tuK"))
+    dcLink.OnEvent("Click", (*) => Run("https://discord.gg/zt44dNKyhP"))
 
     mg.AddText("x14 y480 w476 h18 Center c" pal.subText " +Background" pal.bg, "AGPL-3.0-only  |  100% Read-Only Memory").SetFont("s8")
 }
