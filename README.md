@@ -12,11 +12,17 @@
 <p align="center">
   <a href="https://github.com/fuyumura2ono/Stockfisch/releases/latest"><img src="https://img.shields.io/github/v/release/fuyumura2ono/Stockfisch?style=for-the-badge&color=6CD494&label=release" alt="Latest Release" /></a>
   <a href="https://github.com/fuyumura2ono/Stockfisch/releases"><img src="https://img.shields.io/github/downloads/fuyumura2ono/Stockfisch/total?style=for-the-badge&color=4EA8DE" alt="Downloads" /></a>
-  <a href="https://stockfisch-stats.stockfisch.workers.dev/stats"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fstockfisch-stats.stockfisch.workers.dev%2Fbadge%2Ftotal&style=for-the-badge" alt="Total Users" /></a>
-  <a href="https://stockfisch-stats.stockfisch.workers.dev/stats"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fstockfisch-stats.stockfisch.workers.dev%2Fbadge%2Fonline&style=for-the-badge" alt="Online Now" /></a>
+  <a href="https://stockfisch-stats.stockfisch.workers.dev/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fstockfisch-stats.stockfisch.workers.dev%2Fbadge%2Ftotal&style=for-the-badge" alt="Total Users" /></a>
+  <a href="https://stockfisch-stats.stockfisch.workers.dev/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fstockfisch-stats.stockfisch.workers.dev%2Fbadge%2Fonline&style=for-the-badge" alt="Online Now" /></a>
   <a href="https://www.autohotkey.com/"><img src="https://img.shields.io/badge/AutoHotkey-v2%20(64--bit)-2E7D5B?style=for-the-badge" alt="AutoHotkey v2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-7C6F9C?style=for-the-badge" alt="License" /></a>
   <a href="https://discord.gg/Ja5sH97tuK"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
+</p>
+
+<p align="center">
+  <a href="https://stockfisch-stats.stockfisch.workers.dev/">
+    <img src="https://stockfisch-stats.stockfisch.workers.dev/card.svg" alt="StockFisch Live Tracker" width="820" />
+  </a>
 </p>
 
 <p align="center">
