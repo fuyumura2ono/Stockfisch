@@ -34,3 +34,8 @@ No-Memory Pixel Vision Mode (shared/PixelVision.ahk), and Streamproof display
 affinity adapt concepts from Benz-Fisch-Macro
 (https://github.com/benza505/Benz-Fisch-Macro) and MMacro 1.4.2 by Manas,
 licensed under GNU GPL-3.0.
+
+Virtual Xbox 360 Controller Background Mode (shared/ViGEmController.ahk) uses
+the ViGEmBus kernel IOCTL protocol defined by Nefarius Software Solutions e.U.
+(https://github.com/nefarius/ViGEmClient, https://github.com/nefarius/ViGEmBus),
+licensed under the MIT License.

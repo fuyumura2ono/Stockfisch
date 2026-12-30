@@ -120,6 +120,7 @@ SetNoMemoryModeEnabled(val) {
         try StopHarpoonSpearWatcher()
         try StopCrabCages("No-Memory Mode enabled")
         try StopAutoEgg("No-Memory Mode enabled")
+        try SetViGEmModeEnabled(false)
         PixelVisionResetCalibration()
     } else {
         HidePixelScanOverlay()

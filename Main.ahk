@@ -45,6 +45,7 @@
 #Include shared\HuntTracker.ahk
 #Include shared\Waypoints.ahk
 #Include shared\BackgroundMode.ahk
+#Include shared\ViGEmController.ahk
 #Include shared\PixelVision.ahk
 #Include shared\Appraise.ahk
 #Include shared\Hotkeys.ahk
@@ -105,6 +106,7 @@ HandleUnhandledError(err, mode) {
 ReleaseInputsOnExit(reason, code) {
     try ReleaseCageKey()
     try ReleaseAllFishingMouse(true)
+    try ViGEmDisconnect()
     try StopBlackFairyMacro()
     try StopHarpoonSpearWatcher()
     try FlushTerminusDeepLog()

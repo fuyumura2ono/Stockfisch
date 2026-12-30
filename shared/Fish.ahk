@@ -140,7 +140,11 @@ ResolveCastThreshold() {
 InitializeCastCycle() {
     global Macro
 
-    if (!IsPassiveModeEnabled() && !Macro.ActivatedUiNav) {
+    if (IsViGEmModeEnabled()) {
+        if (!ViGEmEnsureConnected())
+            throw Error("ViGEmBus driver not installed or controller failed to connect. Open Bg Mode -> Install Driver.")
+        Macro.ActivatedUiNav := true
+    } else if (!IsPassiveModeEnabled() && !Macro.ActivatedUiNav) {
         SendInput("\")
         Macro.ActivatedUiNav := true
         Sleep(50)
@@ -250,12 +254,12 @@ RunMacroTick() {
     if ((Macro.phase = "CASTED" || Macro.phase = "SHAKE") && HandleSplitbranchChoice())
         return
 
-    if (!IsPassiveModeEnabled() && Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && UpdateFishingTasks()) {
+    if (!IsPassiveModeEnabled() && !IsViGEmModeEnabled() && Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && UpdateFishingTasks()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
         return
     }
 
-    if (!IsPassiveModeEnabled() && Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && Macro.phase != "OFF" && HandleStrayInventory()) {
+    if (!IsPassiveModeEnabled() && !IsViGEmModeEnabled() && Macro.phase != "APPRAISE" && Macro.phase != "ALTAR_ENCHANT" && Macro.phase != "TERMINUS" && Macro.phase != "AUTO_HARPOON" && Macro.phase != "OFF" && HandleStrayInventory()) {
         UpdateMacroStatus(GetMacroDisplayStatus(), "---", "---")
         return
     }
@@ -544,6 +548,12 @@ StopMacroCycle(nextPhase := "OFF") {
     ; and then the phase flips to OFF/DONE -- leaving the button down with no
     ; phase left that would ever release it.
     ReleaseAllFishingMouse(true)
+    if (IsViGEmModeEnabled()) {
+        if (nextPhase = "OFF")
+            ViGEmDisconnect()
+        else
+            ViGEmReleaseAll()
+    }
     Controller.Reset()
     if (IsNoMemoryModeEnabled()) {
         PixelVisionResetCatch()
@@ -770,7 +780,10 @@ UpdateShakePhase() {
         return
 
     if (!Macro.lastShakedAt || (A_TickCount - Macro.lastShakedAt) >= Macro.shakingIntervalMs) {
-        SendInput("{Enter}")
+        if (IsViGEmModeEnabled())
+            ViGEmTapShake()
+        else
+            SendInput("{Enter}")
         RecorderCountShake()
         Macro.lastShakedAt := A_TickCount
     }
@@ -1221,7 +1234,14 @@ ApplyMouseButtonState(button, down, force := false) {
         if (held = down && !(force && !down))
             return false
 
-        Send("{" button (down ? " down" : " up") "}")
+        if (IsViGEmModeEnabled()) {
+            if (isRight)
+                ViGEmSetLeftTrigger(down)
+            else
+                ViGEmSetRightTrigger(down)
+        } else {
+            Send("{" button (down ? " down" : " up") "}")
+        }
 
         ; Committed only after Send returns. If it throws we keep the previous
         ; belief, which is always the recoverable direction: a press that did not
@@ -3543,11 +3563,23 @@ class TranquilityController {
             return false
 
         if (this.heldKeys.Has(key)) {
-            SendInput("{" key " up}")
+            if (IsViGEmModeEnabled()) {
+                m := ViGEmLaneButtonMask(key)
+                if (m)
+                    ViGEmSetButton(m, false)
+            } else {
+                SendInput("{" key " up}")
+            }
             Sleep(1)
         }
         this.heldKeys[key] := now
-        SendInput("{" key " down}")
+        if (IsViGEmModeEnabled()) {
+            m := ViGEmLaneButtonMask(key)
+            if (m)
+                ViGEmSetButton(m, true)
+        } else {
+            SendInput("{" key " down}")
+        }
         SetTimer(this.ReleaseLaneKey.Bind(this, key), -TranquilityController.KEY_HOLD_MS)
         this.lastKeySentAt[key] := now
         this.hitNotes[noteAddr] := now
@@ -3558,7 +3590,13 @@ class TranquilityController {
         if (!this.heldKeys.Has(key))
             return
         this.heldKeys.Delete(key)
-        try SendInput("{" key " up}")
+        if (IsViGEmModeEnabled()) {
+            m := ViGEmLaneButtonMask(key)
+            if (m)
+                try ViGEmSetButton(m, false)
+        } else {
+            try SendInput("{" key " up}")
+        }
     }
 }
 

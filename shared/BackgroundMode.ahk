@@ -165,26 +165,36 @@ OpenBackgroundMode(*) {
     bgFocusSink := InstallSafeFocusGuard(g)
     g.SetFont("s9 c" pal.text, "Segoe UI")
 
-    MaterialCard(g, 12, 10, 416, 134, "Windows Child Session Status", pal, -1, -1, true)
-    edTxt := g.AddText("x26 y40 w388 h18 c" pal.subText " +Background" pal.surface, "")
-    csTxt := g.AddText("x26 y60 w388 h18 c" pal.text " +Background" pal.surface, "")
-    svcTxt := g.AddText("x26 y80 w388 h18 c" pal.text " +Background" pal.surface, "")
-    sidTxt := g.AddText("x26 y100 w388 h18 c" pal.accent " +Background" pal.surface, "")
+    MaterialCard(g, 12, 10, 416, 126, "Virtual Controller Mode (ViGEmBus — Win Home & Pro)", pal, -1, -1, true)
+    vigemSw := MaterialSwitch(g, 26, 38, IsViGEmModeEnabled() ? 1 : 0, pal.surface, pal)
+    g.AddText("x68 y39 w220 h18 c" pal.text " +Background" pal.surface, "Fish via Virtual Xbox Controller").SetFont("s9 bold")
+    vigemDrvTxt := g.AddText("x294 y40 w122 h18 Right c" pal.accent " +Background" pal.surface, "")
+    vigemDrvTxt.SetFont("s8 bold")
+    vigemInstBtn := button(g, "Install Driver", 26, 66, {w: 184, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    vigemTestBtn := button(g, "Test Controller", 222, 66, {w: 192, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    g.AddText("x26 y98 w388 h30 c" pal.subText " +Background" pal.surface, "Cover Roblox with Chrome/Discord (do NOT minimize Roblox) and press F1. Needs Memory Mode; mouse-only rods (Stellarwave/Bellona) need Roblox in front.").SetFont("s8")
+
+    yOff := 134
+    MaterialCard(g, 12, 10 + yOff, 416, 134, "Windows Child Session Status (Pro / Enterprise)", pal)
+    edTxt := g.AddText("x26 y" (40 + yOff) " w388 h18 c" pal.subText " +Background" pal.surface, "")
+    csTxt := g.AddText("x26 y" (60 + yOff) " w388 h18 c" pal.text " +Background" pal.surface, "")
+    svcTxt := g.AddText("x26 y" (80 + yOff) " w388 h18 c" pal.text " +Background" pal.surface, "")
+    sidTxt := g.AddText("x26 y" (100 + yOff) " w388 h18 c" pal.accent " +Background" pal.surface, "")
     sidTxt.SetFont("s9 bold")
-    g.AddText("x26 y120 w388 h16 c" pal.subText " +Background" pal.surface, "Requires Windows Pro or Enterprise. Does nothing unless enabled.").SetFont("s8")
+    g.AddText("x26 y" (120 + yOff) " w388 h16 c" pal.subText " +Background" pal.surface, "Full hidden desktop (works for mouse rods & !rod). Requires Win Pro/Enterprise.").SetFont("s8")
 
-    MaterialCard(g, 12, 152, 416, 86, "1. Windows Setup (Admin UAC)", pal)
-    enBtn := button(g, "Enable", 26, 182, {w: 118, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
-    rdpBtn := button(g, "Allow RDP", 156, 182, {w: 118, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    rstBtn := button(g, "Reset", 286, 182, {w: 128, h: 26, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    g.AddText("x26 y214 w388 h16 c" pal.subText " +Background" pal.surface, "Enable once. Click Allow RDP only if connect fails. Reset restores all.").SetFont("s8")
+    MaterialCard(g, 12, 152 + yOff, 416, 86, "1. Windows Setup (Admin UAC)", pal)
+    enBtn := button(g, "Enable", 26, 182 + yOff, {w: 118, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    rdpBtn := button(g, "Allow RDP", 156, 182 + yOff, {w: 118, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    rstBtn := button(g, "Reset", 286, 182 + yOff, {w: 128, h: 26, variant: "outlined", bg: pal.surface, textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    g.AddText("x26 y" (214 + yOff) " w388 h16 c" pal.subText " +Background" pal.surface, "Enable once. Click Allow RDP only if connect fails. Reset restores all.").SetFont("s8")
 
-    MaterialCard(g, 12, 246, 416, 200, "2. Background Desktop", pal)
+    MaterialCard(g, 12, 246 + yOff, 416, 200, "2. Background Desktop", pal)
     nat := BgGetNativeMonitorRes()
     nativeLabel := "Match Monitor (" nat.w "x" nat.h ")"
     resChoices := [nativeLabel, "1920x1080", "1600x900", "1280x720"]
-    g.AddText("x26 y278 w74 h18 c" pal.subText " +Background" pal.surface, "Resolution")
-    resDdl := g.AddDDL("x102 y274 w174 h140", resChoices)
+    g.AddText("x26 y" (278 + yOff) " w74 h18 c" pal.subText " +Background" pal.surface, "Resolution")
+    resDdl := g.AddDDL("x102 y" (274 + yOff) " w174 h140", resChoices)
     savedRes := GetBgPref("bg_resolution_choice", "Match Monitor")
     if (savedRes = "Match Monitor" || savedRes = "")
         resDdl.Choose(1)
@@ -193,17 +203,17 @@ OpenBackgroundMode(*) {
         catch
             resDdl.Choose(1)
     }
-    openBtn := button(g, "Open Desktop", 286, 273, {w: 128, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
+    openBtn := button(g, "Open Desktop", 286, 273 + yOff, {w: 128, h: 26, bg: pal.accent, textColor: pal.accentText, parentBg: pal.surface, fontSize: 9})
 
-    autoLaunchSw := MaterialSwitch(g, 26, 309, GetBgPref("bg_auto_launch", 1), pal.surface, pal)
-    g.AddText("x68 y310 w346 h18 c" pal.text " +Background" pal.surface, "Auto-Launch StockFisch + Fisch on sign-in").SetFont("s9")
+    autoLaunchSw := MaterialSwitch(g, 26, 309 + yOff, GetBgPref("bg_auto_launch", 1), pal.surface, pal)
+    g.AddText("x68 y" (310 + yOff) " w346 h18 c" pal.text " +Background" pal.surface, "Auto-Launch StockFisch + Fisch on sign-in").SetFont("s9")
 
-    g.AddText("x26 y338 w84 h18 c" pal.subText " +Background" pal.surface, "Server URL").SetFont("s9")
-    serverUrlEdit := AddMaterialEdit(g, 112, 335, 302, 21, GetBgPref("bg_server_url", ""), "", pal, pal.surface)
+    g.AddText("x26 y" (338 + yOff) " w84 h18 c" pal.subText " +Background" pal.surface, "Server URL").SetFont("s9")
+    serverUrlEdit := AddMaterialEdit(g, 112, 335 + yOff, 302, 21, GetBgPref("bg_server_url", ""), "", pal, pal.surface)
 
-    signOutBtn := button(g, "Sign Out Session", 26, 366, {w: 184, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    refreshBtn := button(g, "Refresh Status", 222, 366, {w: 192, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
-    g.AddText("x26 y399 w388 h40 c" pal.subText " +Background" pal.surface, "Leave Server URL blank to join Fisch directly, or paste a private server link. Auto-Launch runs once right after child session sign-in.").SetFont("s8")
+    signOutBtn := button(g, "Sign Out Session", 26, 366 + yOff, {w: 184, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    refreshBtn := button(g, "Refresh Status", 222, 366 + yOff, {w: 192, h: 26, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    g.AddText("x26 y" (399 + yOff) " w388 h40 c" pal.subText " +Background" pal.surface, "Leave Server URL blank to join Fisch directly, or paste a private server link. Auto-Launch runs once right after child session sign-in.").SetFont("s8")
 
     saveBgPrefs(*) {
         resVal := InStr(resDdl.Text, "Match Monitor") ? "Match Monitor" : resDdl.Text
@@ -217,6 +227,8 @@ OpenBackgroundMode(*) {
     serverUrlEdit.OnEvent("LoseFocus", saveBgPrefs)
 
     refreshStatus(*) {
+        drvOk := IsViGEmDriverInstalled()
+        vigemDrvTxt.Value := drvOk ? "Driver: Installed" : "Driver: Missing"
         ed := BgGetWindowsEdition()
         csOn := BgIsChildSessionsEnabled()
         svcOn := BgIsTermServiceRunning()
@@ -226,6 +238,34 @@ OpenBackgroundMode(*) {
         csTxt.Value := "Child Sessions: " (csOn ? "Enabled" : "Disabled") "   |   Local RDP: " (rdpOn ? "Allowed" : "Off")
         svcTxt.Value := "TermService: " (svcOn ? "Running" : "Stopped") "   |   Modified: " (BgHasChangesToReset() ? "Yes" : "No")
         sidTxt.Value := sid ? ("Active Background Session: #" sid) : "Active Background Session: None"
+    }
+
+    onViGEmToggle(ctrl, *) {
+        wantOn := ctrl.Value ? 1 : 0
+        if (wantOn && IsNoMemoryModeEnabled()) {
+            ctrl.Value := 0
+            MsgBox("Virtual Controller Background Mode reads Roblox memory while Chrome covers Roblox.`n`nTurn OFF No-Mem first.", "Virtual Controller Mode", "Iconi 0x40000")
+            return
+        }
+        if (wantOn && !IsViGEmDriverInstalled()) {
+            if (!InstallViGEmBusDriver()) {
+                ctrl.Value := 0
+                refreshStatus()
+                return
+            }
+        }
+        SetViGEmModeEnabled(wantOn)
+        refreshStatus()
+    }
+
+    onViGEmInstall(*) {
+        InstallViGEmBusDriver()
+        refreshStatus()
+    }
+
+    onViGEmTest(*) {
+        TestViGEmController()
+        refreshStatus()
     }
 
     onEnable(*) {
@@ -294,6 +334,9 @@ OpenBackgroundMode(*) {
         g.Destroy()
     }
 
+    vigemSw.OnEvent("Click", onViGEmToggle)
+    vigemInstBtn.OnEvent("Click", onViGEmInstall)
+    vigemTestBtn.OnEvent("Click", onViGEmTest)
     enBtn.OnEvent("Click", onEnable)
     rdpBtn.OnEvent("Click", onRdp)
     rstBtn.OnEvent("Click", onReset)
@@ -306,6 +349,6 @@ OpenBackgroundMode(*) {
     BgModePanel := {win: g}
     ApplyMaterialControlThemes(g, pal)
     refreshStatus()
-    g.Show("w440 h458")
+    g.Show("w440 h592")
     ClearGuiInputFocus(g, bgFocusSink, true)
 }

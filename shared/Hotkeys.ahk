@@ -95,7 +95,8 @@ StartMacro() {
     }
 
     if (IsTerminusModeRuntimeEnabled()) {
-        EnsureRobloxForegroundCursor()
+        if (!IsViGEmModeEnabled())
+            EnsureRobloxForegroundCursor()
         Macro.cycleEnabled := true
         StartBlackFairyMacro()
         if (Macro.phase = "OFF" || Macro.phase = "DONE" || Macro.phase = "FAILED")
@@ -103,7 +104,7 @@ StartMacro() {
         return
     }
 
-    if (!IsPassiveModeEnabled()) {
+    if (!IsPassiveModeEnabled() && !IsViGEmModeEnabled()) {
         if (DetectActiveMinigamePhase() = "" && !IsAnythingEquipped()) {
             EnsureRobloxForegroundCursor()
             SendInput("t")
