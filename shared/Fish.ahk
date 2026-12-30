@@ -453,6 +453,8 @@ CreateControllerForRod(rodName) {
         return WishkeeperController()
     if (IsOppressorRodText(rodName))
         return OppressorController()
+    if (IsRecordBreakerRodText(rodName))
+        return RecordBreakerController()
     return FishingController()
 }
 
@@ -794,14 +796,16 @@ UpdateShakePhase() {
 
     Macro.powerPercent := ""
     Macro.progressPercent := ""
-    ; Forced: the shake phase spams Enter and must not be doing so with the cast
-    ; button still down.
-    ReleaseMouse(true)
+    ; Forced only when still held: calling ReleaseMouse(true) unconditionally every
+    ; 10ms under ViGEm clears XUSB_A mid-tap before Roblox samples the shake press.
+    if (Macro.isHolding)
+        ReleaseMouse(true)
 
     if (TryEnterActiveMinigamePhase())
         return
 
-    if (!Macro.lastShakedAt || (A_TickCount - Macro.lastShakedAt) >= Macro.shakingIntervalMs) {
+    shakeInterval := IsViGEmModeEnabled() ? Max(85, Macro.shakingIntervalMs) : Macro.shakingIntervalMs
+    if (!Macro.lastShakedAt || (A_TickCount - Macro.lastShakedAt) >= shakeInterval) {
         if (IsViGEmModeEnabled())
             ViGEmTapShake()
         else
@@ -3737,6 +3741,207 @@ class OppressorController extends FishingController {
         if (res.isDodging)
             return { pos: res.targetX, mode: res.mode, isDodging: true, ignoreFishVelocity: true }
         return { pos: res.targetX, mode: res.mode, isDodging: false }
+    }
+}
+
+WrapDeg360(deg) {
+    v := Mod(deg, 360.0)
+    return (v < 0.0) ? (v + 360.0) : v
+}
+
+WrapDeg180(deg) {
+    v := WrapDeg360(deg + 180.0) - 180.0
+    return v
+}
+
+CreateRecordBreakerState() {
+    return {
+        discShownAt: 0,
+        prevNotch: "",
+        prevAt: 0,
+        omega: 0.0,
+        firedThisShow: false,
+        firedTargetRot: "",
+        lastFireAt: 0
+    }
+}
+
+ResetRecordBreakerState(st, keepCooldown := true) {
+    st.discShownAt := 0
+    st.prevNotch := ""
+    st.prevAt := 0
+    st.omega := 0.0
+    st.firedThisShow := false
+    st.firedTargetRot := ""
+    if (!keepCooldown)
+        st.lastFireAt := 0
+}
+
+ReadRecordBreakerObservation(cache := 0) {
+    global Macro
+
+    reel := IsCachedAddrValid(Macro.reelGuiAddr, "reel") ? Macro.reelGuiAddr : GetReelGui()
+    if (!reel)
+        return 0
+
+    disc := 0, cont := 0, notch := 0, target := 0
+    if (IsObject(cache) && cache.reel = reel && IsCachedAddrValid(cache.disc, "disc")
+        && IsCachedAddrValid(cache.notch, "notch") && IsCachedAddrValid(cache.cont, "container")) {
+        cont := cache.cont
+        disc := cache.disc
+        notch := cache.notch
+        target := IsCachedAddrValid(cache.target, "highlightv2") ? cache.target : 0
+    } else {
+        cont := FindChildByName(reel, "container")
+        disc := cont ? FindChildByName(cont, "disc") : 0
+        notch := disc ? FindChildByName(disc, "notch") : 0
+        target := disc ? FindChildByName(disc, "highlightv2") : 0
+        if (IsObject(cache)) {
+            cache.reel := reel
+            cache.cont := cont
+            cache.disc := disc
+            cache.notch := notch
+            cache.target := target
+        }
+    }
+    if (!disc || !notch)
+        return 0
+
+    discVis := ReadGuiObjectVisible(disc) ? true : false
+    if (!discVis)
+        return { discVis: false, discSx: 0.0, notchRot: 0.0, targetRot: 0.0, hasFeedback: false }
+
+    if (!target || !ReadGuiObjectVisible(target)) {
+        alt := FindChildByName(disc, "highlight")
+        if (alt && ReadGuiObjectVisible(alt))
+            target := alt
+    }
+    if (!target)
+        return 0
+
+    discSz := ReadFrameSize(disc)
+    notchRot := ReadFrameRotation(notch)
+    targetRot := ReadFrameRotation(target)
+    if (notchRot = "" || targetRot = "")
+        return 0
+
+    hasFb := FindChildByName(cont, "ActiveFeedback") ? true : false
+    return {
+        discVis: true,
+        discSx: IsReasonableGuiScale(discSz.X) ? discSz.X : 0.28,
+        notchRot: notchRot,
+        targetRot: targetRot,
+        hasFeedback: hasFb
+    }
+}
+
+; Pure Record Breaker vinyl timing check evaluator.
+; Aims dead-center on highlightv2 rotation for CRIT! (+2 Flowstate, +15% progress)
+; with angular velocity lead compensation and 0/360 wraparound handling.
+EvaluateRecordBreakerCheck(st, obs, now) {
+    static MIN_SHOW_MS := 160
+    static MIN_DISC_SX := 0.20
+    static LEAD_MS := 10.0
+    static MAX_LEAD_DEG := 14.0
+    static HIT_HALF_DEG := 5.5
+    static MIN_OMEGA := 0.08
+    static COOLDOWN_MS := 400
+
+    if (!IsObject(obs) || !obs.discVis) {
+        ResetRecordBreakerState(st, true)
+        return { active: false, shouldPress: false }
+    }
+
+    if (st.discShownAt = 0) {
+        st.discShownAt := now
+        st.prevNotch := obs.notchRot
+        st.prevAt := now
+        st.omega := 0.0
+        st.firedThisShow := false
+        st.firedTargetRot := ""
+        return { active: true, shouldPress: false }
+    }
+
+    ; Re-arm if a combo check rotates the highlight to a new angle without hiding disc.
+    if (st.firedThisShow && st.firedTargetRot != ""
+        && Abs(WrapDeg180(obs.targetRot - st.firedTargetRot)) > 5.0
+        && (now - st.lastFireAt) >= COOLDOWN_MS) {
+        st.firedThisShow := false
+        st.firedTargetRot := ""
+    }
+
+    if (obs.hasFeedback || st.firedThisShow)
+        return { active: true, shouldPress: false }
+
+    prevNotch := st.prevNotch
+    dt := now - st.prevAt
+    if (prevNotch != "" && dt >= 6 && dt <= 200) {
+        dDeg := WrapDeg180(obs.notchRot - prevNotch)
+        if (Abs(dDeg) >= 0.4 && Abs(dDeg) <= 120.0) {
+            instOmega := dDeg / dt
+            st.omega := (st.omega = 0.0) ? instOmega : (0.65 * instOmega + 0.35 * st.omega)
+            st.prevNotch := obs.notchRot
+            st.prevAt := now
+        }
+    } else if (dt > 200) {
+        st.prevNotch := obs.notchRot
+        st.prevAt := now
+        st.omega := 0.0
+    }
+
+    if ((now - st.discShownAt) < MIN_SHOW_MS || obs.discSx < MIN_DISC_SX)
+        return { active: true, shouldPress: false }
+    if ((now - st.lastFireAt) < COOLDOWN_MS || Abs(st.omega) < MIN_OMEGA)
+        return { active: true, shouldPress: false }
+
+    leadDeg := Max(-MAX_LEAD_DEG, Min(MAX_LEAD_DEG, st.omega * LEAD_MS))
+    predRot := WrapDeg360(obs.notchRot + leadDeg)
+    err := WrapDeg180(predRot - obs.targetRot)
+    prevErr := (prevNotch != "") ? WrapDeg180(prevNotch - obs.targetRot) : err
+
+    inZone := Abs(err) <= HIT_HALF_DEG
+    crossed := false
+    if (prevNotch != "" && Abs(WrapDeg180(predRot - prevNotch)) < 60.0) {
+        if (st.omega > 0.0 && prevErr < 0.0 && err >= 0.0)
+            crossed := true
+        else if (st.omega < 0.0 && prevErr > 0.0 && err <= 0.0)
+            crossed := true
+    }
+
+    if (inZone || crossed) {
+        st.firedThisShow := true
+        st.firedTargetRot := obs.targetRot
+        st.lastFireAt := now
+        return { active: true, shouldPress: true }
+    }
+
+    return { active: true, shouldPress: false }
+}
+
+; Record Breaker spawns a spinning vinyl disc (reel > container > disc) with rotating
+; notch and target highlightv2. Normal reeling stays active while tapping Shift / Xbox X.
+class RecordBreakerController extends FishingController {
+    __New(button := "LButton") {
+        super.__New(button)
+        this.rbState := CreateRecordBreakerState()
+        this.rbCache := { reel: 0, cont: 0, disc: 0, notch: 0, target: 0 }
+    }
+
+    Reset() {
+        super.Reset()
+        this.rbState := CreateRecordBreakerState()
+        this.rbCache := { reel: 0, cont: 0, disc: 0, notch: 0, target: 0 }
+    }
+
+    Update(ctx := "") {
+        global g_LiveModeNote
+        super.Update(ctx)
+        obs := ReadRecordBreakerObservation(this.rbCache)
+        res := EvaluateRecordBreakerCheck(this.rbState, obs, A_TickCount)
+        if (res.shouldPress)
+            SendBlackFairyShift()
+        if (res.active && g_LiveModeNote = "")
+            g_LiveModeNote := "Record Breaker: Disc"
     }
 }
 

@@ -282,9 +282,13 @@ _ViGEmReleaseTappedButton(mask) {
 }
 
 ViGEmTapShake() {
-    global XUSB_A
+    global g_ViGEm, XUSB_A
     ; Do NOT toggle XUSB_BACK here (Back enables Roblox's virtual gamepad cursor which swallows reel input).
-    return ViGEmTapButton(XUSB_A, 35)
+    ; Never re-trigger while a previous tap hold is still active (would suppress the release edge).
+    if (g_ViGEm.tapTimers.Has(XUSB_A))
+        return true
+    ViGEmKeepRobloxAwake()
+    return ViGEmTapButton(XUSB_A, 40)
 }
 
 ; Equips the fishing rod via Xbox LB/RB hotbar bumpers without touching the real keyboard.

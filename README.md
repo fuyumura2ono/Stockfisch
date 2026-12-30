@@ -69,6 +69,7 @@ Specialized controllers run automatically based on your equipped rod — no manu
 | **Halibut Harpoon** | Tracks falling targets during reeling, plus fast Harpoon Auto-Pull (Standard & Crystal Crasher) and Spear Auto-Stab. |
 | **Black Fairy** | Automatic Shift / Xbox **`X`** timing across all skins in both Normal and ViGEm Background Mode (plus pixel soul-bar mode in No-Memory Mode). |
 | **Oppressor** | Auto-parries falling projectiles (`Marker`) and bounces (`LandingShadow`/`LandingRim`) with Shift / Xbox **`X`** while preserving fish coverage during windup. |
+| **Record Breaker** | Tracks spinning vinyl `notch` vs. `highlightv2` rotation with angular lead compensation to hit **`CRIT!`** (`Shift` / Xbox **`X`**) in both Normal and ViGEm Background Mode. |
 | **Splitbranch Twig** | Fish name priority list in **More** (falls back to random if neither matches). |
 
 ---
