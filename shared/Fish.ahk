@@ -2971,10 +2971,16 @@ PickCharybdisDipTargetX(controller, ctx, fallbackFishX) {
     wp := (ctx && ctx.bar) ? GetActiveWhirlpoolBounds(ctx) : 0
     leftHitsWp := IsObject(wp) && (Abs(minC - wp.center) <= (barHalfW + wp.half + HAZARD_PAD))
     rightHitsWp := IsObject(wp) && (Abs(maxC - wp.center) <= (barHalfW + wp.half + HAZARD_PAD))
+    leftHitsFish := Abs(minC - fallbackFishX) <= (barHalfW + HAZARD_PAD)
+    rightHitsFish := Abs(maxC - fallbackFishX) <= (barHalfW + HAZARD_PAD)
 
-    if (leftHitsWp && !rightHitsWp)
+    if (!rightHitsWp && !rightHitsFish && (leftHitsWp || leftHitsFish))
         side := 1
-    else if (rightHitsWp && !leftHitsWp)
+    else if (!leftHitsWp && !leftHitsFish && (rightHitsWp || rightHitsFish))
+        side := -1
+    else if (leftHitsFish && !rightHitsFish)
+        side := 1
+    else if (rightHitsFish && !leftHitsFish)
         side := -1
     else {
         side := (IsObject(controller) && controller.HasOwnProp("charybdisDipSide") && controller.charybdisDipSide) ? controller.charybdisDipSide : ((fallbackFishX <= 0.5) ? 1 : -1)
