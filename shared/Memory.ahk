@@ -715,6 +715,7 @@ GetKnownRodNames() {
     static rodNames := [
         "Oppressor",
         "Record Breaker",
+        "D.R.E.D.",
         "Chasm-Stalker",
         "Chasm Stalker",
         "Splitbranch Twig",
@@ -811,6 +812,11 @@ IsOppressorRodText(text) {
 
 IsRecordBreakerRodText(text) {
     return InStr(StrLower(NormalizeRodDisplayText(text)), "record breaker") ? true : false
+}
+
+IsDredRodText(text) {
+    clean := StrLower(NormalizeRodDisplayText(text))
+    return (InStr(clean, "d.r.e.d") || RegExMatch(clean, "\bdred\b")) ? true : false
 }
 
 IsChasmStalkerRodText(text) {

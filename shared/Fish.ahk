@@ -455,6 +455,8 @@ CreateControllerForRod(rodName) {
         return OppressorController()
     if (IsRecordBreakerRodText(rodName))
         return RecordBreakerController()
+    if (IsDredRodText(rodName))
+        return DredController()
     return FishingController()
 }
 
@@ -2234,6 +2236,8 @@ class FishingController {
             case "NEVERMOOR":  g_LiveModeNote := "Nevermoor: Icicle"
             case "WISHKEEPER": g_LiveModeNote := "Wishkeeper: Gift"
             case "OPPRESSOR":  g_LiveModeNote := "Oppressor: Parry"
+            case "DRED_BOTH":  g_LiveModeNote := "D.R.E.D.: Dual"
+            case "DRED_SOLO":  g_LiveModeNote := "D.R.E.D.: Solo"
             case "HALIBUT":    g_LiveModeNote := "Halibut: Target"
             case "DODGE":      g_LiveModeNote := "Dodge"
             case "BLOOP":      g_LiveModeNote := "Bloop"
@@ -2312,6 +2316,8 @@ class FishingController {
             mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "WISHKEEPER" : "NORM"
         } else if (this.__Class = "OppressorController") {
             return this.ResolveOppressorStep(ctx, rawFishPos, playerbarPos)
+        } else if (this.__Class = "DredController") {
+            return this.ResolveDredStep(ctx, rawFishPos, playerbarPos)
         } else if (this.__Class = "FishingController") {
             halTarget := ResolveHalibutFallbackTarget(this, ctx, rawFishPos)
             mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "HALIBUT" : "NORM"
@@ -3942,6 +3948,107 @@ class RecordBreakerController extends FishingController {
             SendBlackFairyShift()
         if (res.active && g_LiveModeNote = "")
             g_LiveModeNote := "Record Breaker: Disc"
+    }
+}
+
+CreateDredState() {
+    return {
+        mode: "BOTH",
+        soloFish: 1
+    }
+}
+
+ReadDredGlitchedFishPos(ctx, cache := 0) {
+    if (!ctx || !ctx.bar)
+        return ""
+
+    gf := 0
+    if (IsObject(cache) && cache.bar = ctx.bar && IsCachedAddrValid(cache.gf, "glitchedfish")) {
+        gf := cache.gf
+    } else {
+        gf := FindChildByName(ctx.bar, "glitchedfish")
+        if (IsObject(cache)) {
+            cache.bar := ctx.bar
+            cache.gf := gf
+        }
+    }
+    if (!gf || !ReadGuiObjectVisible(gf))
+        return ""
+
+    fp := ReadFramePosition(gf)
+    fs := ReadFrameSize(gf)
+    if (!IsReasonableGuiScale(fp.X))
+        return ""
+    halfW := (IsReasonableGuiScale(fs.X) && fs.X > 0.0 && fs.X < 0.5) ? (fs.X * 0.5) : 0.0
+    return fp.X + halfW
+}
+
+; Pure D.R.E.D. dual-fish target resolver (fish + glitchedfish).
+; Centers playerbar on the midpoint whenever both fish fit for 1.2x progress + Overdrive
+; charges; when split too wide, sticks to one fish with hysteresis and biases toward the
+; other fish so both are re-captured as soon as they drift back into range.
+EvaluateDredTarget(st, f1, f2, barX, barW) {
+    static BOTH_HYSTERESIS := 0.025
+    static SOLO_SWITCH_HYST := 0.060
+
+    if (f1 = "" || !IsReasonableGuiScale(f1))
+        return { pos: f1, mode: "NORM" }
+    if (f2 = "" || !IsReasonableGuiScale(f2))
+        return { pos: f1, mode: "NORM" }
+
+    w := (barW != "" && IsReasonableGuiScale(barW) && barW > 0.04 && barW < 0.95) ? barW : 0.30
+    halfW := w * 0.5
+    edgePad := Min(0.035, w * 0.14)
+    maxDualSpan := Max(0.0, w - edgePad)
+    sep := Abs(f1 - f2)
+
+    canFitBoth := (st.mode = "BOTH") ? (sep <= maxDualSpan + BOTH_HYSTERESIS) : (sep <= maxDualSpan)
+    if (canFitBoth) {
+        st.mode := "BOTH"
+        mid := (f1 + f2) * 0.5
+        return { pos: Max(halfW, Min(1.0 - halfW, mid)), mode: "DRED_BOTH" }
+    }
+
+    st.mode := "SOLO"
+    ref := (barX != "" && IsReasonableGuiScale(barX)) ? barX : f1
+    d1 := Abs(ref - f1)
+    d2 := Abs(ref - f2)
+    if (st.soloFish = 1) {
+        if (d2 + SOLO_SWITCH_HYST < d1)
+            st.soloFish := 2
+    } else {
+        if (d1 + SOLO_SWITCH_HYST < d2)
+            st.soloFish := 1
+    }
+
+    chosen := (st.soloFish = 1) ? f1 : f2
+    other := (st.soloFish = 1) ? f2 : f1
+    ; Bias toward the other fish while keeping the chosen fish safely inside the bar.
+    bias := Max(0.0, halfW - Max(0.035, halfW * 0.35))
+    target := (other > chosen) ? (chosen + bias) : (chosen - bias)
+    return { pos: Max(halfW, Min(1.0 - halfW, target)), mode: "DRED_SOLO" }
+}
+
+; D.R.E.D. spawns a second entangled fish (reel > bar > glitchedfish).
+; Keep both fish inside playerbar for 1.2x progress and automatic Overdrive charges.
+class DredController extends FishingController {
+    __New(button := "LButton") {
+        super.__New(button)
+        this.dredState := CreateDredState()
+        this.dredCache := { bar: 0, gf: 0 }
+    }
+
+    Reset() {
+        super.Reset()
+        this.dredState := CreateDredState()
+        this.dredCache := { bar: 0, gf: 0 }
+    }
+
+    ResolveDredStep(ctx, rawFishPos, playerbarPos) {
+        f2 := ReadDredGlitchedFishPos(ctx, this.dredCache)
+        barW := (ctx && ctx.HasOwnProp("playerSize") && IsObject(ctx.playerSize)) ? ctx.playerSize.X : 0.30
+        res := EvaluateDredTarget(this.dredState, rawFishPos, f2, playerbarPos, barW)
+        return { pos: res.pos, mode: res.mode, isDodging: false }
     }
 }
 
