@@ -143,6 +143,8 @@ InitializeCastCycle() {
     if (IsViGEmModeEnabled()) {
         if (!ViGEmEnsureConnected())
             throw Error("ViGEmBus driver not installed or controller failed to connect. Open Bg Mode -> Install Driver.")
+        if (!IsPassiveModeEnabled())
+            ViGEmEnsureRodEquipped()
         Macro.ActivatedUiNav := true
     } else if (!IsPassiveModeEnabled() && !Macro.ActivatedUiNav) {
         SendInput("\")
@@ -651,7 +653,9 @@ RetryMissedCastHold() {
         return false
 
     ReleaseMouse(true)
-    if (!IsViGEmModeEnabled())
+    if (IsViGEmModeEnabled())
+        ViGEmEnsureRodEquipped()
+    else
         EnsureRodEquipped()
     Macro.castRetryReleaseUntil := A_TickCount + CAST_RETRY_RELEASE_GAP_MS
     return true
@@ -688,7 +692,9 @@ UpdateCastingPhase() {
         if ((A_TickCount - Macro.castStartedAt) >= Macro.castWaitTimeoutMs) {
             Macro.castTimeoutCount += 1
             if MAIN["cast_on_timeout"] {
-                if (!IsViGEmModeEnabled())
+                if (IsViGEmModeEnabled())
+                    ViGEmEnsureRodEquipped()
+                else
                     EnsureRodEquipped()
                 StartMacroCycle()
             } else {

@@ -287,6 +287,39 @@ ViGEmTapShake() {
     return ViGEmTapButton(XUSB_A, 35)
 }
 
+; Equips the fishing rod via Xbox LB/RB hotbar bumpers without touching the real keyboard.
+; On Xbox Roblox: pressing RB when nothing is held equips Slot 1 (rod); LB walks back toward Slot 1.
+ViGEmEnsureRodEquipped() {
+    global XUSB_LEFT_SHOULDER, XUSB_RIGHT_SHOULDER
+    if (IsRodEquipped())
+        return true
+    if (!ViGEmEnsureConnected())
+        return false
+    ViGEmKeepRobloxAwake()
+
+    ; If hands are empty, one RB press equips Slot 1 directly.
+    if (!IsAnythingEquipped()) {
+        ViGEmSetButton(XUSB_RIGHT_SHOULDER, true)
+        Sleep(45)
+        ViGEmSetButton(XUSB_RIGHT_SHOULDER, false)
+        Sleep(180)
+        if (IsRodEquipped())
+            return true
+    }
+
+    ; Otherwise step left (LB) toward Slot 1, up to 9 slots.
+    Loop 9 {
+        ViGEmKeepRobloxAwake()
+        ViGEmSetButton(XUSB_LEFT_SHOULDER, true)
+        Sleep(40)
+        ViGEmSetButton(XUSB_LEFT_SHOULDER, false)
+        Sleep(160)
+        if (IsRodEquipped())
+            return true
+    }
+    return IsRodEquipped()
+}
+
 ; When the user Alt+Tabs away from Roblox (covering it without minimizing), Windows sends
 ; WM_ACTIVATE(WA_INACTIVE)/WM_KILLFOCUS and Roblox pauses XInput polling. Posting activation
 ; messages to Roblox's queue re-arms its internal windowFocused flag without stealing real
