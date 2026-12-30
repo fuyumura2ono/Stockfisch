@@ -358,23 +358,34 @@ CollectBarAndLaserHazards(ctx, hazards) {
 
 CollectContainerWarnings(container, hazards) {
     global BOSS_LASER_FALLBACK_HALF_W, ROD
-    static seenWarnings := Map(), friendlyWarnings := Map()
+    static seenWarnings := Map(), friendlyWarnings := Map(), warningLatch := Map()
 
     children := ReadChildren(container)
     if (children.Length = 0)
         return
 
+    now := A_TickCount
     isMasterline := InStr(ROD, "Masterline") ? true : false
-    if (seenWarnings.Count > 64) {
+    if (seenWarnings.Count > 64 || warningLatch.Count > 64) {
         seenWarnings := Map()
         friendlyWarnings := Map()
+        warningLatch := Map()
     }
 
     cb := ReadGuiBounds(container)
     for ch in children {
         nm := ReadInstanceName(ch)
-        if ((nm != "warning" && nm != "wyvern" && nm != "whirlpool") || !ReadGuiObjectVisible(ch))
+        if (nm != "warning" && nm != "wyvern" && nm != "whirlpool")
             continue
+        isVis := ReadGuiObjectVisible(ch)
+        if (!isVis) {
+            ; Stage 23/25 laserContainer/warning blinks vis=0 for ~700ms mid-telegraph.
+            ; Keep it latched for 950ms while the warning instance still exists so the
+            ; bar never walks back into a blinking laser before it fires.
+            if (nm = "warning" && !friendlyWarnings.Has(ch) && warningLatch.Has(ch) && (now - warningLatch[ch].at) <= 950)
+                hazards.Push([warningLatch[ch].x1, warningLatch[ch].x2, "Laser"])
+            continue
+        }
         if (isMasterline && nm = "warning") {
             ; Masterline Rod's Heaven's Ray boost spawns laserContainer/warning with
             ; laser ALREADY visible on tick 1 (no red telegraph phase like boss lasers).
@@ -387,13 +398,16 @@ CollectContainerWarnings(container, hazards) {
             if (friendlyWarnings.Has(ch))
                 continue
         }
+        tag := (nm = "warning") ? "Laser" : nm
         ; Prefer rendered pixel bounds so AnchorPoint (0 vs 0.5) never offsets the hazard edge.
         b := cb ? ReadGuiBounds(ch) : 0
         if (b && cb && cb.w > 10 && b.w > 1) {
             x1 := (b.x - cb.x) / cb.w
             x2 := (b.x + b.w - cb.x) / cb.w
             if (x2 > -0.05 && x1 < 1.05 && (x2 - x1) < 0.85) {
-                hazards.Push([x1, x2])
+                if (nm = "warning")
+                    warningLatch[ch] := { at: now, x1: x1, x2: x2 }
+                hazards.Push([x1, x2, tag])
                 continue
             }
         }
@@ -402,7 +416,10 @@ CollectContainerWarnings(container, hazards) {
             continue
         s := ReadFrameSize(ch)
         hw := (IsReasonableGuiScale(s.X) && s.X > 0.01 && s.X < 0.80) ? (s.X / 2.0) : BOSS_LASER_FALLBACK_HALF_W
-        hazards.Push([p.X - hw, p.X + hw])
+        x1 := p.X - hw, x2 := p.X + hw
+        if (nm = "warning")
+            warningLatch[ch] := { at: now, x1: x1, x2: x2 }
+        hazards.Push([x1, x2, tag])
     }
 }
 
@@ -512,6 +529,8 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards, track := 0) {
         } else if (InStr(nm, "Vortex") || InStr(nm, "Whirlpool")) {
             global ROD
             if (InStr(nm, "Whirlpool") && IsChasmStalkerRodText(ROD))
+                continue
+            if (bx < -0.2 || bx > 1.2)
                 continue
             hw := Max(0.03, rawHw)
         } else
