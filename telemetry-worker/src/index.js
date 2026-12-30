@@ -403,6 +403,104 @@ function renderDashboardHtml(stats, gh) {
 </html>`;
 }
 
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length === 0 || a.length !== b.length)
+    return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function updatePeaks(db, now) {
+  const row = await db
+    .prepare(
+      `SELECT
+         COALESCE(SUM(CASE WHEN last_seen >= ?1 THEN 1 ELSE 0 END), 0) AS active_24h,
+         COALESCE(SUM(CASE WHEN last_seen >= ?2 THEN 1 ELSE 0 END), 0) AS online_now
+       FROM installs`
+    )
+    .bind(now - 86400, now - 600)
+    .first();
+
+  const online = Number(row?.online_now || 0);
+  const daily = Number(row?.active_24h || 0);
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO meta (key, value, updated_at) VALUES ('peak_online', ?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET
+           value = CASE WHEN excluded.value > meta.value THEN excluded.value ELSE meta.value END,
+           updated_at = CASE WHEN excluded.value > meta.value THEN excluded.updated_at ELSE meta.updated_at END`
+      )
+      .bind(online, now),
+    db
+      .prepare(
+        `INSERT INTO meta (key, value, updated_at) VALUES ('peak_24h', ?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET
+           value = CASE WHEN excluded.value > meta.value THEN excluded.value ELSE meta.value END,
+           updated_at = CASE WHEN excluded.value > meta.value THEN excluded.updated_at ELSE meta.updated_at END`
+      )
+      .bind(daily, now),
+  ]);
+}
+
+async function queryPrivateStats(db) {
+  const now = Math.floor(Date.now() / 1000);
+  const [base, newRow, metaRows] = await Promise.all([
+    queryDbStats(db),
+    db.prepare(`SELECT COUNT(*) AS new_24h FROM installs WHERE first_seen >= ?1`).bind(now - 86400).first(),
+    db.prepare(`SELECT key, value, updated_at FROM meta WHERE key IN ('peak_online', 'peak_24h')`).all(),
+  ]);
+
+  const peaks = {
+    peak_online: base.online_now,
+    peak_online_at: null,
+    peak_24h: base.active_24h,
+    peak_24h_at: null,
+  };
+  for (const r of metaRows.results || []) {
+    if (r.key === "peak_online" && Number(r.value) >= peaks.peak_online) {
+      peaks.peak_online = Number(r.value);
+      peaks.peak_online_at = new Date(Number(r.updated_at) * 1000).toISOString();
+    }
+    if (r.key === "peak_24h" && Number(r.value) >= peaks.peak_24h) {
+      peaks.peak_24h = Number(r.value);
+      peaks.peak_24h_at = new Date(Number(r.updated_at) * 1000).toISOString();
+    }
+  }
+  return { ...base, new_24h: Number(newRow?.new_24h || 0), ...peaks };
+}
+
+function renderAdminHtml(priv, gh) {
+  const fmtTime = (iso) => (iso ? iso.replace("T", " ").replace(".000Z", " UTC") : "just now");
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>StockFisch — Private Peak Tracker</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #08100c; color: #eef6f1; padding: 32px 20px; }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  h1 { font-size: 20px; margin-bottom: 6px; }
+  .sub { color: #8ba89a; font-size: 13px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile { background: #0e1b15; border: 1px solid #213b2e; border-radius: 14px; padding: 16px; }
+  .lbl { font-size: 11px; color: #8ba89a; letter-spacing: 0.7px; text-transform: uppercase; font-weight: 600; }
+  .num { font-size: 30px; font-weight: 700; margin-top: 6px; color: #6cd494; }
+  .meta { font-size: 11px; color: #8ba89a; margin-top: 6px; }
+</style></head><body><div class="wrap">
+  <h1>StockFisch Private Peak Tracker</h1>
+  <div class="sub">Owner-only metrics · Not exposed on public endpoints or GitHub</div>
+  <div class="grid">
+    <div class="tile"><div class="lbl">All-Time Peak Online</div><div class="num">${escXml(formatCount(priv.peak_online))}</div><div class="meta">${escXml(fmtTime(priv.peak_online_at))}</div></div>
+    <div class="tile"><div class="lbl">All-Time Peak 24h</div><div class="num">${escXml(formatCount(priv.peak_24h))}</div><div class="meta">${escXml(fmtTime(priv.peak_24h_at))}</div></div>
+    <div class="tile"><div class="lbl">Online Now</div><div class="num">${escXml(formatCount(priv.online_now))}</div><div class="meta">Last 10 min</div></div>
+    <div class="tile"><div class="lbl">New Users (24h)</div><div class="num">${escXml(formatCount(priv.new_24h))}</div><div class="meta">First-time installs</div></div>
+    <div class="tile"><div class="lbl">Total Unique Users</div><div class="num">${escXml(formatCount(priv.total))}</div><div class="meta">All-time</div></div>
+    <div class="tile"><div class="lbl">GitHub Downloads</div><div class="num">${escXml(formatCount(gh.downloads))}</div><div class="meta">Latest: ${escXml(gh.latest_release)}</div></div>
+  </div>
+</div></body></html>`;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -454,12 +552,41 @@ export default {
         .bind(id, now, ver)
         .run();
 
+      try {
+        await updatePeaks(env.DB, now);
+      } catch {
+        // Never fail a user ping if meta table is unavailable.
+      }
+
       await cache.put(
         rlReq,
         new Response("1", { headers: { "Cache-Control": "public, max-age=45" } })
       );
 
       return json({ ok: true });
+    }
+
+    if (request.method === "GET" && path === "/admin") {
+      const secret = env.ADMIN_KEY || "";
+      const qKey = url.searchParams.get("key") || "";
+      const auth = request.headers.get("Authorization") || "";
+      const bKey = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      if (!secret || (!safeEqual(qKey, secret) && !safeEqual(bKey, secret))) {
+        return json({ error: "not found" }, 404);
+      }
+      const [priv, gh] = await Promise.all([queryPrivateStats(env.DB), fetchGitHubStats()]);
+      const wantsJson = url.searchParams.get("format") === "json" || !(request.headers.get("Accept") || "").includes("text/html");
+      if (wantsJson) {
+        return json({ ...priv, github: gh }, 200, 0);
+      }
+      return new Response(renderAdminHtml(priv, gh), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Robots-Tag": "noindex, nofollow",
+        },
+      });
     }
 
     if (request.method === "GET" && path === "/") {

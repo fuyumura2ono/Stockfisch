@@ -6,3 +6,9 @@ CREATE TABLE IF NOT EXISTS installs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_installs_last_seen ON installs(last_seen);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
