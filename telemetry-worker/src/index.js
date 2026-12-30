@@ -81,7 +81,7 @@ function parseShortCount(val) {
 
 async function fetchGitHubStats() {
   const cache = caches.default;
-  const cacheReq = new Request("https://gh-cache.internal/stockfisch-github-stats-v2");
+  const cacheReq = new Request("https://gh-cache.internal/stockfisch-github-stats-v3");
   const cached = await cache.match(cacheReq);
   if (cached) {
     try {
@@ -175,7 +175,7 @@ async function fetchGitHubStats() {
     await cache.put(
       cacheReq,
       new Response(JSON.stringify(data), {
-        headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" },
+        headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=60" },
       })
     );
   }
