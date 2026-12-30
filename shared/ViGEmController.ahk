@@ -288,7 +288,7 @@ ViGEmTapShake() {
 }
 
 ; Equips the fishing rod via Xbox LB/RB hotbar bumpers without touching the real keyboard.
-; On Xbox Roblox: pressing RB when nothing is held equips Slot 1 (rod); LB walks back toward Slot 1.
+; Stops immediately on Slot 1 / empty hands so it NEVER wraps around into Magic Mirror / Whistles.
 ViGEmEnsureRodEquipped() {
     global XUSB_LEFT_SHOULDER, XUSB_RIGHT_SHOULDER
     if (IsRodEquipped())
@@ -297,25 +297,38 @@ ViGEmEnsureRodEquipped() {
         return false
     ViGEmKeepRobloxAwake()
 
-    ; If hands are empty, one RB press equips Slot 1 directly.
+    ; If hands are empty, one RB press equips Slot 1 (rod) directly.
     if (!IsAnythingEquipped()) {
         ViGEmSetButton(XUSB_RIGHT_SHOULDER, true)
         Sleep(45)
         ViGEmSetButton(XUSB_RIGHT_SHOULDER, false)
-        Sleep(180)
-        if (IsRodEquipped())
-            return true
+        Sleep(200)
+        return IsRodEquipped()
     }
 
-    ; Otherwise step left (LB) toward Slot 1, up to 9 slots.
-    Loop 9 {
+    ; Holding another item: compute exact steps left to Slot 1 (never wrap past Slot 1).
+    curName := GetEquippedToolName()
+    curSlot := GetHotbarItemSlotKey(curName)
+    steps := (curSlot != "" && IsNumber(curSlot) && Integer(curSlot) >= 2 && Integer(curSlot) <= 9)
+        ? (Integer(curSlot) - 1)
+        : 1
+
+    Loop steps {
         ViGEmKeepRobloxAwake()
         ViGEmSetButton(XUSB_LEFT_SHOULDER, true)
         Sleep(40)
         ViGEmSetButton(XUSB_LEFT_SHOULDER, false)
-        Sleep(160)
+        Sleep(180)
         if (IsRodEquipped())
             return true
+        ; Stepped off Slot 1 into empty hands -> one RB lands right back on Slot 1.
+        if (!IsAnythingEquipped()) {
+            ViGEmSetButton(XUSB_RIGHT_SHOULDER, true)
+            Sleep(45)
+            ViGEmSetButton(XUSB_RIGHT_SHOULDER, false)
+            Sleep(200)
+            return IsRodEquipped()
+        }
     }
     return IsRodEquipped()
 }

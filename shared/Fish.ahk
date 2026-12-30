@@ -680,6 +680,15 @@ UpdateCastingPhase() {
         return
     Macro.castRetryReleaseUntil := 0
 
+    ; Safety gate in ViGEm mode: never pull RT while holding Magic Mirror / Whistle / non-rod gear.
+    if (IsViGEmModeEnabled() && !IsRodEquipped()) {
+        if (!ViGEmEnsureRodEquipped()) {
+            ReleaseMouse(true)
+            Macro.castRetryReleaseUntil := A_TickCount + 800
+            return
+        }
+    }
+
     HoldMouse()
 
     if (!Macro.castStartedAt)

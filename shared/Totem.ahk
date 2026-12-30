@@ -604,13 +604,16 @@ IsAnythingEquipped() {
 }
 
 IsRodEquipped() {
+    global ROD
     equippedTool := GetEquippedToolName()
     if (equippedTool = "")
         return false
 
     rodName := GetHotbarRodName()
-    if (rodName != "")
-        return (equippedTool = rodName)
+    if (rodName != "" && DoesToolMatchHotbarName(equippedTool, rodName))
+        return true
+    if (ROD != "" && DoesToolMatchHotbarName(equippedTool, ROD))
+        return true
 
     return InStr(equippedTool, "Rod") ? true : false
 }
