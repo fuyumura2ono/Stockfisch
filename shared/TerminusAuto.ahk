@@ -571,10 +571,56 @@ PollTerminusDeepUiLogger(ctx) {
             DumpTerminusSubtreeDeep(reelGui, "reel", 0, tMs, budget, lines)
         CollectTerminusExtraScreenGuis(tMs, budget, lines)
     }
+    SyncTerminusStageFromUi(ctx, reelGui)
     AppendTerminusBloopTelemetry(ctx, tMs, lines)
     AppendTerminusCharybdisTelemetry(ctx, tMs, lines)
     if (lines.Length > 0)
         AppendTerminusDeepLog(JoinTerminusLines(lines), true)
+}
+
+; Re-anchor stageIdx from unambiguous boss UI signatures if a fast retry (e.g.
+; Charybdis danger=1.0 death -> FrostWyrm) happened inside the same reel session
+; without triggering a stage-end boundary.
+SyncTerminusStageFromUi(ctx, reelGui) {
+    global g_TerminusAuto
+
+    if (!IsObject(ctx))
+        return
+    detected := 0
+    if (ctx.playerbar) {
+        ice := ReelChild(ctx, "playerbar", "FrostWyrmIceOverlay")
+        if (ice && ReadGuiObjectVisible(ice))
+            detected := 1
+    }
+    if (!detected && ctx.bar) {
+        atk := ReelChild(ctx, "bar", "AttackContainer")
+        las := ReelChild(ctx, "bar", "laserContainer")
+        if (atk && las)
+            detected := 25
+    }
+    if (!detected && reelGui) {
+        dr := FindChildByName(reelGui, "darkreel")
+        if (dr && IsScreenGuiOrVisibleObject(dr))
+            detected := 24
+    }
+    if (!detected && ctx.bar) {
+        ch := TickCharybdisState(ctx)
+        if (ch && ch.fill != "")
+            detected := 17
+    }
+    if (!detected && ctx.playerbar) {
+        bl := TickBloopState(ctx)
+        if (bl && bl.charge != "")
+            detected := 7
+    }
+    if (!detected || detected = g_TerminusAuto.stageIdx)
+        return
+    prev := g_TerminusAuto.stageIdx
+    if (detected = 1 && prev > 1)
+        g_TerminusAuto.runCount += 1
+    g_TerminusAuto.stageIdx := detected
+    g_TerminusAuto.lateStage := (detected >= 22 && detected <= 25) ? detected : 0
+    AppendTerminusDeepLog("=== RESYNC STAGE #" prev " -> #" detected " (RUN #" g_TerminusAuto.runCount ") ===", true)
 }
 
 AppendTerminusBloopTelemetry(ctx, tMs, lines) {
