@@ -535,11 +535,10 @@ _IsTextInputHwnd(hwnd) {
 
 _OnGuardedMouseActivate(guarded, wParam, lParam, msgHwnd) {
     global ROBLOX_INSTANCE
+    static MA_NOACTIVATE := 3
     rootHwnd := DllCall("GetAncestor", "Ptr", msgHwnd, "UInt", 2, "Ptr")
     if (!guarded.Has(rootHwnd))
         return
-    entry := guarded[rootHwnd]
-    entry.returnHwnd := 0
 
     hitTest := lParam & 0xFFFF
     if (hitTest != 1) ; Non-client click (title bar drag, minimize, close)
@@ -556,54 +555,23 @@ _OnGuardedMouseActivate(guarded, wParam, lParam, msgHwnd) {
     if (isInput)
         return
 
+    ; If Roblox is currently focused, let the click hit StockFisch tabs/switches/buttons
+    ; WITHOUT activating StockFisch (MA_NOACTIVATE) so Roblox never loses focus or WASD.
+    ; Unlike WS_EX_NOACTIVATE, this preserves taskbar icon, DWM, and Streamproof visibility.
     robExe := (IsSet(ROBLOX_INSTANCE) && ROBLOX_INSTANCE != "") ? ROBLOX_INSTANCE : "RobloxPlayerBeta.exe"
-    robHwnd := WinActive("ahk_exe " robExe)
-    if (robHwnd)
-        entry.returnHwnd := robHwnd
+    if (WinActive("ahk_exe " robExe))
+        return MA_NOACTIVATE
 }
 
 _OnGuardedLButtonDown(guarded, msgHwnd) {
-    global ROBLOX_INSTANCE
     rootHwnd := DllCall("GetAncestor", "Ptr", msgHwnd, "UInt", 2, "Ptr")
     if (!guarded.Has(rootHwnd))
         return
-    entry := guarded[rootHwnd]
-    if (_IsTextInputHwnd(msgHwnd)) {
-        entry.returnHwnd := 0
+    if (_IsTextInputHwnd(msgHwnd))
         return
-    }
-    ClearGuiInputFocus(entry.gui, entry.sink)
-    if (!entry.returnHwnd && (GetKeyState("w", "P") || GetKeyState("a", "P") || GetKeyState("s", "P") || GetKeyState("d", "P"))) {
-        robExe := (IsSet(ROBLOX_INSTANCE) && ROBLOX_INSTANCE != "") ? ROBLOX_INSTANCE : "RobloxPlayerBeta.exe"
-        robHwnd := WinExist("ahk_exe " robExe)
-        if (robHwnd)
-            entry.returnHwnd := robHwnd
-    }
-    if (entry.returnHwnd)
-        SetTimer(() => _ReturnFocusToRoblox(entry, rootHwnd), -35)
-}
-
-_ReturnFocusToRoblox(entry, rootHwnd) {
-    robHwnd := entry.returnHwnd
-    if (!robHwnd)
-        return
-    if (GetKeyState("LButton", "P")) {
-        SetTimer(() => _ReturnFocusToRoblox(entry, rootHwnd), -25)
-        return
-    }
-    entry.returnHwnd := 0
-    if (!WinActive("ahk_id " rootHwnd) || !WinExist("ahk_id " robHwnd))
-        return
-    try {
-        WinActivate("ahk_id " robHwnd)
-        if !WinWaitActive("ahk_id " robHwnd, , 0.25)
-            return
-        Sleep(25)
-        for k in ["w", "a", "s", "d"] {
-            if (GetKeyState(k, "P"))
-                SendInput("{Blind}{" k " down}")
-        }
-    }
+    ; Only clear internal control focus if StockFisch is actually active (never steal focus from Roblox).
+    if (WinActive("ahk_id " rootHwnd))
+        ClearGuiInputFocus(guarded[rootHwnd].gui, guarded[rootHwnd].sink)
 }
 
 _OnGuardedActivate(guarded, wParam, msgHwnd) {
