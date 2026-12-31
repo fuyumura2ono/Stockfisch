@@ -100,7 +100,7 @@ StockFisch detects your equipped rod automatically and shows the active controll
 | **Rod of the Nevermoor** | Catches falling icicles during reeling and prioritizes massive icicles. | Yes |
 | **Santa's Wishkeeper** | Catches falling gift drops (`juiceDrop`) during reeling. | Yes |
 | **Halibut Harpoon** | Tracks falling targets while reeling, plus Harpoon Auto-Pull (Standard & Crystal Crasher) and Spear Auto-Stab. | Yes |
-| **Splitbranch Twig** | Fish priority list under **Extras -> Mini-Tools** (picks randomly if neither matches). | No |
+| **Splitbranch Twig** | Fish priority list under **Extras -> Mini-Tools** (picks randomly if neither matches; uses `LB` / `RB` in Background Mode). | Yes |
 
 ---
 

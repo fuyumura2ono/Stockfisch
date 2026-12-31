@@ -555,13 +555,14 @@ PollTrackedQuestAlerts() {
     global WEBHOOK, OFFSETS, Macro
     if (Macro.phase = "OFF")
         return
-    static states := Map(), progressStates := Map(), lastGui := 0
+    static states := Map(), progressStates := Map(), doneNotified := Map(), lastGui := 0
     wantDone := WEBHOOK.Has("webhook_alert_quest_done") && WEBHOOK["webhook_alert_quest_done"]
     wantProg := WEBHOOK.Has("webhook_alert_quest_progress") && WEBHOOK["webhook_alert_quest_progress"]
     if (!WEBHOOK["webhook_enabled"] || WEBHOOK["webhook_url"] = ""
         || (!wantDone && !wantProg) || !IsMemoryReady()) {
         states.Clear()
         progressStates.Clear()
+        doneNotified.Clear()
         return
     }
 
@@ -572,11 +573,15 @@ PollTrackedQuestAlerts() {
         if (lastGui != pg) {
             states.Clear()
             progressStates.Clear()
+            doneNotified.Clear()
             lastGui := pg
         }
         tracker := FindChildPath(pg, ["hud", "deviceinset", "quests"])
         if (!tracker || !ReadGuiObjectVisible(tracker))
             return
+        ; Deduplicate frames by title within a single poll so duplicate/template frames
+        ; with the same title can never bounce done true -> false -> true and spam alerts.
+        byTitle := Map()
         for frame in ReadChildren(tracker) {
             ; Reject hidden entries with one byte read before looking up names.
             if (OFFSETS.Has("FrameVisible") && !ReadByte(frame + OFFSETS["FrameVisible"]))
@@ -587,13 +592,17 @@ PollTrackedQuestAlerts() {
                 quest := ReadTrackedQuest(frame)
                 if (!quest)
                     continue
-                justDone := QuestJustCompleted(states, quest)
-                justProg := QuestJustUpdated(progressStates, quest)
-                if (wantDone && justDone)
-                    SendInstantAlert("Quest Completed!", "⭐ **" quest.title "**" Chr(10) quest.formatted, 0x3DDFA0)
-                else if (wantProg && justProg)
-                    SendInstantAlert("⭐ " quest.title, quest.formatted, 0x9B7CFF)
+                if (!byTitle.Has(quest.title) || quest.done)
+                    byTitle[quest.title] := quest
             }
+        }
+        for _, quest in byTitle {
+            justDone := QuestJustCompleted(states, quest, doneNotified)
+            justProg := QuestJustUpdated(progressStates, quest)
+            if (wantDone && justDone)
+                SendInstantAlert("Quest Completed!", "⭐ **" quest.title "**" Chr(10) quest.formatted, 0x3DDFA0)
+            else if (wantProg && justProg)
+                SendInstantAlert("⭐ " quest.title, quest.formatted, 0x9B7CFF)
         }
     }
 }
@@ -642,10 +651,18 @@ QuestLineComplete(text, line) {
     return (rgb[2] >= 0.6 && rgb[2] <= 1 && rgb[2] > Max(rgb[1], rgb[3]) + 0.12)
 }
 
-QuestJustCompleted(states, quest) {
-    ; Baseline each title on first sight. Re-arm only after a new incomplete run.
+QuestJustCompleted(states, quest, doneNotified := "") {
+    ; Baseline each title on first sight. Never fire twice for the same completed
+    ; title + details even if a UI flicker briefly reads incomplete between polls.
+    sig := quest.title "|" quest.details
+    if (IsObject(doneNotified) && doneNotified.Has(sig)) {
+        states[quest.title] := quest.done
+        return false
+    }
     notify := quest.done && states.Has(quest.title) && !states[quest.title]
     states[quest.title] := quest.done
+    if (notify && IsObject(doneNotified))
+        doneNotified[sig] := true
     return notify
 }
 

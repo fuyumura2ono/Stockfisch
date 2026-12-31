@@ -51,7 +51,7 @@ PickSplitbranchFish(wanted, choices) {
 }
 
 HandleSplitbranchChoice() {
-    global Macro, ROD, USERPREFS, ROBLOX_INSTANCE
+    global Macro, ROD, USERPREFS, ROBLOX_INSTANCE, XUSB_LEFT_SHOULDER, XUSB_RIGHT_SHOULDER
     static nextScan := 0, pending := false, lastPanel := 0, selected := 0, retryAt := 0
     if (!Macro.cycleEnabled || !USERPREFS["splitbranch_enabled"] || !InStr(ROD, "Splitbranch Twig"))
         return false
@@ -68,26 +68,39 @@ HandleSplitbranchChoice() {
     }
 
     ; Pause shake input while both cards load. Keep the same pick on retry.
+    useViGEm := IsViGEmModeEnabled()
     ReleaseMouse()
     if (panel != lastPanel) {
         lastPanel := panel
         selected := 0
         retryAt := A_TickCount + 350
     }
-    if (A_TickCount < retryAt || CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE))
+    if (A_TickCount < retryAt)
         return true
-    buttons := [], choices := []
+    if (!useViGEm && (CameraDragActive() || !WinActive("ahk_exe " ROBLOX_INSTANCE)))
+        return true
+    buttons := [], bounds := [], choices := []
     Loop 2 {
         card := FindChildPath(list, [String(A_Index), "Button"])
         label := card ? FindChildPath(card, ["Frame", "_Name"]) : 0
         name := label ? Trim(RegExReplace(ReadGuiText(label), "<[^>]+>")) : ""
-        if (name = "" || !ReadGuiBounds(card))
+        b := card ? ReadGuiBounds(card) : 0
+        if (name = "" || !b)
             return true
         buttons.Push(card)
+        bounds.Push(b)
         choices.Push(name)
     }
     if (!selected)
         selected := PickSplitbranchFish(USERPREFS["splitbranch_fish"], choices)
+    if (useViGEm) {
+        otherIdx := (selected = 1) ? 2 : 1
+        isLeft := (bounds[selected].x <= bounds[otherIdx].x)
+        ViGEmKeepRobloxAwake()
+        ViGEmTapButton(isLeft ? XUSB_LEFT_SHOULDER : XUSB_RIGHT_SHOULDER, 55)
+        retryAt := A_TickCount + 650
+        return true
+    }
     point := GuiObjectScreenCentre(buttons[selected])
     if (!point || !Macro.cycleEnabled)
         return true
