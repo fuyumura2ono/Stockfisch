@@ -43,8 +43,10 @@ SetTerminusAutoSpamEnabled(enabled) {
     USERPREFS["terminus_auto_spam_enabled"] := val
     SETTINGS["user"]["terminus_auto_spam_enabled"] := val
     SaveSettingsFile()
-    if (!val)
+    if (!val) {
+        try UpdateActiveModeBanner()
         return
+    }
 
     MAIN["terminus_mode_enabled"] := 1
     MAIN["auto_appraise_enabled"] := 0
@@ -55,6 +57,68 @@ SetTerminusAutoSpamEnabled(enabled) {
         AutoAppraise.Value := 0
     if (IsSet(AltarEnchantToggle) && AltarEnchantToggle)
         AltarEnchantToggle.Value := 0
+    try UpdateActiveModeBanner()
+}
+
+GetTerminusStats() {
+    global USERPREFS
+    passed := (IsSet(USERPREFS) && USERPREFS.Has("terminus_passed_count")) ? Integer(USERPREFS["terminus_passed_count"]) : 0
+    failed := (IsSet(USERPREFS) && USERPREFS.Has("terminus_failed_count")) ? Integer(USERPREFS["terminus_failed_count"]) : 0
+    rawRods := (IsSet(USERPREFS) && USERPREFS.Has("terminus_passed_rods")) ? Trim(USERPREFS["terminus_passed_rods"]) : ""
+    rods := []
+    if (rawRods != "") {
+        for part in StrSplit(rawRods, "|") {
+            p := Trim(part)
+            if (p != "")
+                rods.Push(p)
+        }
+    }
+    return { passed: passed, failed: failed, rods: rods }
+}
+
+RecordTerminusOutcome(stage, outcome, rodName := "") {
+    global USERPREFS, SETTINGS, ROD
+
+    if (!IsSet(USERPREFS) || !(USERPREFS is Map) || !IsSet(SETTINGS) || !(SETTINGS is Map))
+        return
+
+    changed := false
+    if (outcome = "lost") {
+        nextFail := (USERPREFS.Has("terminus_failed_count") ? Integer(USERPREFS["terminus_failed_count"]) : 0) + 1
+        USERPREFS["terminus_failed_count"] := nextFail
+        SETTINGS["user"]["terminus_failed_count"] := nextFail
+        changed := true
+    } else if (outcome = "caught" && stage = 25) {
+        nextPass := (USERPREFS.Has("terminus_passed_count") ? Integer(USERPREFS["terminus_passed_count"]) : 0) + 1
+        USERPREFS["terminus_passed_count"] := nextPass
+        SETTINGS["user"]["terminus_passed_count"] := nextPass
+        changed := true
+
+        rName := Trim(rodName != "" ? rodName : (IsSet(ROD) ? ROD : ""))
+        if (rName != "") {
+            stats := GetTerminusStats()
+            exists := false
+            for existing in stats.rods {
+                if (StrLower(existing) = StrLower(rName)) {
+                    exists := true
+                    break
+                }
+            }
+            if (!exists) {
+                stats.rods.Push(rName)
+                joined := ""
+                for idx, item in stats.rods
+                    joined .= (idx > 1 ? "|" : "") item
+                USERPREFS["terminus_passed_rods"] := joined
+                SETTINGS["user"]["terminus_passed_rods"] := joined
+            }
+        }
+    }
+
+    if (changed) {
+        try SaveSettingsFile()
+        try RefreshHomeStatTiles(true)
+    }
 }
 
 CreateTerminusAutoState() {
@@ -540,6 +604,7 @@ LogTerminusStageEnd(outcome, finalProgress) {
     stage := g_TerminusAuto.stageIdx
     if (stage <= 0)
         return
+    RecordTerminusOutcome(stage, outcome)
     SendTerminusStageWebhook(stage, outcome, Round(Macro.stagePeakProgress, 1), Max(1, g_TerminusAuto.runCount))
 
     if (!IsTerminusAutoSpamEnabled())
@@ -670,6 +735,7 @@ SyncTerminusStageFromUi(ctx, reelGui) {
         return
     prev := g_TerminusAuto.stageIdx
     if (detected = 1 && prev > 1) {
+        RecordTerminusOutcome(prev, "lost")
         SendTerminusStageWebhook(prev, "lost", Round(Macro.stagePeakProgress, 1), Max(1, g_TerminusAuto.runCount))
         g_TerminusAuto.runCount += 1
     }

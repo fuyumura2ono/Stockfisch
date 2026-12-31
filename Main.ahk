@@ -221,6 +221,7 @@ TryAutoStartTerminus() {
     }
     MAIN["terminus_mode_enabled"] := 1
     USERPREFS["terminus_auto_spam_enabled"] := 1
+    try UpdateActiveModeBanner()
     try WinMove(20, 20, , , "StockFisch")
     try WinMinimize("StockFisch")
     EnsureRobloxForegroundCursor()

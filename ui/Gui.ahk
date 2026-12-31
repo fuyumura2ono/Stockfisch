@@ -412,9 +412,9 @@ GetActiveSpecialModeLabel() {
 
 UpdateActiveModeBanner() {
     global HeaderBar
-    if (!IsSet(HeaderBar) || !HeaderBar)
-        return
-    HeaderBar.SetActiveMode(GetActiveSpecialModeLabel())
+    if (IsSet(HeaderBar) && HeaderBar)
+        HeaderBar.SetActiveMode(GetActiveSpecialModeLabel())
+    try RefreshHomeStatTiles(true)
 }
 
 ResetActiveMasterMode(*) {
@@ -436,6 +436,7 @@ ResetActiveMasterMode(*) {
 BuildHomeTab(mg, pal, MainTab) {
     global MAIN, HOTKEYS, SETTINGS, CONFIGS_DIR, GUI_CONTENT_X, GUI_CONTENT_W
     global RodEquipped, StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, LiveProgressBar
+    global g_StatTile1, g_StatTile2, g_StatTile3
     global g_StartStopBtn, g_BgModeSwitch, g_NoMemSwitch, g_PassiveSwitch
 
     cx := GUI_CONTENT_X
@@ -464,9 +465,13 @@ BuildHomeTab(mg, pal, MainTab) {
 
     LiveProgressBar := MaterialProgressBar(mg, cx + 14, 143, cw - 28, 9, pal.surface, pal)
 
-    CaughtText      := AddStatTile(mg, cx + 14,  162, 150, 50, "Caught",     "0",    pal)
-    LostText        := AddStatTile(mg, cx + 175, 162, 150, 50, "Lost",       "0",    pal)
-    SuccessRateText := AddStatTile(mg, cx + 336, 162, 150, 50, "Catch rate", "0.0%", pal)
+    g_StatTile1 := AddStatTile(mg, cx + 14,  162, 150, 50, "Caught",     "0",    pal)
+    g_StatTile2 := AddStatTile(mg, cx + 175, 162, 150, 50, "Lost",       "0",    pal)
+    g_StatTile3 := AddStatTile(mg, cx + 336, 162, 150, 50, "Catch rate", "0.0%", pal, ShowTerminusPassedRodsPopup)
+    CaughtText      := g_StatTile1.val
+    LostText        := g_StatTile2.val
+    SuccessRateText := g_StatTile3.val
+    RefreshHomeStatTiles(true)
 
     ; --- Quick Modes Card ---
     MaterialCard(mg, cx, 236, cw, 192, "Quick Modes", pal)
@@ -547,19 +552,107 @@ BuildHomeTab(mg, pal, MainTab) {
     EditKeysLink.OnEvent("Click", (*) => MainTab.Choose(7))
 }
 
-AddStatTile(mg, x, y, w, h, label, valueText, pal) {
+AddStatTile(mg, x, y, w, h, label, valueText, pal, onClick := "") {
     isLiquid := (pal.backdrop = "Liquid Glass")
     tileHbm := CreateGlassRectHBitmap(x, y, w, h, Min(pal.radius, 10), pal.inputBg, pal.outline, 1.0, isLiquid ? 0x86 : 0xB8, isLiquid, true)
     if (!tileHbm)
         tileHbm := CreateRoundedRectHBitmap(w, h, Min(pal.radius, 8), pal.inputBg, pal.outline, 1.0, pal.surface)
     mg.AddPicture("x" x " y" y " w" w " h" h " Disabled", "HBITMAP:" tileHbm)
     mg.SetFont("s8 norm q5 c" pal.subText, UI_FONT)
-    mg.AddText("x" x " y" (y + 5) " w" w " h15 Center +0x80 +BackgroundTrans", label)
+    lblCtrl := mg.AddText("x" (x + 4) " y" (y + 4) " w" (w - 8) " h15 Center +0x80 +BackgroundTrans", label)
     mg.SetFont("s13 w600 q5 c" pal.text, UI_FONT)
     valBg := IsGlassThemeActive(pal) ? "+BackgroundTrans" : ("+Background" pal.inputBg)
-    valCtrl := mg.AddText("x" x " y" (y + 21) " w" w " h24 Center +0x80 " valBg, valueText)
+    valCtrl := mg.AddText("x" (x + 4) " y" (y + 20) " w" (w - 8) " h26 Center +0x80 " valBg, valueText)
     mg.SetFont("s9 norm q5 cDefault", UI_FONT)
-    return valCtrl
+    if (IsObject(onClick)) {
+        lblCtrl.OnEvent("Click", onClick)
+        valCtrl.OnEvent("Click", onClick)
+    }
+    return { lbl: lblCtrl, val: valCtrl }
+}
+
+FormatTerminusPassedRodsTile(rods) {
+    if (!IsObject(rods) || rods.Length = 0)
+        return "None"
+    if (rods.Length = 1) {
+        r := rods[1]
+        return StrLen(r) > 24 ? SubStr(r, 1, 22) ".." : r
+    }
+    joined := rods[1] ", " rods[2]
+    if (rods.Length = 2 && StrLen(joined) <= 28)
+        return joined
+    first := StrLen(rods[1]) > 14 ? SubStr(rods[1], 1, 12) ".." : rods[1]
+    return first " +" (rods.Length - 1)
+}
+
+IsTerminusStatsViewActive() {
+    return IsTerminusModeRuntimeEnabled() || IsTerminusAutoSpamEnabled()
+}
+
+ShowTerminusPassedRodsPopup(*) {
+    if (!IsTerminusStatsViewActive())
+        return
+    stats := GetTerminusStats()
+    body := "Passed (25/25): " stats.passed "`nFailed: " stats.failed "`n`nRods that passed Terminus:`n"
+    if (stats.rods.Length = 0) {
+        body .= "• None yet"
+    } else {
+        for r in stats.rods
+            body .= "• " r "`n"
+    }
+    InfoPopup.Show("Terminus Progress", RTrim(body, "`n"))
+}
+
+RefreshHomeStatTiles(force := false) {
+    global g_StatTile1, g_StatTile2, g_StatTile3, Macro, APPEARANCE
+    static lastMode := -1, lastKey := ""
+
+    if (!IsSet(g_StatTile1) || !IsObject(g_StatTile1) || !IsSet(g_StatTile2) || !IsSet(g_StatTile3))
+        return
+
+    isTerm := IsTerminusStatsViewActive() ? 1 : 0
+    pal := GetMaterialPalette(APPEARANCE)
+
+    if (isTerm) {
+        stats := GetTerminusStats()
+        rodsTxt := FormatTerminusPassedRodsTile(stats.rods)
+        key := "T|" stats.passed "|" stats.failed "|" rodsTxt
+        if (!force && lastMode = 1 && key = lastKey)
+            return
+        if (lastMode != 1) {
+            SetTransLabelText(g_StatTile1.lbl, "Passed")
+            SetTransLabelText(g_StatTile2.lbl, "Failed")
+            SetTransLabelText(g_StatTile3.lbl, "Passed Rods")
+            g_StatTile3.val.SetFont("s9 w600 q5 c" pal.accent, UI_FONT)
+            g_StatTile3.val.Redraw()
+            lastMode := 1
+        }
+        lastKey := key
+        SetTransLabelText(g_StatTile1.val, stats.passed)
+        SetTransLabelText(g_StatTile2.val, stats.failed)
+        SetTransLabelText(g_StatTile3.val, rodsTxt)
+        return
+    }
+
+    caught := (IsSet(Macro) && IsObject(Macro)) ? Macro.fishCaughtCount : 0
+    lost := (IsSet(Macro) && IsObject(Macro)) ? Macro.fishLostCount : 0
+    key := "F|" caught "|" lost
+    if (!force && lastMode = 0 && key = lastKey)
+        return
+    if (lastMode != 0) {
+        SetTransLabelText(g_StatTile1.lbl, "Caught")
+        SetTransLabelText(g_StatTile2.lbl, "Lost")
+        SetTransLabelText(g_StatTile3.lbl, "Catch rate")
+        g_StatTile3.val.SetFont("s13 w600 q5 c" pal.text, UI_FONT)
+        g_StatTile3.val.Redraw()
+        lastMode := 0
+    }
+    lastKey := key
+    total := caught + lost
+    successRate := total > 0 ? (caught / total) * 100.0 : 0.0
+    SetTransLabelText(g_StatTile1.val, caught)
+    SetTransLabelText(g_StatTile2.val, lost)
+    SetTransLabelText(g_StatTile3.val, Format("{:.1f}%", successRate))
 }
 
 ; ============================================================================
@@ -1894,9 +1987,9 @@ ApplyAppearanceChanges(appearanceFields, radiusDDL, cardStyleDDL, backdropDDL, t
 
 global g_LiveModeNote := ""
 UpdateMacroStatus(status := "", power := "", progress := "") {
-    global StatusText, PowerText, ProgressText, CaughtText, LostText, SuccessRateText, LiveProgressBar, Macro, g_LiveModeNote
+    global StatusText, PowerText, ProgressText, LiveProgressBar, g_LiveModeNote
     global g_StartStopBtn, HOTKEYS
-    static lastStatus := "", lastPower := "", lastProgress := "", lastCaught := -1, lastLost := -1, lastRunning := -1
+    static lastStatus := "", lastPower := "", lastProgress := "", lastRunning := -1
 
     baseStatus := (status = "" ? "---" : status)
     if (baseStatus = "OFF")
@@ -1930,23 +2023,7 @@ UpdateMacroStatus(status := "", power := "", progress := "") {
         }
     }
 
-    if IsSet(Macro) {
-        caught := Macro.fishCaughtCount
-        lost := Macro.fishLostCount
-        if (caught != lastCaught || lost != lastLost) {
-            lastCaught := caught
-            lastLost := lost
-            total := caught + lost
-            successRate := total > 0 ? (caught / total) * 100.0 : 0.0
-
-            if IsSet(CaughtText) && CaughtText
-                SetTransLabelText(CaughtText, caught)
-            if IsSet(LostText) && LostText
-                SetTransLabelText(LostText, lost)
-            if IsSet(SuccessRateText) && SuccessRateText
-                SetTransLabelText(SuccessRateText, Format("{:.1f}%", successRate))
-        }
-    }
+    RefreshHomeStatTiles()
 }
 
 UpdateHotkey(name, ctrl) {
