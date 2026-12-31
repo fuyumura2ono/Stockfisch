@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="https://github.com/fuyumura2ono/Stockfisch/releases/latest"><img src="https://img.shields.io/github/v/release/fuyumura2ono/Stockfisch?style=for-the-badge&color=3DDFA0&labelColor=131922&label=Release" alt="Latest Release" /></a>
-  <a href="https://github.com/fuyumura2ono/Stockfisch/releases"><img src="https://img.shields.io/github/downloads/fuyumura2ono/Stockfisch/total?style=for-the-badge&color=7CC4FF&labelColor=131922&label=Downloads" alt="Total Downloads" /></a>
   <a href="https://www.autohotkey.com/"><img src="https://img.shields.io/badge/AutoHotkey-v2%2064--bit-2E7D5B?style=for-the-badge&labelColor=131922" alt="AutoHotkey v2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-9E86FF?style=for-the-badge&labelColor=131922" alt="AGPL-3.0 License" /></a>
   <a href="https://discord.gg/zt44dNKyhP"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=131922" alt="Discord" /></a>
