@@ -208,7 +208,8 @@ CheckNoCatchAlert() {
         return
 
     if (!Macro.cycleEnabled || Macro.phase = "OFF" || Macro.phase = "APPRAISE"
-        || Macro.phase = "ALTAR_ENCHANT" || Macro.phase = "CAGES" || Macro.phase = "EGGS" || Macro.phase = "AUTO_HARPOON") {
+        || Macro.phase = "ALTAR_ENCHANT" || Macro.phase = "CAGES" || Macro.phase = "EGGS"
+        || Macro.phase = "AUTO_HARPOON" || Macro.phase = "TERMINUS" || IsTerminusModeRuntimeEnabled()) {
         lastCatchAt := 0
         alerted := false
         lastCount := -1
