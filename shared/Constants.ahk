@@ -23,7 +23,7 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.6.0"
+FULL_VER        := "v0.6.1"
 ; Roblox offset API bases (tried in order; Cloudflare Worker fallback for ISP blocks).
 PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
 PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
@@ -359,9 +359,12 @@ GetDefaultSettings() {
         "boss_dodge_enabled", 1,
         "hunt_boss_quirks_enabled", 1,
         "terminus_auto_spam_enabled", 0,
+        "terminus_stop_on_clear", 0,
         "terminus_passed_count", 0,
         "terminus_failed_count", 0,
         "terminus_passed_rods", "",
+        "terminus_rod_pbs", "",
+        "terminus_stage_deaths", "",
         "hunt_tracker_enabled", 0,
         "target_reel_mutation", "",
         "mut_filter_hunt_only", 0,

@@ -31,6 +31,43 @@ global BOSS_FALLBACK_GRID_STEPS := 20
 global BOSS_FALLBACK_FISH_TIEBREAK := 0.05
 global g_BossDeepLogEnabled := false
 global g_BossDeepLogBtn := 0
+global g_LiveBossHazardTag := ""
+global g_LiveBossHazardAt := 0
+
+SetLiveBossHazardTag(tag) {
+    global g_LiveBossHazardTag, g_LiveBossHazardAt
+    g_LiveBossHazardTag := tag
+    g_LiveBossHazardAt := A_TickCount
+}
+
+GetLiveBossHazardTag() {
+    global g_LiveBossHazardTag, g_LiveBossHazardAt
+    if (g_LiveBossHazardTag = "" || (A_TickCount - g_LiveBossHazardAt) > 850)
+        return ""
+    return g_LiveBossHazardTag
+}
+
+_FormatBossHazardTag(hazards) {
+    if (!IsObject(hazards) || hazards.Length = 0)
+        return "Dodging Hazard"
+    h := hazards[1]
+    raw := (h.Length >= 3) ? StrLower(h[3]) : ""
+    if InStr(raw, "lase")
+        return "Dodging Laser"
+    if InStr(raw, "proj")
+        return "Dodging Projectile"
+    if InStr(raw, "whirl")
+        return "Dodging Whirlpool"
+    if InStr(raw, "sun")
+        return "Dodging SunRay"
+    if InStr(raw, "scorch") || InStr(raw, "spot")
+        return "Dodging Scorch"
+    if InStr(raw, "wave") || InStr(raw, "wyvern")
+        return "Dodging Wave"
+    if InStr(raw, "trap")
+        return "Dodging Trap"
+    return "Dodging Hazard"
+}
 
 IsBossDeepLogEnabled() {
     global g_BossDeepLogEnabled
@@ -233,10 +270,11 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "", goal := "") {
 
     if (!IsBossDodgeEnabled() || fishX = "" || !IsObject(ctx) || !ctx.bar)
         return fishX
+    isStage19 := (IsSet(Macro) && Macro && Macro.phase = "TERMINUS" && IsSet(g_TerminusAuto) && g_TerminusAuto.stageIdx = 19)
     isStage22 := (IsObject(goal) && goal.stage = 22)
     isStage25 := (IsSet(Macro) && Macro && Macro.phase = "TERMINUS" && IsSet(g_TerminusAuto) && g_TerminusAuto.stageIdx = 25)
     prog := GetFishingCompletionPercent()
-    if (prog != "" && (prog + 0.0) <= 8.0 && !isStage22 && !isStage25)
+    if (prog != "" && (prog + 0.0) <= 8.0 && !isStage19 && !isStage22 && !isStage25)
         return fishX
 
     try {
@@ -266,10 +304,16 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "", goal := "") {
             if (IsReasonableGuiScale(pSize.X) && pSize.X > 0.02 && pSize.X < 0.90)
                 barHalfW := pSize.X / 2.0
         }
-        if (isStage22)
-            return ResolveLampreyDodge(hazards, fishX, barHalfW, barPos, goal, now)
+        if (isStage22) {
+            lampTarget := ResolveLampreyDodge(hazards, fishX, barHalfW, barPos, goal, now)
+            if (Abs(lampTarget - fishX) > 0.015)
+                SetLiveBossHazardTag("Dodging Lamprey")
+            return lampTarget
+        }
         target := PickSafeBossTargetX(hazards, fishX, barHalfW, barPos, goal)
-        if (isStage25 && IsTerminusAutoSpamEnabled()) {
+        if (Abs(target - fishX) > 0.015)
+            SetLiveBossHazardTag(_FormatBossHazardTag(hazards))
+        if ((isStage19 || isStage25) && IsTerminusAutoSpamEnabled()) {
             static lastS25Log := 0
             if (now - lastS25Log >= 100) {
                 lastS25Log := now
@@ -279,7 +323,8 @@ ResolveBossHazardTarget(ctx, fishX, barPos := "", goal := "") {
                     etaStr := (h.Length >= 6) ? ("@" Round(h[6])) : ""
                     hzDesc .= (hzDesc != "" ? ";" : "") tag "[" Round(h[1], 2) "," Round(h[2], 2) etaStr "]"
                 }
-                AppendTerminusDeepLog("t=" (now - Macro.fishingStartedAt) " s25 bar=" (barPos != "" ? Round(barPos, 3) : "?")
+                stTag := isStage19 ? " s19 " : " s25 "
+                AppendTerminusDeepLog("t=" (now - Macro.fishingStartedAt) stTag "bar=" (barPos != "" ? Round(barPos, 3) : "?")
                     " fish=" Round(fishX, 3) " target=" Round(target, 3) " barW=" Round(barHalfW * 2.0, 3)
                     " prog=" Round(prog != "" ? prog + 0.0 : 0.0, 1) " hz=" hzDesc, true)
             }
@@ -347,7 +392,7 @@ CollectBarAndLaserHazards(ctx, hazards) {
         if (nm = "Frame" && IsTerminusModeRuntimeEnabled() && ReadGuiObjectVisible(ch)) {
             p := ReadFramePosition(ch), s := ReadFrameSize(ch)
             if (IsReasonableGuiScale(p.X) && IsReasonableGuiScale(s.X) && p.X > 0.02 && p.X < 0.98 && s.X > 0.003 && s.X < 0.25)
-                hazards.Push([p.X - Max(0.09, s.X / 2.0 + 0.03), p.X + Max(0.09, s.X / 2.0 + 0.03), "Frame"])
+                hazards.Push([p.X - Max(0.085, s.X / 2.0 + 0.028), p.X + Max(0.085, s.X / 2.0 + 0.028), "Frame"])
             continue
         }
         if (IsStandardBarChildName(nm) || !ReadGuiObjectVisible(ch))
@@ -481,7 +526,8 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards, track := 0) {
     for ch in ReadChildren(reelGui) {
         nm := ReadInstanceName(ch)
         isProj := (nm = "ImageLabel" && IsTerminusModeRuntimeEnabled())
-        if (!isProj && nm != "SunRay" && nm != "Spotlight" && !InStr(nm, "Vortex") && !InStr(nm, "Whirlpool"))
+        isWave := (nm = "WaveWarning" || nm = "PoseidonWave")
+        if (!isProj && !isWave && nm != "SunRay" && nm != "Spotlight" && !InStr(nm, "Vortex") && !InStr(nm, "Whirlpool"))
             continue
         if (!ReadGuiObjectVisible(ch))
             continue
@@ -508,6 +554,8 @@ CollectScreenSpaceHazards(reelGui, barInst, hazards, track := 0) {
         }
         if (nm = "SunRay")
             hw := Min(0.18, Max(BOSS_SUNRAY_MIN_HALF_W, rawHw))
+        else if (isWave)
+            hw := Min(0.28, Max(0.08, rawHw))
         else if (nm = "Spotlight")
             hw := Min(0.18, Max(BOSS_SPOTLIGHT_MIN_HALF_W, rawHw * 2.0 * BOSS_SPOTLIGHT_SCALE))
         else if (isProj) {
@@ -628,22 +676,31 @@ PickSafeBossTargetX(hazards, fishX, barHalfW, barPos := "", goal := "") {
     if (IsObject(goal) && goal.stage = 22)
         return PickStage22Dodge(hazards, safeIntervals, goal, minC, barPos)
 
-    ; On stage 20, try a catch-preserving gap clear of every hazard first.
-    ; If scorch marks close it, keep avoiding the live beam where possible.
-    if (IsObject(goal) && goal.stage = 20) {
+    ; On stages 19 & 20, preserve the catch (including Ruinous Oath's Perfect Catch)
+    ; when a safe spot covers the fish: first with full pad, then with a tight pad
+    ; around lethal attacks. If a lethal hazard sits directly on the fish (e.g.
+    ; PoseidonWave or SunRay on a shrunk 0.15 bar), fall through to full escape
+    ; instead of facetanking the hazard on fishX.
+    if (IsObject(goal)) {
         target := PickTerminusCatchTarget(safeIntervals, goal, fishX, barHalfW, barPos, true)
         if (target != "")
             return target
-        beamSafe := [[minC, maxC]]
+        ; Keep enough clearance for PWM bar sway (0.022 on Stage 19 Tridents, 0.012 on Stage 20).
+        tightPad := barHalfW + (goal.stage = 19 ? 0.022 : 0.012)
+        tightSafe := [[minC, maxC]]
         for h in hazards {
             if (h.Length >= 3 && h[3] = "ScorchMark")
                 continue
-            beamSafe := SubtractForbiddenInterval(beamSafe, h[1] - pad, h[2] + pad)
+            tightSafe := SubtractForbiddenInterval(tightSafe, h[1] - tightPad, h[2] + tightPad)
         }
-        return PickTerminusCatchTarget(beamSafe, goal, fishX, barHalfW, barPos)
+        target := PickTerminusCatchTarget(tightSafe, goal, fishX, barHalfW, barPos, true)
+        if (target != "")
+            return target
+        ; If no clean gap exists even with tight padding (e.g. 0.50+ wide bar vs center beam),
+        ; stay on the fish instead of fleeing to a wall that still gets clipped.
+        if (safeIntervals.Length = 0 && tightSafe.Length = 0)
+            return fishX
     }
-    if (IsObject(goal))
-        return PickTerminusCatchTarget(safeIntervals, goal, fishX, barHalfW, barPos)
 
     if (safeIntervals.Length = 0) {
         ; If ScorchMarks closed every safe gap alongside live beams/lasers/projectiles,

@@ -458,7 +458,7 @@ BuildHomeTab(mg, pal, MainTab) {
     RodEquipped.SetFont("s9 w600 q5", UI_FONT)
 
     StatusText   := mg.AddText("x" (cx + 14) " y118 w272 h19 +0x80 +0x4000 c" pal.text " " txtBg, "Status: OFF")
-    PowerText    := mg.AddText("x" (cx + 292) " y118 w94 h19 c" pal.subText " " txtBg, "Power: ---")
+    PowerText    := mg.AddText("x" (cx + 292) " y118 w94 h19 c" pal.subText " " txtBg, IsTerminusStatsViewActive() ? "Stage: ---" : "Power: ---")
     ProgressText := mg.AddText("x" (cx + 390) " y118 w96 h19 Right c" pal.subText " " txtBg, "Prog: ---")
     for lbl in [StatusText, PowerText, ProgressText]
         lbl.SetFont("s9 norm q5", UI_FONT)
@@ -586,25 +586,111 @@ FormatTerminusPassedRodsTile(rods) {
 }
 
 IsTerminusStatsViewActive() {
-    return IsTerminusModeRuntimeEnabled() || IsTerminusAutoSpamEnabled()
+    return IsTerminusModeRuntimeEnabled()
 }
 
+global g_TerminusProgressGui := 0
+
 ShowTerminusPassedRodsPopup(*) {
+    global g_TerminusProgressGui, APPEARANCE
+
     if (!IsTerminusStatsViewActive())
         return
-    stats := GetTerminusStats()
-    body := "Passed (25/25): " stats.passed "`nFailed: " stats.failed "`n`nRods that passed Terminus:`n"
-    if (stats.rods.Length = 0) {
-        body .= "• None yet"
-    } else {
-        for r in stats.rods
-            body .= "• " r "`n"
+    if (IsSet(g_TerminusProgressGui) && IsObject(g_TerminusProgressGui)) {
+        try g_TerminusProgressGui.Destroy()
+        g_TerminusProgressGui := 0
     }
-    InfoPopup.Show("Terminus Progress", RTrim(body, "`n"))
+
+    pal := GetMaterialPalette(APPEARANCE)
+    txtBg := IsGlassThemeActive(pal) ? "+BackgroundTrans" : ("+Background" pal.surface)
+    stats := GetTerminusStats()
+
+    g := Gui("+AlwaysOnTop", "StockFisch | Terminus Progress")
+    g.BackColor := "0x" pal.bg
+    g.SetFont("s9 norm q5", UI_FONT)
+    ApplyMaterialWindowChrome(g, pal)
+    ApplyStreamproofToHwnd(g.Hwnd)
+    InstallSafeFocusGuard(g)
+
+    MaterialCard(g, 12, 12, 436, 294, "Terminus Progress", pal, -1, -1, true)
+    g.AddText("x26 y46 w408 h20 +0x80 c" pal.accent " " txtBg, "Passed (25/25): " stats.passed "   |   Failed: " stats.failed).SetFont("s10 w600 q5", UI_FONT)
+
+    ; Passed rods + Per-rod PB & fast clear times
+    g.AddText("x26 y74 w408 h18 +0x80 c" pal.subText " " txtBg, "Passed Rods & Best Stages").SetFont("s8 w600 q5", UI_FONT)
+    rodLines := ""
+    seenLower := Map()
+    for r in stats.rods {
+        seenLower[StrLower(r)] := true
+        pbInfo := ""
+        for k, entry in stats.pbs {
+            if (StrLower(k) = StrLower(r) && entry.sec > 0) {
+                pbInfo := "  (PB " FormatTerminusDuration(entry.sec) ")"
+                break
+            }
+        }
+        rodLines .= "• " r " — 25/25" pbInfo "`n"
+    }
+    for k, entry in stats.pbs {
+        if (!seenLower.Has(StrLower(k)))
+            rodLines .= "• " k " — Best " entry.stage "/25`n"
+    }
+    if (rodLines = "")
+        rodLines := "• None yet"
+    rodEdit := g.AddEdit("x26 y94 w408 h106 ReadOnly Multi VScroll -WantReturn -Tabstop", RTrim(rodLines, "`n"))
+    rodEdit.SetFont("s9 norm q5 c" pal.text, UI_FONT)
+
+    ; Top killer stages
+    g.AddText("x26 y208 w408 h18 +0x80 c" pal.subText " " txtBg, "Top Killer Stages").SetFont("s8 w600 q5", UI_FONT)
+    deathArr := []
+    for st, cnt in stats.deaths
+        deathArr.Push({ stage: st, count: cnt })
+    ; Simple selection sort descending by death count
+    Loop deathArr.Length {
+        i := A_Index
+        bestIdx := i
+        j := i + 1
+        while (j <= deathArr.Length) {
+            if (deathArr[j].count > deathArr[bestIdx].count)
+                bestIdx := j
+            j++
+        }
+        if (bestIdx != i) {
+            tmp := deathArr[i], deathArr[i] := deathArr[bestIdx], deathArr[bestIdx] := tmp
+        }
+    }
+    killerTxt := ""
+    limit := Min(5, deathArr.Length)
+    Loop limit {
+        d := deathArr[A_Index]
+        bName := GetTerminusStageBossName(d.stage)
+        label := "Stage " d.stage (bName != "" ? " " bName : "") " (" d.count ")"
+        killerTxt .= (A_Index > 1 ? " · " : "") label
+    }
+    if (killerTxt = "")
+        killerTxt := "No deaths recorded yet."
+    g.AddText("x26 y228 w408 h68 +0x80 c" pal.text " " txtBg, killerTxt).SetFont("s9 norm q5", UI_FONT)
+
+    resetCountsBtn := button(g, "Reset Counts", 12, 316, {w: 112, h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.bg, fontSize: 9})
+    resetAllBtn    := button(g, "Reset All",    132, 316, {w: 96,  h: 28, variant: "outlined", bg: pal.surface, textColor: pal.subText, parentBg: pal.bg, fontSize: 9})
+    closeBtn       := button(g, "Close",        352, 316, {w: 96,  h: 28, variant: "tonal", textColor: pal.text, parentBg: pal.bg, fontSize: 9})
+
+    onClose(*) {
+        global g_TerminusProgressGui
+        g_TerminusProgressGui := 0
+        try g.Destroy()
+    }
+    resetCountsBtn.OnEvent("Click", (*) => (ResetTerminusStats(false), onClose(), ShowTerminusPassedRodsPopup()))
+    resetAllBtn.OnEvent("Click", (*) => (MsgBox("Reset Passed/Failed counts AND wipe Passed Rods & PBs?", "Reset Terminus Stats", "YesNo Icon! Default2 0x40000") = "Yes" ? (ResetTerminusStats(true), onClose(), ShowTerminusPassedRodsPopup()) : 0))
+    closeBtn.OnEvent("Click", onClose)
+    g.OnEvent("Close", onClose)
+
+    ApplyMaterialControlThemes(g, pal)
+    g_TerminusProgressGui := g
+    g.Show("w460 h356")
 }
 
 RefreshHomeStatTiles(force := false) {
-    global g_StatTile1, g_StatTile2, g_StatTile3, Macro, APPEARANCE
+    global g_StatTile1, g_StatTile2, g_StatTile3, PowerText, Macro, APPEARANCE
     static lastMode := -1, lastKey := ""
 
     if (!IsSet(g_StatTile1) || !IsObject(g_StatTile1) || !IsSet(g_StatTile2) || !IsSet(g_StatTile3))
@@ -625,6 +711,8 @@ RefreshHomeStatTiles(force := false) {
             SetTransLabelText(g_StatTile3.lbl, "Passed Rods")
             g_StatTile3.val.SetFont("s9 w600 q5 c" pal.accent, UI_FONT)
             g_StatTile3.val.Redraw()
+            if (IsSet(PowerText) && PowerText && (!IsSet(Macro) || Macro.phase = "OFF"))
+                SetTransLabelText(PowerText, "Stage: ---")
             lastMode := 1
         }
         lastKey := key
@@ -645,6 +733,8 @@ RefreshHomeStatTiles(force := false) {
         SetTransLabelText(g_StatTile3.lbl, "Catch rate")
         g_StatTile3.val.SetFont("s13 w600 q5 c" pal.text, UI_FONT)
         g_StatTile3.val.Redraw()
+        if (IsSet(PowerText) && PowerText && (!IsSet(Macro) || Macro.phase = "OFF"))
+            SetTransLabelText(PowerText, "Power: ---")
         lastMode := 0
     }
     lastKey := key
@@ -745,7 +835,7 @@ BuildTerminusTab(mg, pal, MainTab) {
     txtBg := IsGlassThemeActive(pal) ? "+BackgroundTrans" : ("+Background" pal.surface)
     MainTab.UseTab(2)
 
-    MaterialCard(mg, cx, 58, cw, 238, "Boss & Terminus Modes", pal, -1, -1, true)
+    MaterialCard(mg, cx, 58, cw, 282, "Boss & Terminus Modes", pal, -1, -1, true)
 
     huntSw := MaterialSwitch(mg, cx + 14, 96, IsHuntBossQuirksEnabled(), pal.surface, pal)
     huntSw.OnEvent("Click", (ctrl, *) => SetHuntBossQuirksEnabled(ctrl.Value))
@@ -765,21 +855,26 @@ BuildTerminusTab(mg, pal, MainTab) {
     mg.AddText("x" (cx + 60) " y202 w400 h18 +0x80 c" pal.subText " " txtBg, "Auto-equips Terminus & retries on loss (saves run logs)").SetFont("s8 norm q5", UI_FONT)
     AddHelpBadge(mg, cx + cw - 30, 188, "Auto Terminus Runner", "Equips Terminus from your hotbar or inventory and retries after a loss. Enable Boss Quirks for dodges and meters. Run details are saved to rod-data\terminus_deep_ui.log.", pal)
 
-    Border(mg, cx + 14, 234, cw - 28, 1, pal.outline)
-    mg.AddText("x" (cx + 14) " y250 w312 h20 +0x80 c" pal.subText " " txtBg, "25/25 verified on Halibut & Black Fairy.").SetFont("s9 norm q5", UI_FONT)
-    setupBtn := button(mg, "Recommended setup", cx + cw - 166, 246, {w: 152, h: 28, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 9})
+    stopClearSw := MaterialSwitch(mg, cx + 14, 234, IsTerminusStopOnClearEnabled() ? 1 : 0, pal.surface, pal)
+    stopClearSw.OnEvent("Click", (ctrl, *) => SetTerminusStopOnClearEnabled(ctrl.Value))
+    mg.AddText("x" (cx + 60) " y230 w390 h18 +0x80 c" pal.text " " txtBg, "Stop After 25/25 Clear").SetFont("s9 w600 q5", UI_FONT)
+    mg.AddText("x" (cx + 60) " y248 w400 h18 +0x80 c" pal.subText " " txtBg, "Stops cleanly after beating Olympian Devil so you can swap rods").SetFont("s8 norm q5", UI_FONT)
+
+    Border(mg, cx + 14, 278, cw - 28, 1, pal.outline)
+    mg.AddText("x" (cx + 14) " y294 w312 h20 +0x80 c" pal.subText " " txtBg, "25/25 verified on Halibut, Black Fairy & Doomsekkar.").SetFont("s9 norm q5", UI_FONT)
+    setupBtn := button(mg, "Recommended setup", cx + cw - 166, 290, {w: 152, h: 28, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 9})
     setupBtn.OnEvent("Click", (*) => InfoPopup.Show("Recommended Terminus setup",
         "Halibut Harpoon: Piercing + Crested enchantments, Obsidian-Bone bait, Shell of Swiftness and Endurance (start during Starfall).`n`n"
         . "Black Fairy: Works in both Normal and ViGEm Background Mode (5m 24s verified 25/25 clear)."))
 
-    MaterialCard(mg, cx, 308, cw, 128, "Hunts, Waypoints & Treasure Maps", pal)
-    huntsBtn := button(mg, "Hunts List", cx + 14, 344, {w: 148, h: 34, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    MaterialCard(mg, cx, 352, cw, 128, "Hunts, Waypoints & Treasure Maps", pal)
+    huntsBtn := button(mg, "Hunts List", cx + 14, 388, {w: 148, h: 34, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     huntsBtn.OnEvent("Click", OpenHuntListDialog)
-    wpBtn := button(mg, "Waypoints", cx + 174, 344, {w: 148, h: 34, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
+    wpBtn := button(mg, "Waypoints", cx + 174, 388, {w: 148, h: 34, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     wpBtn.OnEvent("Click", OpenWaypointsDialog)
-    huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", cx + 334, 344, {w: 152, h: 34, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 9})
+    huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", cx + 334, 388, {w: 152, h: 34, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 9})
     huntTrackBtn.OnEvent("Click", (*) => ToggleHuntTracker(huntTrackBtn))
-    mg.AddText("x" (cx + 14) " y392 w472 h32 c" pal.subText " " txtBg, "Live hunt overlay sorted nearest-first with Track & Auto modes, custom saved waypoints, and automatic cyan Treasure Map chest arrows.").SetFont("s8 norm q5", UI_FONT)
+    mg.AddText("x" (cx + 14) " y436 w472 h32 c" pal.subText " " txtBg, "Live hunt overlay sorted nearest-first with Track & Auto modes, custom saved waypoints, and automatic cyan Treasure Map chest arrows.").SetFont("s8 norm q5", UI_FONT)
 
     RegisterMemOnlyControl(huntSw, "Hunt & Boss Quirks")
     RegisterMemOnlyControl(TerminusModeToggle, "Terminus Mode")
@@ -1539,10 +1634,10 @@ BuildAboutTab(mg, pal, MainTab) {
 
     MaterialCard(mg, cx, 58, cw, 250, "What's New  (" FULL_VER ")", pal, -1, -1, true)
     changelog := [
-        "Redesigned StockFisch UI with a sidebar layout, native typography, clickable Start/Stop hero card, Active Mode reset pill, and iOS-inspired Liquid Glass mode.",
-        "Added Oppressor auto-parry (Hit 1 + Bounce), Record Breaker auto-CRIT vinyl timing, and D.R.E.D. dual-fish tracking (Normal & ViGEm BG Mode).",
-        "Fixed ViGEm Background Mode shake pulse bug for fast, reliable shaking behind Chrome/Discord.",
-        "Added Black Fairy ViGEm Background Mode support (5m 24s verified Terminus 25/25 clear) and Terminus Fail / Clear Discord alerts."
+        "Added Blade of Glorp Laser Lock controller: pre-centers during BeamWarning and holds tight lock through the -66% shrunk bar to bank +10% bonus progress.",
+        "Upgraded Terminus UI: live Stage X/25 counter, run timer, active boss hazard tags, Stop After 25/25 Clear toggle, persistent Passed/Failed/Passed Rods stats, per-rod PBs, and top killer stages.",
+        "Fixed Stage 19 Tidecrasher Archon (added PoseidonWave / WaveWarning dodge + kept dodge active below 8% progress) and fixed Stage 20 Helios / Masterline false Stage 25 resync.",
+        "Added 1-click Copy Debug Info button in Settings and suppressed No Fish Caught webhook alerts during Terminus runs."
     ]
     y := 92
     mg.SetFont("s9 norm q5", UI_FONT)
@@ -1757,6 +1852,8 @@ GetRodControllerTag(rodName) {
         return "Auto-CRIT"
     if (IsDredRodText(rodName))
         return "Dual Fish"
+    if (IsBladeOfGlorpRodText(rodName))
+        return "Laser Lock"
     if (InStr(rodName, "Black Fairy"))
         return "Auto-Shift"
     if (IsHalibutRodText(rodName))
@@ -1994,8 +2091,18 @@ UpdateMacroStatus(status := "", power := "", progress := "") {
     baseStatus := (status = "" ? "---" : status)
     if (baseStatus = "OFF")
         g_LiveModeNote := ""
-    note := (IsSet(g_LiveModeNote) && g_LiveModeNote != "" && baseStatus != "OFF") ? (" · " g_LiveModeNote) : ""
-    nextStatus := "Status: " baseStatus note
+    isTermView := IsTerminusStatsViewActive()
+    if (isTermView && baseStatus != "OFF" && baseStatus != "---") {
+        tInfo := GetTerminusLiveStatusSummary()
+        tagPart := (tInfo.hazard != "") ? tInfo.hazard : (tInfo.boss != "" ? tInfo.boss : "")
+        timerPart := (tInfo.elapsedSec > 0) ? (" (" FormatTerminusDuration(tInfo.elapsedSec) ")") : ""
+        nextStatus := "Status: " (tagPart != "" ? tagPart : baseStatus) timerPart
+        nextPower := "Stage: " (tInfo.stage > 0 ? (tInfo.stage "/25") : "---")
+    } else {
+        note := (IsSet(g_LiveModeNote) && g_LiveModeNote != "" && baseStatus != "OFF") ? (" · " g_LiveModeNote) : ""
+        nextStatus := "Status: " baseStatus note
+        nextPower := isTermView ? "Stage: ---" : ("Power: " (power = "" ? "---" : power))
+    }
     if (nextStatus != lastStatus && IsSet(StatusText) && StatusText) {
         SetTransLabelText(StatusText, nextStatus)
         lastStatus := nextStatus
@@ -2007,7 +2114,6 @@ UpdateMacroStatus(status := "", power := "", progress := "") {
         SetTransLabelText(g_StartStopBtn.ctrl, (isRunning ? "Stop (" : "Start (") HOTKEYS["start_macro"] ")")
     }
 
-    nextPower := "Power: " (power = "" ? "---" : power)
     if (nextPower != lastPower && IsSet(PowerText) && PowerText) {
         SetTransLabelText(PowerText, nextPower)
         lastPower := nextPower

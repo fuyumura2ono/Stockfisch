@@ -91,6 +91,7 @@ StockFisch detects your equipped rod automatically and shows the active controll
 | **Oppressor** | Auto-parries falling projectiles (`Marker`) and bounces (`LandingShadow` / `LandingRim`) with `Shift` or Xbox `X` while keeping the bar on the fish during windup. | Yes |
 | **Record Breaker** | Tracks spinning vinyl `notch` vs. `highlightv2` with rotation lead to hit **`CRIT!`** (`Shift` / Xbox `X`). | Yes |
 | **D.R.E.D.** | Tracks both `fish` and `glitchedfish` at once. Centers between both when they fit for 1.2× progress and Overdrive charges, and leans toward the second fish when they split wide. | Yes |
+| **Blade of Glorp** | Pre-centers on the fish during `BeamWarning` and locks tight through the `-66%` shrunk laser window to bank the `+10%` instant progress bonus. | Yes |
 | **Black Fairy** | Hits `Shift` / Xbox `X` on skillchecks across all skins (also supports pixel soul-bar timing in No-Memory Mode). | Yes |
 | **Tranquility Rod** | 4-lane rhythm player (`a/s/d/f`) with upscroll detection and live Terminus stage checks. | No |
 | **Masterline Rod** | Ignores friendly Heaven's Ray blasts so Boss Dodge stays on the fish while still dodging real boss lasers. | Yes |

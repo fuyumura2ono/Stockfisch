@@ -61,6 +61,7 @@ ReadGuiBounds(x) => x
 ReelChild(ctx, a, b) => (b = "KrakenTentacleCue" && simCueVis) ? 1 : 0
 ReadGuiObjectVisible(x) => simCueVis
 GetActiveWhirlpoolBounds(ctx) => simWp
+SetLiveBossHazardTag(tag) => ""
 AppendTerminusDeepLog(msg, force := false) {
     global simLogs
     simLogs++
@@ -314,21 +315,36 @@ Loop 5000 {
     scorchPrioPassed++
 }
 
-; ── 7. Stage 19 Tidecrasher Archon fish + Halibut arrow preservation (5,000) ─
+; ── 7. Stage 19 Tidecrasher Archon fish + PoseidonWave + shrunk Ruinous Oath (5,000) ─
 archonPassed := 0
 g_TerminusAuto.stageIdx := 19
 Loop 5000 {
     totalCases++
-    halfW := (Mod(A_Index, 2) = 0) ? 0.2125 : 0.15
+    halfW := (Mod(A_Index, 3) = 0) ? 0.2125 : ((Mod(A_Index, 3) = 1) ? 0.15 : 0.075)
     minC := halfW, maxC := 1.0 - halfW
     fishX := 0.10 + Rand01() * 0.80
     barX := Max(minC, Min(maxC, fishX + (Rand01() - 0.5) * 0.20))
     arrowX := (Mod(A_Index, 3) = 0) ? "" : (0.10 + Rand01() * 0.80)
-    hx := 0.10 + Rand01() * 0.80
-    hz := [[hx - 0.06, hx + 0.06, "Projectile"]]
-    goal := { fish: fishX, arrow: arrowX, stage: 19 }
-    tx := PickSafeBossTargetX(hz, fishX, halfW, barX, goal)
-    Assert(tx != "" && tx >= 0.0 && tx <= 1.0, "Stage 19 OOB tx=" tx)
+    if (Mod(A_Index, 2) = 0) {
+        waveLeft := (Mod(A_Index, 4) = 0)
+        hz := waveLeft ? [[0.0, 0.5, "PoseidonWave"]] : [[0.5, 1.0, "PoseidonWave"]]
+        goal := { fish: fishX, arrow: arrowX, stage: 19 }
+        tx := PickSafeBossTargetX(hz, fishX, halfW, barX, goal)
+        Assert(tx != "" && tx >= 0.0 && tx <= 1.0, "Stage 19 Wave OOB tx=" tx)
+        barC := Max(minC, Min(maxC, tx))
+        if (waveLeft)
+            Assert(barC - halfW >= 0.495, "Stage 19 failed to dodge left PoseidonWave! barC=" barC " halfW=" halfW)
+        else
+            Assert(barC + halfW <= 0.505, "Stage 19 failed to dodge right PoseidonWave! barC=" barC " halfW=" halfW)
+    } else {
+        hx := 0.10 + Rand01() * 0.80
+        hz := [[hx - 0.06, hx + 0.06, "Projectile"]]
+        goal := { fish: fishX, arrow: arrowX, stage: 19 }
+        tx := PickSafeBossTargetX(hz, fishX, halfW, barX, goal)
+        Assert(tx != "" && tx >= 0.0 && tx <= 1.0, "Stage 19 OOB tx=" tx)
+        barC := Max(minC, Min(maxC, tx))
+        Assert(Abs(barC - hx) - 0.06 >= halfW - 0.002, "Stage 19 facetanked Projectile on shrunk bar! hx=" hx " barC=" barC " halfW=" halfW)
+    }
     archonPassed++
 }
 

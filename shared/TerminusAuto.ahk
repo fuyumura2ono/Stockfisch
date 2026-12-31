@@ -60,6 +60,26 @@ SetTerminusAutoSpamEnabled(enabled) {
     try UpdateActiveModeBanner()
 }
 
+IsTerminusStopOnClearEnabled() {
+    global USERPREFS
+    return (IsSet(USERPREFS) && USERPREFS.Has("terminus_stop_on_clear") && USERPREFS["terminus_stop_on_clear"]) ? true : false
+}
+
+SetTerminusStopOnClearEnabled(enabled) {
+    global USERPREFS, SETTINGS
+    val := enabled ? 1 : 0
+    USERPREFS["terminus_stop_on_clear"] := val
+    SETTINGS["user"]["terminus_stop_on_clear"] := val
+    SaveSettingsFile()
+}
+
+FormatTerminusDuration(sec) {
+    s := Max(0, Integer(sec))
+    if (s < 60)
+        return s "s"
+    return (s // 60) "m " Format("{:02d}", Mod(s, 60)) "s"
+}
+
 GetTerminusStats() {
     global USERPREFS
     passed := (IsSet(USERPREFS) && USERPREFS.Has("terminus_passed_count")) ? Integer(USERPREFS["terminus_passed_count"]) : 0
@@ -73,20 +93,107 @@ GetTerminusStats() {
                 rods.Push(p)
         }
     }
-    return { passed: passed, failed: failed, rods: rods }
+    pbs := Map()
+    rawPbs := (IsSet(USERPREFS) && USERPREFS.Has("terminus_rod_pbs")) ? Trim(USERPREFS["terminus_rod_pbs"]) : ""
+    if (rawPbs != "") {
+        for part in StrSplit(rawPbs, "|") {
+            eq := InStr(part, "=")
+            if (!eq)
+                continue
+            rKey := Trim(SubStr(part, 1, eq - 1))
+            valStr := Trim(SubStr(part, eq + 1))
+            colon := InStr(valStr, ":")
+            st := colon ? Integer(SubStr(valStr, 1, colon - 1)) : Integer(valStr)
+            sec := colon ? Integer(SubStr(valStr, colon + 1)) : 0
+            if (rKey != "")
+                pbs[rKey] := { stage: st, sec: sec }
+        }
+    }
+    deaths := Map()
+    rawDeaths := (IsSet(USERPREFS) && USERPREFS.Has("terminus_stage_deaths")) ? Trim(USERPREFS["terminus_stage_deaths"]) : ""
+    if (rawDeaths != "") {
+        for part in StrSplit(rawDeaths, "|") {
+            eq := InStr(part, "=")
+            if (!eq)
+                continue
+            stKey := Integer(Trim(SubStr(part, 1, eq - 1)))
+            cnt := Integer(Trim(SubStr(part, eq + 1)))
+            if (stKey > 0 && cnt > 0)
+                deaths[stKey] := cnt
+        }
+    }
+    return { passed: passed, failed: failed, rods: rods, pbs: pbs, deaths: deaths }
+}
+
+_SaveTerminusPbsMap(pbs) {
+    global USERPREFS, SETTINGS
+    out := ""
+    for rKey, entry in pbs
+        out .= (out != "" ? "|" : "") rKey "=" entry.stage ":" entry.sec
+    USERPREFS["terminus_rod_pbs"] := out
+    SETTINGS["user"]["terminus_rod_pbs"] := out
+}
+
+_SaveTerminusDeathsMap(deaths) {
+    global USERPREFS, SETTINGS
+    out := ""
+    for stKey, cnt in deaths
+        out .= (out != "" ? "|" : "") stKey "=" cnt
+    USERPREFS["terminus_stage_deaths"] := out
+    SETTINGS["user"]["terminus_stage_deaths"] := out
+}
+
+UpdateTerminusRodPB(rodName, stage, clearSec := 0, saveNow := true) {
+    global USERPREFS, SETTINGS
+    rName := Trim(rodName)
+    if (rName = "" || stage <= 0 || !IsSet(USERPREFS) || !(USERPREFS is Map))
+        return false
+    stats := GetTerminusStats()
+    matchKey := rName
+    for k in stats.pbs {
+        if (StrLower(k) = StrLower(rName)) {
+            matchKey := k
+            break
+        }
+    }
+    cur := stats.pbs.Has(matchKey) ? stats.pbs[matchKey] : { stage: 0, sec: 0 }
+    changed := false
+    if (stage > cur.stage) {
+        cur.stage := stage
+        changed := true
+    }
+    if (stage = 25 && clearSec > 0 && (cur.sec = 0 || clearSec < cur.sec)) {
+        cur.sec := clearSec
+        changed := true
+    }
+    if (changed) {
+        stats.pbs[matchKey] := cur
+        _SaveTerminusPbsMap(stats.pbs)
+        if (saveNow)
+            try SaveSettingsFile()
+    }
+    return changed
 }
 
 RecordTerminusOutcome(stage, outcome, rodName := "") {
-    global USERPREFS, SETTINGS, ROD
+    global USERPREFS, SETTINGS, ROD, g_TerminusAuto
 
     if (!IsSet(USERPREFS) || !(USERPREFS is Map) || !IsSet(SETTINGS) || !(SETTINGS is Map))
         return
 
+    rName := Trim(rodName != "" ? rodName : (IsSet(ROD) ? ROD : ""))
     changed := false
     if (outcome = "lost") {
         nextFail := (USERPREFS.Has("terminus_failed_count") ? Integer(USERPREFS["terminus_failed_count"]) : 0) + 1
         USERPREFS["terminus_failed_count"] := nextFail
         SETTINGS["user"]["terminus_failed_count"] := nextFail
+        if (stage > 0) {
+            stats := GetTerminusStats()
+            stats.deaths[stage] := (stats.deaths.Has(stage) ? stats.deaths[stage] : 0) + 1
+            _SaveTerminusDeathsMap(stats.deaths)
+            if (rName != "")
+                UpdateTerminusRodPB(rName, stage, 0, false)
+        }
         changed := true
     } else if (outcome = "caught" && stage = 25) {
         nextPass := (USERPREFS.Has("terminus_passed_count") ? Integer(USERPREFS["terminus_passed_count"]) : 0) + 1
@@ -94,7 +201,8 @@ RecordTerminusOutcome(stage, outcome, rodName := "") {
         SETTINGS["user"]["terminus_passed_count"] := nextPass
         changed := true
 
-        rName := Trim(rodName != "" ? rodName : (IsSet(ROD) ? ROD : ""))
+        clearSec := (IsSet(g_TerminusAuto) && g_TerminusAuto.HasOwnProp("runStartedAt") && g_TerminusAuto.runStartedAt)
+            ? Max(1, Round((A_TickCount - g_TerminusAuto.runStartedAt) / 1000)) : 0
         if (rName != "") {
             stats := GetTerminusStats()
             exists := false
@@ -112,6 +220,7 @@ RecordTerminusOutcome(stage, outcome, rodName := "") {
                 USERPREFS["terminus_passed_rods"] := joined
                 SETTINGS["user"]["terminus_passed_rods"] := joined
             }
+            UpdateTerminusRodPB(rName, 25, clearSec, false)
         }
     }
 
@@ -121,6 +230,36 @@ RecordTerminusOutcome(stage, outcome, rodName := "") {
     }
 }
 
+ResetTerminusStats(wipeAll := false) {
+    global USERPREFS, SETTINGS
+    if (!IsSet(USERPREFS) || !(USERPREFS is Map) || !IsSet(SETTINGS) || !(SETTINGS is Map))
+        return
+    USERPREFS["terminus_passed_count"] := 0
+    USERPREFS["terminus_failed_count"] := 0
+    USERPREFS["terminus_stage_deaths"] := ""
+    SETTINGS["user"]["terminus_passed_count"] := 0
+    SETTINGS["user"]["terminus_failed_count"] := 0
+    SETTINGS["user"]["terminus_stage_deaths"] := ""
+    if (wipeAll) {
+        USERPREFS["terminus_passed_rods"] := ""
+        USERPREFS["terminus_rod_pbs"] := ""
+        SETTINGS["user"]["terminus_passed_rods"] := ""
+        SETTINGS["user"]["terminus_rod_pbs"] := ""
+    }
+    try SaveSettingsFile()
+    try RefreshHomeStatTiles(true)
+}
+
+GetTerminusLiveStatusSummary() {
+    global g_TerminusAuto
+    st := (IsSet(g_TerminusAuto) && IsObject(g_TerminusAuto)) ? g_TerminusAuto.stageIdx : 0
+    boss := (st > 0) ? GetTerminusStageBossName(st) : ""
+    elapsed := (IsSet(g_TerminusAuto) && g_TerminusAuto.HasOwnProp("runStartedAt") && g_TerminusAuto.runStartedAt)
+        ? Max(0, Round((A_TickCount - g_TerminusAuto.runStartedAt) / 1000)) : 0
+    hazard := GetLiveBossHazardTag()
+    return { stage: st, boss: boss, elapsedSec: elapsed, hazard: hazard }
+}
+
 CreateTerminusAutoState() {
     return {
         state: "IDLE",
@@ -128,6 +267,7 @@ CreateTerminusAutoState() {
         idleSince: 0,
         lobbyReadySince: 0,
         runCount: 0,
+        runStartedAt: 0,
         stageIdx: 0,
         lateStage: 0,
         lastStageLost: false,
@@ -571,7 +711,12 @@ LogTerminusStageStart(activePhase) {
 
     if (!IsTerminusAutoSpamEnabled()) {
         ; Manual Terminus has no automatic run counter.
-        g_TerminusAuto.stageIdx := ReadTerminusBannerStage(ReadTerminusBannerText())
+        st := ReadTerminusBannerStage(ReadTerminusBannerText())
+        if (st = 1 || !g_TerminusAuto.runStartedAt)
+            g_TerminusAuto.runStartedAt := A_TickCount
+        g_TerminusAuto.stageIdx := st
+        if (st > 0 && ROD != "")
+            UpdateTerminusRodPB(ROD, st)
         return
     }
     if (g_TerminusAuto.runCount = 0)
@@ -586,9 +731,14 @@ LogTerminusStageStart(activePhase) {
     if (g_TerminusAuto.stageIdx > 0 && (bannerStage = 1 || (!bannerStage && runEnded))) {
         g_TerminusAuto.runCount += 1
         g_TerminusAuto.stageIdx := 0
+        g_TerminusAuto.runStartedAt := A_TickCount
     }
     stage := bannerStage ? bannerStage : g_TerminusAuto.stageIdx + 1
+    if (stage = 1 || !g_TerminusAuto.runStartedAt)
+        g_TerminusAuto.runStartedAt := A_TickCount
     g_TerminusAuto.stageIdx := stage
+    if (stage > 0 && ROD != "")
+        UpdateTerminusRodPB(ROD, stage)
     g_TerminusAuto.lateStage := (bannerStage >= 22 && bannerStage <= 25) ? bannerStage : 0
     g_TerminusAuto.lastStageLost := false
     stamp := FormatTime(, "yyyy-MM-dd HH:mm:ss")
@@ -606,6 +756,8 @@ LogTerminusStageEnd(outcome, finalProgress) {
         return
     RecordTerminusOutcome(stage, outcome)
     SendTerminusStageWebhook(stage, outcome, Round(Macro.stagePeakProgress, 1), Max(1, g_TerminusAuto.runCount))
+    if (outcome = "caught" && stage = 25 && IsTerminusStopOnClearEnabled())
+        SetTimer(() => StopMacroCycle("OFF"), -80)
 
     if (!IsTerminusAutoSpamEnabled())
         return
@@ -700,7 +852,7 @@ PollTerminusDeepUiLogger(ctx) {
 ; Charybdis danger=1.0 death -> FrostWyrm) happened inside the same reel session
 ; without triggering a stage-end boundary.
 SyncTerminusStageFromUi(ctx, reelGui) {
-    global g_TerminusAuto, Macro
+    global g_TerminusAuto, Macro, ROD
 
     if (!IsObject(ctx))
         return
@@ -713,7 +865,11 @@ SyncTerminusStageFromUi(ctx, reelGui) {
     if (!detected && ctx.bar) {
         atk := ReelChild(ctx, "bar", "AttackContainer")
         las := ReelChild(ctx, "bar", "laserContainer")
-        if (atk && las)
+        ; Stage 20 (Helios) spawns AttackContainer while Masterline Rod spawns its own
+        ; friendly laserContainer on every stage — never misidentify Helios as Stage 25.
+        isMasterline := (IsSet(ROD) && InStr(ROD, "Masterline")) ? true : false
+        hasOlympianOnly := (ReelChild(ctx, "bar", "Trap") || (reelGui && FindChildByName(reelGui, "ZeusOrb_1"))) ? true : false
+        if (atk && las && g_TerminusAuto.stageIdx != 20 && (!isMasterline || g_TerminusAuto.stageIdx >= 24 || hasOlympianOnly))
             detected := 25
     }
     if (!detected && reelGui) {
@@ -738,6 +894,7 @@ SyncTerminusStageFromUi(ctx, reelGui) {
         RecordTerminusOutcome(prev, "lost")
         SendTerminusStageWebhook(prev, "lost", Round(Macro.stagePeakProgress, 1), Max(1, g_TerminusAuto.runCount))
         g_TerminusAuto.runCount += 1
+        g_TerminusAuto.runStartedAt := A_TickCount
     }
     g_TerminusAuto.stageIdx := detected
     g_TerminusAuto.lateStage := (detected >= 22 && detected <= 25) ? detected : 0

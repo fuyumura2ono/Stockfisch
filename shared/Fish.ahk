@@ -457,6 +457,8 @@ CreateControllerForRod(rodName) {
         return RecordBreakerController()
     if (IsDredRodText(rodName))
         return DredController()
+    if (IsBladeOfGlorpRodText(rodName))
+        return BladeOfGlorpController()
     return FishingController()
 }
 
@@ -2238,6 +2240,8 @@ class FishingController {
             case "OPPRESSOR":  g_LiveModeNote := "Oppressor: Parry"
             case "DRED_BOTH":  g_LiveModeNote := "D.R.E.D.: Dual"
             case "DRED_SOLO":  g_LiveModeNote := "D.R.E.D.: Solo"
+            case "GLORP_WARN": g_LiveModeNote := "Glorp: Centering"
+            case "GLORP_LASER": g_LiveModeNote := "Glorp: Laser Lock"
             case "HALIBUT":    g_LiveModeNote := "Halibut: Target"
             case "DODGE":      g_LiveModeNote := "Dodge"
             case "BLOOP":      g_LiveModeNote := "Bloop"
@@ -2263,6 +2267,8 @@ class FishingController {
 
         metricErr := targetInfo.isDodging ? "" : (rawFishPos - playerbarPos)
         ap := ComputeAdaptiveParams(this, ctx, fishPos, playerbarPos, pidFishVel, metricErr, modeSwitched || targetInfo.isDodging)
+        if (this.__Class = "BladeOfGlorpController")
+            ap := this.TuneGlorpParams(ctx, ap, targetInfo.mode)
         if (RecoverStuckReleaseHold(this, playerbarPos, motion.barVel, motion.barAccel, fishPos - playerbarPos, ap.barWidth))
             return
         UpdateLiveBarAccel(this, playerbarPos, motion.barAccel, motion.dtScale, ap.barWidth)
@@ -2318,6 +2324,8 @@ class FishingController {
             return this.ResolveOppressorStep(ctx, rawFishPos, playerbarPos)
         } else if (this.__Class = "DredController") {
             return this.ResolveDredStep(ctx, rawFishPos, playerbarPos)
+        } else if (this.__Class = "BladeOfGlorpController") {
+            return this.ResolveGlorpStep(ctx, rawFishPos)
         } else if (this.__Class = "FishingController") {
             halTarget := ResolveHalibutFallbackTarget(this, ctx, rawFishPos)
             mode := (halTarget != "" && Abs(halTarget - rawFishPos) > 0.001) ? "HALIBUT" : "NORM"
@@ -2632,6 +2640,8 @@ RecoverStage14Kraken(controller, ctx, barX, fishX) {
     now := A_TickCount
     cue := ReelChild(ctx, "playerbar", "KrakenTentacleCue")
     active := cue && ReadGuiObjectVisible(cue)
+    if (active)
+        SetLiveBossHazardTag("Kraken Tentacle")
     vel := 0.0
     if (controller.HasOwnProp("lastMotionAt") && controller.HasOwnProp("lastPlayerbarPos"))
         vel := (barX - controller.lastPlayerbarPos) * 31 / Max(16, now - controller.lastMotionAt)
@@ -2911,8 +2921,10 @@ ResolveBloopFishTarget(controller, ctx, fallbackFishX) {
         return ""
 
     if (controller.HasOwnProp("bloopDipUntil") && controller.bloopDipUntil) {
-        if (!ShouldStopBloopDip(controller, state, progress, now))
+        if (!ShouldStopBloopDip(controller, state, progress, now)) {
+            SetLiveBossHazardTag("Bloop Charge")
             return PickBloopDipTargetX(controller, ctx, fallbackFishX)
+        }
         controller.bloopDipUntil := 0
         controller.bloopDipStartedAt := 0
         controller.bloopDipSide := 0
@@ -3047,6 +3059,7 @@ ResolveCharybdisDangerTarget(controller, ctx, fallbackFishX) {
             controller.charybdisDipSide := 0
             return ""
         }
+        SetLiveBossHazardTag("Charybdis Danger")
         return PickCharybdisDipTargetX(controller, ctx, fallbackFishX)
     }
 
@@ -4049,6 +4062,128 @@ class DredController extends FishingController {
         barW := (ctx && ctx.HasOwnProp("playerSize") && IsObject(ctx.playerSize)) ? ctx.playerSize.X : 0.30
         res := EvaluateDredTarget(this.dredState, rawFishPos, f2, playerbarPos, barW)
         return { pos: res.pos, mode: res.mode, isDodging: false }
+    }
+}
+
+CreateGlorpState() {
+    return {
+        baseBarW: 0.0,
+        lastWarnAt: 0,
+        lastLaserAt: 0
+    }
+}
+
+; Pure Blade of Glorp state + control-tuning evaluator (unit-tested in tests/test_blade_of_glorp.ahk).
+; During BeamWarning (~1.2s before strike) and the ~140ms bridge into Laser (-66% control for 0.3s),
+; tightens deadzone & boosts centering/braking so playerbar parks dead-center on the fish to bank +10% bonus.
+EvaluateGlorpPhase(state, hasWarning, laserActive, barW, nowMs) {
+    if (barW > 0.18 && !laserActive && !hasWarning) {
+        if (barW > state.baseBarW)
+            state.baseBarW := barW
+    }
+    if (hasWarning) {
+        state.lastWarnAt := nowMs
+        return "GLORP_WARN"
+    }
+    if (laserActive) {
+        state.lastLaserAt := nowMs
+        return "GLORP_LASER"
+    }
+    ; Bridge the ~140ms gap between BeamWarning disappearing and Laser spawning.
+    if (state.lastWarnAt && (nowMs - state.lastWarnAt) <= 450)
+        return "GLORP_WARN"
+    ; Keep precision lock while the -66% shrunk bar is still recovering.
+    if (state.baseBarW > 0.22 && barW > 0.04 && barW < state.baseBarW * 0.62)
+        return "GLORP_LASER"
+    if (state.lastLaserAt && (nowMs - state.lastLaserAt) <= 350)
+        return "GLORP_LASER"
+    return "NORM"
+}
+
+ApplyGlorpTuningToParams(ap, glorpMode) {
+    if (!IsObject(ap))
+        return ap
+    if (glorpMode = "GLORP_WARN") {
+        ap.closeThreshold := Min(ap.closeThreshold, 0.004)
+        ap.kP := ap.kP * 1.38
+        ap.kD := ap.kD * 1.30
+        ap.kV := ap.kV * 1.28
+        ap.brakeMult := Max(ap.brakeMult, 9.4)
+        ap.predictionScale := ap.predictionScale * 0.92
+    } else if (glorpMode = "GLORP_LASER") {
+        ap.closeThreshold := Min(ap.closeThreshold, 0.004)
+        ap.kP := ap.kP * 1.22
+        ap.kD := ap.kD * 1.25
+        ap.kV := ap.kV * 1.25
+        ap.brakeMult := Max(ap.brakeMult, 9.6)
+        ap.predictionScale := ap.predictionScale * 0.88
+    }
+    return ap
+}
+
+ReadBladeOfGlorpSignals(ctx, cache) {
+    hasWarn := false
+    laserActive := false
+    if (!IsObject(ctx))
+        return { warn: false, laser: false }
+
+    reelGui := ctx.HasOwnProp("reelGui") ? ctx.reelGui : 0
+    if (reelGui) {
+        if (cache.reelGui != reelGui) {
+            cache.reelGui := reelGui
+            cache.beamWarn := 0
+            cache.laser := 0
+        }
+        warnNode := cache.beamWarn
+        if (!warnNode || !IsCachedAddrValid(warnNode, "BeamWarning")) {
+            warnNode := FindChildByName(reelGui, "BeamWarning")
+            cache.beamWarn := warnNode
+        }
+        if (warnNode && ReadGuiObjectVisible(warnNode))
+            hasWarn := true
+    }
+
+    if (ctx.HasOwnProp("playerbar") && ctx.playerbar) {
+        laserNode := cache.laser
+        if (!laserNode || !IsCachedAddrValid(laserNode, "Laser")) {
+            laserNode := ReelChild(ctx, "playerbar", "Laser")
+            cache.laser := laserNode
+        }
+        if (laserNode && ReadGuiObjectVisible(laserNode)) {
+            lb := ReadGuiBounds(laserNode)
+            if (lb && lb.w > 1)
+                laserActive := true
+        }
+    }
+    return { warn: hasWarn, laser: laserActive }
+}
+
+; Blade of Glorp fires a UFO laser (reel/BeamWarning -> reel/bar/playerbar/Laser) that drops
+; control by -66% for 0.3s; keeping the fish centered grants +10% instant progress.
+class BladeOfGlorpController extends FishingController {
+    __New(button := "LButton") {
+        super.__New(button)
+        this.glorpState := CreateGlorpState()
+        this.glorpCache := { reelGui: 0, beamWarn: 0, laser: 0 }
+    }
+
+    Reset() {
+        super.Reset()
+        this.glorpState := CreateGlorpState()
+        this.glorpCache := { reelGui: 0, beamWarn: 0, laser: 0 }
+    }
+
+    ResolveGlorpStep(ctx, rawFishPos) {
+        sig := ReadBladeOfGlorpSignals(ctx, this.glorpCache)
+        barW := (ctx && ctx.HasOwnProp("playerSize") && IsObject(ctx.playerSize)) ? ctx.playerSize.X : 0.30
+        mode := EvaluateGlorpPhase(this.glorpState, sig.warn, sig.laser, barW, A_TickCount)
+        return { pos: rawFishPos, mode: mode, isDodging: false }
+    }
+
+    TuneGlorpParams(ctx, ap, mode) {
+        if (mode = "GLORP_WARN" || mode = "GLORP_LASER")
+            return ApplyGlorpTuningToParams(ap, mode)
+        return ap
     }
 }
 
