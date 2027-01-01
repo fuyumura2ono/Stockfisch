@@ -60,11 +60,45 @@ async function queryDbStats(db) {
     versions[r.version] = Number(r.count || 0);
   }
 
+  const spanRow = await db
+    .prepare(`SELECT MIN(first_seen) AS min_ts, MAX(first_seen) AS max_ts FROM installs WHERE first_seen > 0`)
+    .first();
+  const minTs = Number(spanRow?.min_ts || 0);
+  const maxTs = Number(spanRow?.max_ts || now);
+  const useDaily = minTs > 0 && (maxTs - minTs) > 86400 * 10;
+  const stepSec = useDaily ? 86400 : 3600;
+
+  const growthRows = await db
+    .prepare(
+      `SELECT (CAST(first_seen / ?1 AS INTEGER) * ?1) AS ts, COUNT(*) AS added
+       FROM installs
+       WHERE first_seen > 0
+       GROUP BY ts
+       ORDER BY ts ASC`
+    )
+    .bind(stepSec)
+    .all();
+
+  const history = [];
+  let running = 0;
+  for (const r of growthRows.results || []) {
+    const added = Number(r.added || 0);
+    running += added;
+    history.push({ ts: Number(r.ts), total: running, added });
+  }
+  // Anchor current time if the last bucket is older than one step so the line extends to "now".
+  const nowBucket = Math.floor(now / stepSec) * stepSec;
+  if (history.length > 0 && history[history.length - 1].ts < nowBucket) {
+    history.push({ ts: nowBucket, total: running, added: 0 });
+  }
+
   return {
     total: Number(row?.total || 0),
     active_24h: Number(row?.active_24h || 0),
     online_now: Number(row?.online_now || 0),
     versions,
+    growth_step_sec: stepSec,
+    history,
   };
 }
 
@@ -327,7 +361,25 @@ function renderDashboardHtml(stats, gh) {
   .tile .num { font-size: 30px; font-weight: 700; margin-top: 8px; }
   .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
-  .panel h2 { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 14px; display: flex; justify-content: space-between; }
+  .panel h2 { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .chart-panel { margin-bottom: 16px; }
+  .chart-tabs { display: flex; gap: 6px; }
+  .ctab {
+    font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--tile); color: var(--sub); cursor: pointer;
+  }
+  .ctab.active { background: rgba(108,212,148,0.16); border-color: var(--accent); color: var(--accent); }
+  .chart-box { position: relative; width: 100%; }
+  .chart-svg { width: 100%; height: 240px; display: block; overflow: visible; }
+  .chart-tip {
+    position: absolute; pointer-events: none; display: none; z-index: 5;
+    background: rgba(8,16,12,0.95); border: 1px solid var(--accent); border-radius: 10px;
+    padding: 8px 11px; font-size: 12px; line-height: 1.45; white-space: nowrap;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .chart-tip .t-date { color: var(--sub); font-size: 11px; }
+  .chart-tip .t-val { color: var(--text); font-weight: 700; font-size: 14px; }
+  .chart-tip .t-add { color: var(--accent); font-size: 11px; font-weight: 600; }
   .bar-row { display: grid; grid-template-columns: 74px 1fr 48px; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 13px; }
   .bar-label { color: var(--text); font-weight: 600; }
   .bar-track { height: 8px; background: var(--tile); border-radius: 99px; overflow: hidden; }
@@ -367,6 +419,20 @@ function renderDashboardHtml(stats, gh) {
       <div class="tile" style="--c:#fbbf24"><div class="lbl">GitHub Stars</div><div class="num" id="v-stars">${escXml(formatCount(gh.stars))}</div></div>
     </div>
 
+    <div class="panel chart-panel">
+      <h2>
+        <span>User Growth History</span>
+        <div class="chart-tabs">
+          <button class="ctab active" id="tab-total" type="button">Cumulative Users</button>
+          <button class="ctab" id="tab-added" type="button">New Users</button>
+        </div>
+      </h2>
+      <div class="chart-box" id="chart-box">
+        <svg class="chart-svg" id="growth-svg" viewBox="0 0 820 240" preserveAspectRatio="none" aria-label="User growth chart"></svg>
+        <div class="chart-tip" id="chart-tip"></div>
+      </div>
+    </div>
+
     <div class="panels">
       <div class="panel">
         <h2><span>Versions</span><span class="sub">Latest: ${escXml(gh.latest_release)}</span></h2>
@@ -384,6 +450,149 @@ function renderDashboardHtml(stats, gh) {
     </div>
   </div>
   <script>
+    let growthHistory = ${JSON.stringify(stats.history || [])};
+    let growthStep = ${Number(stats.growth_step_sec || 3600)};
+    let chartMode = 'total';
+
+    function fmtAxisDate(ts, step) {
+      const d = new Date(ts * 1000);
+      const mon = d.toLocaleString('en-US', { month: 'short' });
+      const day = d.getDate();
+      if (step >= 86400) return mon + ' ' + day;
+      const hh = String(d.getHours()).padStart(2, '0');
+      return mon + ' ' + day + ' ' + hh + ':00';
+    }
+
+    function fmtFullDate(ts, step) {
+      const d = new Date(ts * 1000);
+      if (step >= 86400) return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderGrowthChart() {
+      const svg = document.getElementById('growth-svg');
+      const tip = document.getElementById('chart-tip');
+      const box = document.getElementById('chart-box');
+      if (!svg) return;
+      const pts = growthHistory || [];
+      const W = 820, H = 240, padL = 46, padR = 18, padT = 16, padB = 30;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+
+      if (pts.length < 2) {
+        svg.innerHTML = '<text x="410" y="124" text-anchor="middle" fill="#8ba89a" font-size="13">Collecting growth history...</text>';
+        return;
+      }
+
+      const vals = pts.map(p => chartMode === 'total' ? p.total : p.added);
+      const maxVal = Math.max(4, ...vals);
+      const niceMax = Math.ceil(maxVal * 1.12);
+      const minTs = pts[0].ts, maxTs = Math.max(pts[pts.length - 1].ts, minTs + 1);
+      const xOf = (ts) => padL + ((ts - minTs) / (maxTs - minTs)) * plotW;
+      const yOf = (v) => padT + plotH - (v / niceMax) * plotH;
+
+      const coords = pts.map((p, i) => ({ x: xOf(p.ts), y: yOf(vals[i]), p, v: vals[i] }));
+
+      let grid = '';
+      for (let i = 0; i <= 4; i++) {
+        const gv = Math.round((niceMax * i) / 4);
+        const gy = yOf(gv);
+        grid += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + gy.toFixed(1) + '" stroke="#1d3328" stroke-dasharray="3 4"/>';
+        grid += '<text x="' + (padL - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="#8ba89a" font-size="11">' + gv.toLocaleString() + '</text>';
+      }
+
+      const tickCount = Math.min(5, pts.length);
+      let xTicks = '';
+      for (let i = 0; i < tickCount; i++) {
+        const idx = Math.round((i * (pts.length - 1)) / Math.max(1, tickCount - 1));
+        const c = coords[idx];
+        const anchor = i === 0 ? 'start' : (i === tickCount - 1 ? 'end' : 'middle');
+        xTicks += '<text x="' + c.x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '" fill="#8ba89a" font-size="11">' + fmtAxisDate(c.p.ts, growthStep) + '</text>';
+      }
+
+      const strokeCol = chartMode === 'total' ? '#6cd494' : '#4ea8de';
+      let seriesSvg = '';
+      if (chartMode === 'total') {
+        let dLine = 'M ' + coords[0].x.toFixed(1) + ' ' + coords[0].y.toFixed(1);
+        for (let i = 1; i < coords.length; i++) {
+          const prev = coords[i - 1], cur = coords[i];
+          const mx = ((prev.x + cur.x) / 2).toFixed(1);
+          dLine += ' C ' + mx + ' ' + prev.y.toFixed(1) + ', ' + mx + ' ' + cur.y.toFixed(1) + ', ' + cur.x.toFixed(1) + ' ' + cur.y.toFixed(1);
+        }
+        const dArea = dLine + ' L ' + coords[coords.length - 1].x.toFixed(1) + ' ' + (padT + plotH).toFixed(1) + ' L ' + coords[0].x.toFixed(1) + ' ' + (padT + plotH).toFixed(1) + ' Z';
+        seriesSvg =
+          '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0%" stop-color="#6cd494" stop-opacity="0.30"/>' +
+          '<stop offset="100%" stop-color="#6cd494" stop-opacity="0.01"/>' +
+          '</linearGradient></defs>' +
+          '<path d="' + dArea + '" fill="url(#gArea)"/>' +
+          '<path d="' + dLine + '" fill="none" stroke="' + strokeCol + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+      } else {
+        const bw = Math.max(4, Math.min(22, (plotW / coords.length) * 0.72));
+        for (const c of coords) {
+          const bh = Math.max(1, (padT + plotH) - c.y);
+          seriesSvg += '<rect x="' + (c.x - bw / 2).toFixed(1) + '" y="' + c.y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="3" fill="#4ea8de" opacity="0.82"/>';
+        }
+      }
+
+      const last = coords[coords.length - 1];
+      svg.innerHTML =
+        grid + xTicks + seriesSvg +
+        '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="4.5" fill="' + strokeCol + '" stroke="#08100c" stroke-width="2"/>' +
+        '<line id="g-cross" x1="0" y1="' + padT + '" x2="0" y2="' + (padT + plotH) + '" stroke="#8ba89a" stroke-opacity="0.45" stroke-dasharray="3 3" style="display:none"/>' +
+        '<circle id="g-dot" cx="0" cy="0" r="5" fill="' + strokeCol + '" stroke="#08100c" stroke-width="2" style="display:none"/>';
+
+      svg.onmousemove = (ev) => {
+        const rect = svg.getBoundingClientRect();
+        const mx = ((ev.clientX - rect.left) / rect.width) * W;
+        let best = coords[0], bestD = Infinity;
+        for (const c of coords) {
+          const d = Math.abs(c.x - mx);
+          if (d < bestD) { bestD = d; best = c; }
+        }
+        const cross = document.getElementById('g-cross');
+        const dot = document.getElementById('g-dot');
+        if (cross && dot) {
+          cross.setAttribute('x1', best.x.toFixed(1));
+          cross.setAttribute('x2', best.x.toFixed(1));
+          cross.style.display = 'block';
+          dot.setAttribute('cx', best.x.toFixed(1));
+          dot.setAttribute('cy', best.y.toFixed(1));
+          dot.style.display = 'block';
+        }
+        tip.innerHTML =
+          '<div class="t-date">' + fmtFullDate(best.p.ts, growthStep) + '</div>' +
+          '<div class="t-val">' + best.p.total.toLocaleString() + ' total users</div>' +
+          '<div class="t-add">+' + best.p.added.toLocaleString() + (growthStep >= 86400 ? ' that day' : ' that hour') + '</div>';
+        tip.style.display = 'block';
+        const px = (best.x / W) * box.clientWidth;
+        const py = (best.y / H) * box.clientHeight;
+        const left = px > box.clientWidth * 0.65 ? Math.max(8, px - tip.offsetWidth - 14) : Math.min(box.clientWidth - tip.offsetWidth - 8, px + 14);
+        tip.style.left = left + 'px';
+        tip.style.top = Math.max(8, py - 24) + 'px';
+      };
+      svg.onmouseleave = () => {
+        tip.style.display = 'none';
+        const cross = document.getElementById('g-cross');
+        const dot = document.getElementById('g-dot');
+        if (cross) cross.style.display = 'none';
+        if (dot) dot.style.display = 'none';
+      };
+    }
+
+    document.getElementById('tab-total').onclick = () => {
+      chartMode = 'total';
+      document.getElementById('tab-total').classList.add('active');
+      document.getElementById('tab-added').classList.remove('active');
+      renderGrowthChart();
+    };
+    document.getElementById('tab-added').onclick = () => {
+      chartMode = 'added';
+      document.getElementById('tab-added').classList.add('active');
+      document.getElementById('tab-total').classList.remove('active');
+      renderGrowthChart();
+    };
+    renderGrowthChart();
+
     setInterval(async () => {
       try {
         const r = await fetch('/stats', { cache: 'no-store' });
@@ -392,6 +601,11 @@ function renderDashboardHtml(stats, gh) {
         document.getElementById('v-online').textContent = (d.online_now ?? 0).toLocaleString();
         document.getElementById('v-daily').textContent = (d.active_24h ?? 0).toLocaleString();
         document.getElementById('v-total').textContent = (d.total ?? 0).toLocaleString();
+        if (Array.isArray(d.history)) {
+          growthHistory = d.history;
+          growthStep = d.growth_step_sec || 3600;
+          renderGrowthChart();
+        }
         if (d.github) {
           document.getElementById('v-dl').textContent = (d.github.downloads ?? 0).toLocaleString();
           document.getElementById('v-stars').textContent = (d.github.stars ?? 0).toLocaleString();
