@@ -32,6 +32,17 @@ function escXml(str) {
 }
 
 async function queryDbStats(db) {
+  const cache = caches.default;
+  const cacheReq = new Request("https://stats-cache.internal/stockfisch-db-stats-v1");
+  const cached = await cache.match(cacheReq);
+  if (cached) {
+    try {
+      return await cached.json();
+    } catch {
+      // fall through
+    }
+  }
+
   const now = Math.floor(Date.now() / 1000);
   const row = await db
     .prepare(
@@ -92,7 +103,7 @@ async function queryDbStats(db) {
     history.push({ ts: nowBucket, total: running, added: 0 });
   }
 
-  return {
+  const data = {
     total: Number(row?.total || 0),
     active_24h: Number(row?.active_24h || 0),
     online_now: Number(row?.online_now || 0),
@@ -100,6 +111,13 @@ async function queryDbStats(db) {
     growth_step_sec: stepSec,
     history,
   };
+  await cache.put(
+    cacheReq,
+    new Response(JSON.stringify(data), {
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=60" },
+    })
+  );
+  return data;
 }
 
 function parseShortCount(val) {
@@ -748,7 +766,7 @@ export default {
       let ver = typeof body?.v === "string" ? body.v.trim() : "";
       if (ver && !VER_RE.test(ver)) ver = "";
 
-      // Soft edge cooldown (45s per install ID) so accidental loops cannot spam D1 writes.
+      // Soft edge cooldown (120s per install ID; online window is 600s) so pings don't hammer D1.
       const cache = caches.default;
       const rlReq = new Request(`https://rl.internal/ping/${id}`);
       if (await cache.match(rlReq)) {
@@ -766,15 +784,23 @@ export default {
         .bind(id, now, ver)
         .run();
 
-      try {
-        await updatePeaks(env.DB, now);
-      } catch {
-        // Never fail a user ping if meta table is unavailable.
+      // Throttle full-table peak scans to once per 5 min per edge PoP.
+      const peakRlReq = new Request("https://rl.internal/peaks-v1");
+      if (!(await cache.match(peakRlReq))) {
+        await cache.put(
+          peakRlReq,
+          new Response("1", { headers: { "Cache-Control": "public, max-age=300" } })
+        );
+        try {
+          await updatePeaks(env.DB, now);
+        } catch {
+          // Never fail a user ping if meta table is unavailable.
+        }
       }
 
       await cache.put(
         rlReq,
-        new Response("1", { headers: { "Cache-Control": "public, max-age=45" } })
+        new Response("1", { headers: { "Cache-Control": "public, max-age=120" } })
       );
 
       return json({ ok: true });
