@@ -23,7 +23,7 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.6.2"
+FULL_VER        := "v0.6.3"
 ; Roblox offset API bases (tried in order; Cloudflare Worker fallback for ISP blocks).
 PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
 PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
@@ -351,6 +351,8 @@ GetDefaultSettings() {
         "splitbranch_enabled", 0,
         "splitbranch_fish", "",
         "lullaby_mode", "Prismatic",
+        "lullaby_cycle_enabled", 0,
+        "lullaby_cycle_sec", 45,
         "harpoon_pull_enabled", 0,
         "harpoon_crystal_mode", 0,
         "spear_stab_enabled", 0,

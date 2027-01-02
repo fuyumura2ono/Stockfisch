@@ -688,6 +688,9 @@ UpdateCastingPhase() {
         return
     Macro.castRetryReleaseUntil := 0
 
+    if (!Macro.isHolding)
+        TickLullabyBuffCycle()
+
     ; Safety gate in ViGEm mode: never pull RT while holding Magic Mirror / Whistle / non-rod gear.
     if (IsViGEmModeEnabled() && !IsRodEquipped()) {
         if (!ViGEmEnsureRodEquipped()) {
@@ -4564,6 +4567,80 @@ DetectLullabyMode(metronome := 0) {
         }
     }
     return USERPREFS["lullaby_mode"]
+}
+
+global g_LullabyLastCycleAt := 0
+
+IsLullabyCycleEnabled() {
+    global USERPREFS
+    return USERPREFS.Has("lullaby_cycle_enabled") && USERPREFS["lullaby_cycle_enabled"] ? true : false
+}
+
+GetLullabyCycleSec() {
+    global USERPREFS
+    if (USERPREFS.Has("lullaby_cycle_sec") && IsNumber(USERPREFS["lullaby_cycle_sec"]))
+        return Max(5, Min(3600, Integer(USERPREFS["lullaby_cycle_sec"])))
+    return 45
+}
+
+SetLullabyCycleSettings(enabled, sec := "") {
+    global USERPREFS, SETTINGS, g_LullabyLastCycleAt
+    val := enabled ? 1 : 0
+    USERPREFS["lullaby_cycle_enabled"] := val
+    SETTINGS["user"]["lullaby_cycle_enabled"] := val
+    if (sec != "" && IsNumber(sec)) {
+        clamped := Max(5, Min(3600, Integer(sec)))
+        USERPREFS["lullaby_cycle_sec"] := clamped
+        SETTINGS["user"]["lullaby_cycle_sec"] := clamped
+    }
+    if (!val)
+        g_LullabyLastCycleAt := 0
+    SaveSettingsFile()
+}
+
+; Presses Q between casts every N seconds when holding Lullaby Rod so all
+; party buffs stay cycled for nearby friends while AFK (supports ViGEm BG via
+; brief focus-tap-restore since Fisch has no Xbox binding for Lullaby Q).
+TickLullabyBuffCycle() {
+    global ROD, g_LullabyLastCycleAt, g_LiveModeNote, ROBLOX_INSTANCE
+    if (!IsLullabyCycleEnabled() || !IsLullabyRodText(ROD))
+        return false
+    now := A_TickCount
+    if (!g_LullabyLastCycleAt) {
+        g_LullabyLastCycleAt := now
+        return false
+    }
+    if ((now - g_LullabyLastCycleAt) < GetLullabyCycleSec() * 1000)
+        return false
+
+    isFocused := WinActive("ahk_exe " ROBLOX_INSTANCE)
+    if (!isFocused && !IsViGEmModeEnabled())
+        return false
+
+    g_LullabyLastCycleAt := now
+    prevHwnd := 0
+    if (!isFocused) {
+        rbxHwnd := WinExist("ahk_exe " ROBLOX_INSTANCE)
+        if (!rbxHwnd)
+            return false
+        prevHwnd := WinExist("A")
+        try WinActivate("ahk_id " rbxHwnd)
+        Sleep(55)
+    }
+
+    SendInput("{q down}")
+    Sleep(45)
+    SendInput("{q up}")
+    Sleep(45)
+
+    if (prevHwnd && WinExist("ahk_id " prevHwnd)) {
+        try WinActivate("ahk_id " prevHwnd)
+    } else {
+        Sleep(75)
+    }
+
+    g_LiveModeNote := "Lullaby: Cycled buff"
+    return true
 }
 
 ; Lullaby rod controller: instead of PID-balancing a playerbar, it clicks once
