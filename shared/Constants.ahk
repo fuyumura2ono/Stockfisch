@@ -23,7 +23,7 @@
 #Requires AutoHotkey v2.0
 
 MAJOR_VER       := "v0"
-FULL_VER        := "v0.6.1"
+FULL_VER        := "v0.6.2"
 ; Roblox offset API bases (tried in order; Cloudflare Worker fallback for ISP blocks).
 PRIMARY_API_ROOT    := "https://openmacro.net/api/v2"
 PROXY_API_ROOT      := "https://swift-proxy.openmacro.workers.dev/api/v2"
@@ -366,6 +366,10 @@ GetDefaultSettings() {
         "terminus_rod_pbs", "",
         "terminus_stage_deaths", "",
         "hunt_tracker_enabled", 0,
+        "trade_overlay_enabled", 0,
+        "auto_trader_enabled", 0,
+        "auto_trader_min_profit_pct", 10,
+        "auto_trader_accept_requests", 1,
         "target_reel_mutation", "",
         "mut_filter_hunt_only", 0,
         "altar_target_enchants", "",

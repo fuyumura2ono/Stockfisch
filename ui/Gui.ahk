@@ -867,14 +867,22 @@ BuildTerminusTab(mg, pal, MainTab) {
         "Halibut Harpoon: Piercing + Crested enchantments, Obsidian-Bone bait, Shell of Swiftness and Endurance (start during Starfall).`n`n"
         . "Black Fairy: Works in both Normal and ViGEm Background Mode (5m 24s verified 25/25 clear)."))
 
-    MaterialCard(mg, cx, 352, cw, 128, "Hunts, Waypoints & Treasure Maps", pal)
+    MaterialCard(mg, cx, 352, cw, 174, "Hunts, Waypoints & Overlays", pal)
     huntsBtn := button(mg, "Hunts List", cx + 14, 388, {w: 148, h: 34, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     huntsBtn.OnEvent("Click", OpenHuntListDialog)
     wpBtn := button(mg, "Waypoints", cx + 174, 388, {w: 148, h: 34, variant: "tonal", textColor: pal.text, parentBg: pal.surface, fontSize: 9})
     wpBtn.OnEvent("Click", OpenWaypointsDialog)
     huntTrackBtn := button(mg, IsHuntTrackerEnabled() ? "Tracker: ON" : "Tracker: OFF", cx + 334, 388, {w: 152, h: 34, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 9})
     huntTrackBtn.OnEvent("Click", (*) => ToggleHuntTracker(huntTrackBtn))
-    mg.AddText("x" (cx + 14) " y436 w472 h32 c" pal.subText " " txtBg, "Live hunt overlay sorted nearest-first with Track & Auto modes, custom saved waypoints, and automatic cyan Treasure Map chest arrows.").SetFont("s8 norm q5", UI_FONT)
+    mg.AddText("x" (cx + 14) " y432 w472 h30 c" pal.subText " " txtBg, "Live hunt overlay sorted nearest-first with Track & Auto modes, saved waypoints, and automatic cyan Treasure Map chest arrows.").SetFont("s8 norm q5", UI_FONT)
+
+    Border(mg, cx + 14, 468, cw - 28, 1, pal.outline)
+    tradeOvSw := MaterialSwitch(mg, cx + 14, 484, IsTradeOverlayEnabled() ? 1 : 0, pal.surface, pal)
+    tradeOvSw.OnEvent("Click", (ctrl, *) => SetTradeOverlayEnabled(ctrl.Value))
+    mg.AddText("x" (cx + 60) " y480 w290 h18 +0x80 c" pal.text " " txtBg, "Trade W/F/L Overlay (Values & Demand)").SetFont("s9 w600 q5", UI_FONT)
+    mg.AddText("x" (cx + 60) " y498 w310 h16 +0x80 c" pal.subText " " txtBg, "Per-slot values, Med/High demand & W/F/L banner").SetFont("s8 norm q5", UI_FONT)
+    autoTradeBtn := button(mg, "Auto Trader", cx + cw - 114, 482, {w: 100, h: 28, variant: "tonal", textColor: pal.accent, parentBg: pal.surface, fontSize: 9})
+    autoTradeBtn.OnEvent("Click", OpenAutoTraderDialog)
 
     RegisterMemOnlyControl(huntSw, "Hunt & Boss Quirks")
     RegisterMemOnlyControl(TerminusModeToggle, "Terminus Mode")
@@ -882,6 +890,8 @@ BuildTerminusTab(mg, pal, MainTab) {
     RegisterMemOnlyControl(huntsBtn, "Hunt List")
     RegisterMemOnlyControl(wpBtn, "Waypoints")
     RegisterMemOnlyControl(huntTrackBtn, "Hunt Tracker")
+    RegisterMemOnlyControl(tradeOvSw, "Trade W/F/L Overlay")
+    RegisterMemOnlyControl(autoTradeBtn, "Auto Trader")
 }
 
 ; ============================================================================

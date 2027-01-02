@@ -43,6 +43,7 @@
 #Include shared\AutoEgg.ahk
 #Include shared\Splitbranch.ahk
 #Include shared\HuntTracker.ahk
+#Include shared\TradeOverlay.ahk
 #Include shared\Waypoints.ahk
 #Include shared\BackgroundMode.ahk
 #Include shared\ViGEmController.ahk
@@ -247,6 +248,8 @@ Initialize() {
     SyncHarpoonSpearWatcher()
     if (IsHuntTrackerEnabled())
         StartHuntTracker()
+    if (IsTradeOverlayEnabled())
+        StartTradeOverlay()
     if (IsBossDeepLogEnabled())
         SetTimer(PollBossDeepLogStandalone, 150)
 }
